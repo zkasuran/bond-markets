@@ -1,12 +1,20 @@
 import TestRenderer, { act } from "react-test-renderer";
-import { Share } from "react-native";
+import { Share, Switch } from "react-native";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import * as SecureStore from "expo-secure-store";
+import { base64urlnopad } from "@scure/base";
 import { CameraView } from "expo-camera";
 import { SvgXml } from "react-native-svg";
 import { createQrCodeSvg } from "@wallet-ui/core";
 import JoinInvite from "../../app/join/[room]";
 import ScanInvite from "../../app/join/index";
+import RoomsScreen from "../../app/(tabs)/index";
+import RoomSettings from "../../app/room/[roomId]/settings";
+import { Pill } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
-import { generateKeypair } from "../../identity/keys";
+import { Txt } from "../../components/ui/Text";
+import { generateKeypair, publicKeyToSolanaAddress, signBytes } from "../../identity/keys";
+import { BINDING_CONTEXT, bindingKey, bindingMessageBytes } from "../../solana/binding";
 import { MemoryStorage } from "../../store/memory";
 import { useBond } from "../../state/store";
 import { setFetchImpl } from "../../bridge/net";
@@ -16,15 +24,18 @@ import { InvitePeople } from "../InviteSheet";
 import { inviteLinks, joinRoute } from "../invite-links";
 import issued from "../../../../server/test/contracts/room-invite.json";
 import accepted from "../../../../server/test/contracts/room-invite-accepted.json";
+import holderStatus from "../../../../server/test/contracts/room-skr-holders.json";
 
 const mockReplace = jest.fn();
+const mockPush = jest.fn();
 let mockParams: Record<string, string>;
 jest.mock("expo-router", () => ({
-  useRouter: () => ({ replace: mockReplace }), useLocalSearchParams: () => mockParams,
+  useRouter: () => ({ replace: mockReplace, push: mockPush }), useLocalSearchParams: () => mockParams, useIsFocused: () => true,
 }));
 jest.mock("expo-camera", () => ({ CameraView: "MockCamera", useCameraPermissions: () => [{ granted: true }] }));
 jest.mock("../../solana/store", () => ({ useWallet: { getState: () => ({}) } }));
 jest.mock("../../skills/registry", () => ({ useSkills: { getState: () => ({}) } }));
+jest.mock("expo-secure-store", () => ({ getItemAsync: jest.fn(), setItemAsync: jest.fn() }));
 
 const link = { roomId: issued.roomId, token: issued.token };
 let tree: TestRenderer.ReactTestRenderer;
@@ -38,8 +49,10 @@ beforeEach(() => {
   const keys = generateKeypair();
   useBond.setState({ ready: true, onboarded: true, identity: { kind: "human", displayName: "You", did: keys.did },
     secretKey: keys.secretKey, rooms: [], members: {}, storage, nodes: {} });
+  jest.mocked(SecureStore.getItemAsync).mockReset().mockResolvedValue(null);
   invalidateSession();
   mockReplace.mockClear();
+  mockPush.mockClear();
   mockParams = joinRoute(link).params;
   posts = [];
   status = 200;
@@ -51,6 +64,7 @@ beforeEach(() => {
     expect(init?.headers?.authorization).toBe("Bearer test-device-session");
     expect(init?.method).toBe("POST");
     posts.push({ path, body: JSON.parse(init!.body!) });
+    if (status === 201 && path.endsWith("/skr-only")) return Response.json({ roomId: path.split("/")[3], skrOnly: true }, { status });
     return Response.json(answer, { status });
   });
 });
@@ -123,6 +137,85 @@ it("rejects a spent link or mismatched server room without adding or opening it"
   expect(useBond.getState().rooms).toEqual([]);
   expect(await storage.getItem("bond.rooms")).toBeNull();
   expect(mockReplace).not.toHaveBeenCalled();
+});
+
+it("registers SKR-only access before opening a newly created room", async () => {
+  render(<RoomsScreen />);
+  const toggle = tree.root.findAll(({ props }) => props.testID === "new-room-toggle" && typeof props.onPress === "function")[0];
+  act(() => toggle.props.onPress());
+  const policy = tree.root.findByType(Switch);
+  expect(policy.props.value).toBe(false);
+  act(() => policy.props.onValueChange(true));
+  status = 503;
+  await press("Create room");
+  expect(mockPush).not.toHaveBeenCalled();
+  expect(await storage.getItem("bond.rooms")).toBeNull();
+  status = 201;
+  await press("Create room");
+  const [room] = useBond.getState().rooms;
+  expect(room.skrOnly).toBe(true);
+  expect(posts[1]).toEqual({ path: `/v1/rooms/${room.id}/skr-only`, body: { title: room.title, createdAt: room.createdAt } });
+  expect(await storage.getItem("bond.rooms")).toEqual([room]);
+  expect(mockPush).toHaveBeenCalledWith({ pathname: "/room/[roomId]", params: { roomId: room.id } });
+});
+
+it("offers Wallet when an SKR room needs a binding and retries with the saved proof", async () => {
+  render(<JoinInvite />);
+  status = 403;
+  answer = { code: "skr_binding_required" };
+  await press("Join room");
+  await press("Open Wallet");
+  expect(mockPush).toHaveBeenCalledWith("/wallet");
+  expect(mockReplace).not.toHaveBeenCalled();
+  expect(await storage.getItem("bond.rooms")).toBeNull();
+
+  const { identity, secretKey } = useBond.getState();
+  const wallet = generateKeypair();
+  const now = Date.now();
+  const fields = {
+    did: identity!.did, walletAddress: publicKeyToSolanaAddress(wallet.publicKey), nonce: "0123456789abcdef0123456789abcdef",
+    context: BINDING_CONTEXT, version: 1, issuedAt: new Date(now).toISOString(), expiresAt: new Date(now + 60_000).toISOString(),
+  };
+  const message = bindingMessageBytes(fields);
+  const binding = { ...fields, boundAt: fields.issuedAt, walletSignature: base64urlnopad.encode(signBytes(message, wallet.secretKey)),
+    didSignature: base64urlnopad.encode(signBytes(message, secretKey!)) };
+  jest.mocked(SecureStore.getItemAsync).mockImplementation(async (key) => key === bindingKey(fields.did) ? JSON.stringify(binding) : null);
+  status = 200;
+  answer = { ...accepted, room: { ...accepted.room, skrOnly: true } };
+  await press("Join room");
+  expect(posts[1].body).toEqual({ roomId: link.roomId, binding });
+  expect(await storage.getItem("bond.rooms")).toEqual([{ ...accepted.room, skrOnly: true }]);
+  expect(mockReplace).toHaveBeenCalledWith({ pathname: "/room/[roomId]", params: { roomId: link.roomId } });
+});
+
+it("shows SKR holders on the verified human row and leaves unlisted members and agents unbadged", async () => {
+  jest.useFakeTimers();
+  const queryClient = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity } } });
+  const room = { ...accepted.room, skrOnly: true as const };
+  const agent = { did: generateKeypair().did, displayName: "Scout", kind: "agent", role: "agent", joinedAt: room.createdAt } as const;
+  useBond.setState({ rooms: [room], members: { [room.id]: [
+    { did: accepted.ownerDid, displayName: "Rae", kind: "human", role: "owner", joinedAt: room.createdAt },
+    { did: useBond.getState().identity!.did, displayName: "Sam", kind: "human", role: "member", joinedAt: room.createdAt },
+    agent,
+  ] } });
+  mockParams = { roomId: room.id };
+  answer = { ...holderStatus, holders: [...holderStatus.holders, agent.did] };
+  try {
+    render(<QueryClientProvider client={queryClient}><RoomSettings /></QueryClientProvider>);
+    await act(async () => {
+      await queryClient.getQueryCache().findAll({ queryKey: ["room-skr-holders"] })[0].promise;
+      await jest.advanceTimersByTimeAsync(1);
+    });
+    expect(posts).toEqual([{ path: `/v1/rooms/${room.id}/skr-holders`, body: {} }]);
+    expect(tree.root.findAllByType(Pill).some(({ props }) => props.label === "SKR holders only")).toBe(true);
+    const badges = tree.root.findAllByType(Pill).filter(({ props }) => props.label === "SKR holders");
+    expect(badges).toHaveLength(1);
+    expect(badges[0].parent?.findAllByType(Txt).some(({ props }) => props.children === "Rae")).toBe(true);
+  } finally {
+    act(() => tree.unmount());
+    queryClient.clear();
+    jest.useRealTimers();
+  }
 });
 
 it("reconnect merges newly admitted people into the persisted room roster without duplicating roles", async () => {

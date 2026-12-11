@@ -55,6 +55,7 @@ function InviteSheet({ room, close }: { room: Room; close: () => void }) {
           <ScrollView contentContainerStyle={{ padding: space[5], gap: space[3] }}>
             <Txt variant="label" color={c.brand}>Room invite</Txt>
             <Txt variant="title" numberOfLines={2}>{room.title}</Txt>
+            {room.skrOnly ? <Txt variant="caption" color={c.brand}>SKR holders only</Txt> : null}
             {invite ? <ShareInvite invite={invite} /> : <>
               <Txt variant="body" muted>Choose how many people can join. Your link and QR code expire after 24 hours.</Txt>
               <View style={{ flexDirection: "row", gap: space[2] }}>
