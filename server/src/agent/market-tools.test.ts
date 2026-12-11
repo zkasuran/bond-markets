@@ -38,11 +38,11 @@ function toolStep(name: string, args: object, id = "market-call") {
   return step([{ type: "tool-call", toolCallId: id, toolName: name, input: JSON.stringify(args) }], "tool-calls");
 }
 
-function fixtureMarket() {
-  const upstream = createFakeCoingecko();
+function fixtureMarket(options?: Parameters<typeof createFakeCoingecko>[0]) {
+  const upstream = createFakeCoingecko(options);
   const client = new CoingeckoClient({ apiKey: randomUUID(), baseUrl: "https://fixture.invalid/api/v3", fetch: upstream.fetch });
-  const options = { client, now: () => CONTRACT_TIME };
-  return { market: createMarketService(options), finance: createScoutFinance(options), upstream };
+  const services = { client, now: () => CONTRACT_TIME };
+  return { market: createMarketService(services), finance: createScoutFinance(services), upstream };
 }
 
 async function collect(turn: AsyncIterable<AdapterEvent>) {
@@ -51,8 +51,8 @@ async function collect(turn: AsyncIterable<AdapterEvent>) {
   return events;
 }
 
-async function runTool(name: string, args: object, createAlert?: CreateScoutAlert) {
-  const { upstream, market, finance } = fixtureMarket();
+async function runTool(name: string, args: object, createAlert?: CreateScoutAlert, options?: Parameters<typeof fixtureMarket>[0]) {
+  const { upstream, market, finance } = fixtureMarket(options);
   const model = new MockLanguageModelV4({ doStream: [
     toolStep(name, args),
     step([
@@ -103,6 +103,18 @@ for (const { name, args, kind, expected, path } of cases) {
     assert.ok(model.doStreamCalls[1].prompt.some((m) => m.role === "tool"));
   });
 }
+
+test("token cards keep the market receipt when an image URL expands past the card bound", async () => {
+  const raw = readCoingeckoFixture("token_jup") as { data: { attributes: { image_url: string } } };
+  raw.data.attributes.image_url = `https://fixture.invalid/${"表".repeat(600)}`;
+  const args = { address: jup };
+  const { events } = await runTool("token_card", args, undefined, {
+    respond: ({ path }) => path === `/onchain/networks/solana/tokens/${jup}` ? Response.json(raw) : undefined,
+  });
+  const expected = contract("token");
+  expected.token.imageUrl = null;
+  assert.deepEqual(successfulResult(events, "token_card", args), { card: { kind: "token", ...expected } });
+});
 
 for (const query of ["$JUP", "Jupiter", jup]) {
   test(`token_lookup streams the JUP mint for ${query}`, async () => {

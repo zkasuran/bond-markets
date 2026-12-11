@@ -8,6 +8,7 @@ import { FIAT_CURRENCIES, getScoutFinance } from "./market-finance.js";
 const MAX_LOOKUP_MATCHES = 5;
 const MAX_CARD_POOLS = 5;
 const MAX_CHART_CANDLES = 24;
+const MAX_CARD_IMAGE_CHARS = 2_048;
 const MAX_ALERT_WINDOW_MINUTES = 24 * 60;
 
 const address = z.string().min(32).max(44).refine(isSolanaMint, "Expected a Solana address");
@@ -36,8 +37,16 @@ const alertInput = z.object({
 export type ScoutAlertRule = z.infer<typeof alertInput>;
 export type CreateScoutAlert = (rule: ScoutAlertRule, signal?: AbortSignal) => Promise<{ id: string }>;
 
+function cardImage(url: string | null): string | null {
+  // URL normalization can expand the provider's original text through percent encoding.
+  return url !== null && url.length <= MAX_CARD_IMAGE_CHARS ? url : null;
+}
+
 function poolCard<T extends MarketPoolListResponse>(list: T) {
-  return { card: { kind: "pools" as const, ...list, pools: list.pools.slice(0, MAX_CARD_POOLS) } };
+  const pools = list.pools.slice(0, MAX_CARD_POOLS).map((pool) => ({
+    ...pool, baseToken: { ...pool.baseToken, imageUrl: cardImage(pool.baseToken.imageUrl) },
+  }));
+  return { card: { kind: "pools" as const, ...list, pools } };
 }
 
 export function marketTools(market: MarketService, createAlert?: CreateScoutAlert, finance = getScoutFinance()): ToolSet {
@@ -63,7 +72,10 @@ export function marketTools(market: MarketService, createAlert?: CreateScoutAler
     token_card: tool({
       description: "Show a Solana token's USD price, 24h change, liquidity, volume and top pool by mint address.",
       inputSchema: z.object({ address }).strict(),
-      execute: async ({ address }) => ({ card: { kind: "token", ...await market.token(address) } }),
+      execute: async ({ address }) => {
+        const { token, ...meta } = await market.token(address);
+        return { card: { kind: "token", token: { ...token, imageUrl: cardImage(token.imageUrl) }, ...meta } };
+      },
     }),
     token_safety: tool({
       description: "Show a Solana token's safety verdict and measured risk factors by mint address.",

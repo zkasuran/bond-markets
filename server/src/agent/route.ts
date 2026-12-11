@@ -87,7 +87,7 @@ function scoutAlertCreator(
   authorization: string | undefined,
   create: AgentRouteOptions["createRoomAlert"],
 ): CreateScoutAlert | undefined {
-  if (!room || !/^[a-zA-Z0-9_-]{1,96}$/.test(room) || !create) return undefined;
+  if (!room || room.length > 96 || /[^a-zA-Z0-9_-]/.test(room) || !create) return undefined;
   const principal = authenticate(/^Bearer\s+(.+)$/i.exec(authorization ?? "")?.[1] ?? null);
   if (principal?.kind !== "device") return undefined;
   return (rule, signal) => create({ room, did: principal.did }, rule, signal);
