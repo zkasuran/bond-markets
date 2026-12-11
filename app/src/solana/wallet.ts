@@ -14,8 +14,11 @@ import type { AuthorizationResult, AuthorizeAPI, Chain, SignInPayload } from "@s
 import type { SeekerAccount } from "@solana-mobile/seeker-connect-react-native";
 import type { Transaction, VersionedTransaction } from "@solana/web3.js";
 import { publicKeyToSolanaAddress } from "../identity/keys";
+import { requireConnection } from "../utils/offline";
 import { APP_IDENTITY, MWA_CHAIN } from "./config";
 import { authorizeWithSeeker } from "../seeker/connect";
+import { isAuthTokenInvalidError, isWalletCancelled, WalletAccountChangedError } from "./wallet-errors";
+export { isAuthTokenInvalidError, WalletAccountChangedError } from "./wallet-errors";
 
 /** An authorized wallet session. `address` is the public base58 Solana address; keep
  *  `addressBase64` because MWA signMessages addresses by its own base64 form. */
@@ -87,36 +90,6 @@ export function setSessionRenewedListener(fn: (conn: WalletConnection) => void):
   onSessionRenewed = fn;
 }
 
-/** Thrown when a reauthorize or fallback authorize resolves to a different wallet account
- *  than the one the pending action was built for. The caller must rebuild against the
- *  current account rather than send a transaction to an account the user did not approve. */
-export class WalletAccountChangedError extends Error {
-  readonly expectedAddress: string;
-  readonly actualAddress: string;
-  constructor(expectedAddress: string, actualAddress: string) {
-    super("Wallet account changed. Reconnect and rebuild this action for the current account.");
-    this.name = "WalletAccountChangedError";
-    this.expectedAddress = expectedAddress;
-    this.actualAddress = actualAddress;
-  }
-}
-
-/** True only for the specific condition the reauthorize fallback is meant to handle: the
- *  wallet revoked or expired the cached auth token (MWA error -1, "authorization request
- *  failed"). A user cancel, a network blip or a wallet-busy error returns false so it is
- *  rethrown instead of being escalated into a fresh account-selection prompt. */
-export function isAuthTokenInvalidError(e: unknown): boolean {
-  if ((e as { code?: unknown })?.code === -1) return true;
-  const msg = String((e as Error)?.message ?? e).toLowerCase();
-  return (
-    msg.includes("authorization request failed") ||
-    msg.includes("auth_token") ||
-    msg.includes("token expired") ||
-    msg.includes("token revoked") ||
-    msg.includes("reauthorize failed")
-  );
-}
-
 /** Inside one MWA session: replay the cached token, and only when the wallet has revoked or
  *  expired it ask for a fresh authorization instead of failing the user's action. When
  *  `expectedAddress` is given, a resolved account that differs from it aborts with a
@@ -134,7 +107,7 @@ export async function reauthorizeOrAuthorize(
   try {
     result = await wallet.authorize({ ...request, auth_token: authToken });
   } catch (e) {
-    if (!isAuthTokenInvalidError(e)) throw e;
+    if (isWalletCancelled(e) || !isAuthTokenInvalidError(e)) throw e;
     result = await wallet.authorize(request);
   }
   const conn = toConnection(result);
@@ -259,14 +232,25 @@ export async function signAndSendTransaction(
       "Cannot determine the transaction fee payer, so the signing account cannot be confirmed against the approved account. Refusing to send this transaction.",
     );
   }
+  requireConnection();
   const transact = loadTransact();
-  return transact(async (wallet) => {
-    await reauthorizeOrAuthorize(wallet, ctx.authToken, feePayer, ctx.chain);
-    const signatures = await wallet.signAndSendTransactions({
-      transactions: [tx],
-      minContextSlot: ctx.minContextSlot,
-    });
-    if (!signatures[0]) throw new Error("Wallet did not return a transaction signature");
-    return signatures[0];
-  }, association(ctx.walletUriBase));
+  let signature: string | undefined;
+  try {
+    return await transact(async (wallet) => {
+      await reauthorizeOrAuthorize(wallet, ctx.authToken, feePayer, ctx.chain);
+      requireConnection();
+      const signatures = await wallet.signAndSendTransactions({
+        transactions: [tx],
+        minContextSlot: ctx.minContextSlot,
+      });
+      if (!signatures[0]) throw new Error("Wallet did not return a transaction signature");
+      signature = signatures[0];
+      return signature;
+    }, association(ctx.walletUriBase));
+  } catch (error) {
+    // The adapter awaits session teardown after the wallet returns. A teardown failure
+    // must not lose a signature that the caller needs to check before sending again.
+    if (signature) return signature;
+    throw error;
+  }
 }

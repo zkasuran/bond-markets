@@ -17,6 +17,7 @@ import {
 import { bindWalletToIdentity, loadBinding, type WalletBinding } from "./binding";
 import { loadOrCreateIdentity } from "../identity/storage";
 import { requireAuth } from "../protection/gate";
+import { isWalletCancelled, walletIssueMessage } from "./wallet-errors";
 
 // The MWA session (account + auth token) is cached so a restart does not leave the UI
 // looking connected while every signing call fails for want of a token. MWA's guidance is
@@ -123,7 +124,10 @@ export const useWallet = create<WalletStoreState>((set, get) => ({
       await saveSession({ ...conn, label: conn.label ?? null });
       return conn;
     } catch (e) {
-      set({ connecting: false, error: errorMessage(e) });
+      const error = isWalletCancelled(e)
+        ? "Wallet connection cancelled. Tap Connect wallet to try again."
+        : walletIssueMessage(e) ?? "Could not connect the wallet. Open it then try again.";
+      set({ connecting: false, error });
       return null;
     }
   },

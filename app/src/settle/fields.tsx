@@ -1,14 +1,15 @@
 import { Pressable, TextInput, View } from "react-native";
 import { Txt } from "../components/ui/Text";
+import { MarketAsOf } from "../market/MarketAsOf";
 import { PoweredByCoingecko } from "../market/PoweredByCoingecko";
 import { useTokens } from "../theme";
 import type { FiatRate } from "./fiat";
 
-export function RateNote({ rate }: { rate: FiatRate }) {
+export function RateNote({ rate, cached = false }: { rate: FiatRate; cached?: boolean }) {
   return (
     <View style={{ gap: 2 }}>
       <Txt variant="mono" style={{ fontVariant: ["tabular-nums"] }}>1 USDC = {rate.rate} {rate.currency}</Txt>
-      <Txt variant="caption" faint>Rate at {rate.asOf.slice(0, 19).replace("T", " ")} UTC</Txt>
+      <MarketAsOf asOf={rate.asOf} cached={cached} />
       <PoweredByCoingecko />
     </View>
   );

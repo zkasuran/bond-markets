@@ -7,7 +7,8 @@ import { Txt, type TextVariant } from "@/components/ui/Text";
 import { radius, space, useTokens } from "@/theme";
 import { duration, ease } from "@/theme/motion";
 import { ellipsify } from "@/utils/ellipsify";
-import { formatPriceUsd, formatSignedPercent } from "./format";
+import { formatMarketTime, formatPriceUsd, formatSignedPercent } from "./format";
+import { MarketAsOf } from "./MarketAsOf";
 
 export interface MarketRowToken {
   address: string;
@@ -109,8 +110,9 @@ function PriceFlash({ price, reducedMotion }: { price: number | null; reducedMot
   return <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.flash, flash]} />;
 }
 
-export function MarketTokenRow({ token, onShare, action, reducedMotion = true }: {
+export function MarketTokenRow({ token, cachedAsOf, onShare, action, reducedMotion = true }: {
   token: MarketRowToken;
+  cachedAsOf?: string;
   onShare: (token: MarketRowToken) => void;
   action: RowAction;
   reducedMotion?: boolean;
@@ -123,6 +125,7 @@ export function MarketTokenRow({ token, onShare, action, reducedMotion = true }:
   const changeColor = change > 0 ? c.verified : change < 0 ? c.tampered : c.textMuted;
   const changeText = token.change24hPct == null ? undefined : `${formatSignedPercent(token.change24hPct)} 24h`;
   const priceText = token.priceUsd === undefined ? undefined : formatPriceUsd(token.priceUsd);
+  const quoteValue = [priceText, changeText, cachedAsOf && `Cached as of ${formatMarketTime(cachedAsOf)}`].filter(Boolean).join(", ");
   const price = Number(token.priceUsd ?? NaN);
 
   return (
@@ -130,7 +133,7 @@ export function MarketTokenRow({ token, onShare, action, reducedMotion = true }:
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`Open ${label}`}
-        accessibilityValue={priceText ? { text: changeText ? `${priceText}, ${changeText}` : priceText } : undefined}
+        accessibilityValue={priceText ? { text: quoteValue } : undefined}
         onPress={() => router.push({ pathname: "/token/[address]", params: { address: token.address } })}
         style={styles.body}
       >
@@ -138,6 +141,7 @@ export function MarketTokenRow({ token, onShare, action, reducedMotion = true }:
           identity={<>
             <Txt variant="callout" numberOfLines={1} style={styles.text}>{label}</Txt>
             <Txt variant="caption" muted numberOfLines={1} style={styles.text}>{detail}</Txt>
+            {cachedAsOf ? <MarketAsOf asOf={cachedAsOf} cached /> : null}
           </>}
           quote={priceText ? <>
             <PriceFlash key={token.address} price={Number.isFinite(price) ? price : null} reducedMotion={reducedMotion} />

@@ -7,6 +7,8 @@ import type { PnlCardPayload } from "@/model/pnl-card";
 import { useTokens } from "@/theme";
 import { PoweredByCoingecko } from "../PoweredByCoingecko";
 import { useMarketWalletPnl } from "../hooks";
+import { MarketAsOf } from "../MarketAsOf";
+import { OFFLINE_MESSAGE } from "../../utils/offline";
 import { comparePnl } from "./compare";
 import { PnlAmounts, PnlMovers, pnlTime, shortWalletAddress } from "./PnlFigures";
 
@@ -21,7 +23,9 @@ export function PnlReceipt({ payload: { snapshot } }: { payload: PnlCardPayload 
   const delta = comparable ? comparePnl(data, snapshot) : null;
   let status = "Waiting for Bond to finish opening.";
   if (query.isFetching) status = "Checking live PnL…";
-  else if (query.isError || query.isPaused || data?.stale) status = "Live check unavailable. Check again shortly.";
+  else if (query.isError || query.isPaused || data?.stale) {
+    status = `Live check unavailable. ${query.error?.message ?? (query.isPaused ? OFFLINE_MESSAGE : "Check again shortly.")}`;
+  }
   else if (data) status = comparable ? `Checked live · ${pnlTime(data.asOf)}` : "Live data predates this snapshot. Check again shortly.";
 
   return (
@@ -36,6 +40,7 @@ export function PnlReceipt({ payload: { snapshot } }: { payload: PnlCardPayload 
       <PnlMovers data={snapshot} limit={RECEIPT_MOVERS} />
       <View style={{ borderTopWidth: 1, borderTopColor: c.border, paddingTop: space[2], gap: space[2] }}>
         <Txt variant="caption" color={comparable ? c.verified : c.textMuted} accessibilityLiveRegion="polite">{status}</Txt>
+        {data && (data.stale || query.isError || query.isPaused) ? <MarketAsOf asOf={data.asOf} cached /> : null}
         {delta && (delta.realized !== "0" || delta.unrealized !== "0") ? (
           <View style={{ gap: space[1] }}>
             <Txt variant="label" muted>Change since shared</Txt>

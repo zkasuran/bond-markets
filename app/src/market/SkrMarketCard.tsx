@@ -8,11 +8,12 @@ import { useTokens } from "@/theme";
 import { formatCompactUsd, formatPriceUsd, formatSignedPercent } from "./format";
 import type { useMarketToken } from "./hooks";
 import { PoweredByCoingecko } from "./PoweredByCoingecko";
+import { MarketAsOf } from "./MarketAsOf";
 
 export function SkrMarketCard({ quote }: { quote: ReturnType<typeof useMarketToken> }) {
   const router = useRouter();
   const { c, space, radius } = useTokens();
-  const { data, isPending, isError, refetch } = quote;
+  const { data, isPending, error, isFetching, isPaused, refetch } = quote;
   const token = data?.token;
   const change = token?.change24hPct;
   const changeColor = change == null || Number(change) === 0 ? c.text : Number(change) > 0 ? c.verified : c.tampered;
@@ -29,7 +30,7 @@ export function SkrMarketCard({ quote }: { quote: ReturnType<typeof useMarketTok
         <Txt variant="label" color={c.brand}>Seeker token</Txt>
         <Txt variant="title" accessibilityRole="header">SKR</Txt>
       </View>
-      {isPending ? (
+      {isPending && !isPaused ? (
         <View accessibilityLabel="Loading SKR quote" accessibilityState={{ busy: true }}
           style={{ height: 80, borderRadius: radius.md, backgroundColor: c.surfaceSunken }} />
       ) : null}
@@ -43,11 +44,11 @@ export function SkrMarketCard({ quote }: { quote: ReturnType<typeof useMarketTok
           ))}
         </View>
       ) : null}
-      {data?.stale || (token && isError) ? <Txt variant="caption" color={c.warning}>Showing the last available SKR quote.</Txt> : null}
-      {isError ? (
+      {data && (data.stale || error || isPaused) ? <MarketAsOf asOf={data.asOf} cached /> : null}
+      {error || data?.stale || isPaused ? (
         <View style={{ gap: space[1] }}>
-          <Txt variant="caption" color={c.tampered} accessibilityRole="alert">Could not refresh the SKR quote. Try again.</Txt>
-          <Button title="Retry SKR quote" variant="ghost" onPress={() => void refetch()} />
+          {error ? <Txt variant="caption" color={c.tampered} accessibilityRole="alert">{error.message}</Txt> : null}
+          <Button title="Retry SKR quote" variant="ghost" loading={isFetching} onPress={() => void refetch()} />
         </View>
       ) : null}
       <PoweredByCoingecko />

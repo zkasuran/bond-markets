@@ -92,7 +92,7 @@ export function WalletConnectButton({
       />
       <SeekerConnectOption disabled={connecting} onPress={() => onConnect("seeker")} />
       {error ? (
-        <Txt variant="caption" color={c.tampered}>
+        <Txt variant="caption" color={c.tampered} accessibilityLiveRegion="polite">
           {error}
         </Txt>
       ) : null}

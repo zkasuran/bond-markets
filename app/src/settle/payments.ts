@@ -6,6 +6,7 @@ import { useWallet } from "../solana/store";
 import { DEFAULT_TRANSACTION_CLUSTER, isTransactionCluster, usdcMintForCluster, walletChainForCluster, type TransactionCluster } from "../solana/transaction-network";
 import { buildUsdcTransfer } from "../solana/usdc";
 import { signAndSendTransaction } from "../solana/wallet";
+import { paymentWalletMessage } from "../solana/wallet-errors";
 import { signNode, verifyNode } from "../identity/sign";
 import type { BondNode, Identity } from "../model/node";
 import { isType, type PaymentPayload } from "../model/messages";
@@ -16,6 +17,8 @@ import { fromBaseUnits, toBaseUnits, USDC_DECIMALS } from "../solana/usdc-amount
 import { createSignedNode, maxLamport } from "../state/engine";
 import type { BondState } from "../state/store";
 import type { Storage } from "../store/types";
+import { isOffline } from "../utils/network-state";
+import { requireConnection } from "../utils/offline";
 import { fiatToUsdcBase, isFiatAmount, type FiatAmount } from "./fiat";
 import { billMembers, billMemo, installment, settleProgress } from "./ledger";
 
@@ -91,6 +94,12 @@ async function submitPayment(connection: Connection, get: GetState, identity: Id
   if (base <= 0n) throw new Error("Payment amount must be greater than zero");
   const validate = () => checkPayment(get, input, base, cluster);
   const transferMemo = validate();
+  requireConnection();
+  const wallet = useWallet.getState();
+  if (!wallet.connectedAddress || !wallet.authToken) throw new Error("Connect a Solana wallet in the Wallet tab before sending USDC.");
+  if (wallet.connectedAddress === to && (details || cluster === "mainnet-beta")) {
+    throw new Error("Choose a recipient other than the paying wallet.");
+  }
   // Only the existing protection threshold takes a JS number. Unknown amounts require fresh
   // authorization, so use that path above the precision needed to distinguish micro-USDC.
   const thresholdAmount = base < 2n ** 52n ? Number(fromBaseUnits(base)) : undefined;
@@ -98,12 +107,7 @@ async function submitPayment(connection: Connection, get: GetState, identity: Id
   if (!gate.ok) {
     if (gate.outcome === "no_pin") throw new Error("Set a PIN in Protection to approve payments");
     if (gate.outcome === "locked_out") throw new Error("Too many attempts. Try again shortly.");
-    throw new Error("Payment was not authorized");
-  }
-  const wallet = useWallet.getState();
-  if (!wallet.connectedAddress || !wallet.authToken) throw new Error("Connect a wallet before sending USDC");
-  if (wallet.connectedAddress === to && (details || cluster === "mainnet-beta")) {
-    throw new Error("Choose a recipient other than the paying wallet.");
+    throw new Error("Payment was not approved. Review it before trying again.");
   }
   const from = new PublicKey(wallet.connectedAddress);
   const mint = usdcMintForCluster(cluster);
@@ -118,11 +122,15 @@ async function submitPayment(connection: Connection, get: GetState, identity: Id
   if (details?.settleId) validate(); // A receipt may have arrived while the gate was open.
   if (get().transactionCluster !== cluster) throw new Error("Transaction network changed. Review the payment and try again.");
   const latest = useWallet.getState();
-  if (latest.connectedAddress !== wallet.connectedAddress || !latest.authToken) throw new Error("Wallet changed. Review the payment and try again.");
+  if (latest.connectedAddress !== wallet.connectedAddress || !latest.authToken) {
+    throw new Error("Wallet changed. Review the payment with the connected account before sending.");
+  }
   const signature = await signAndSendTransaction(built.transaction, {
     authToken: latest.authToken,
     walletUriBase: latest.walletUriBase,
     chain: walletChainForCluster(cluster),
+  }).catch((error: unknown) => {
+    throw new Error(paymentWalletMessage(error));
   });
   const payload: Submission["payload"] = {
     cluster, mint, decimals: USDC_DECIMALS, asset: "USDC",
@@ -174,6 +182,7 @@ export async function sendRoomPayment(get: GetState, append: Append, roomId: str
     // Recovery always uses the network in the signed receipt, even if Settings changed after submission.
     connection ??= getConnection(p.cluster);
     try {
+      requireConnection();
       if (recovering) await resumeConfirmation(connection, p.signature, block, expected);
       else await confirmSignature(connection, p.signature, block, "confirmed", { expected });
     } catch (error) {
@@ -181,7 +190,9 @@ export async function sendRoomPayment(get: GetState, append: Append, roomId: str
         await storage.removeItem(key);
         throw error;
       }
-      throw new Error("Transfer submitted. Tap again to check its receipt.");
+      throw new Error(isOffline()
+        ? "Transfer submitted. Turn off airplane mode or connect to Wi-Fi then check its receipt."
+        : "Transfer submitted. Could not check Solana. Tap again to check its receipt.");
     }
     const confirmed = { ...submitted, payload: { ...p, status: "confirmed" as const } };
     confirmed.sig = signNode(confirmed, secretKey);

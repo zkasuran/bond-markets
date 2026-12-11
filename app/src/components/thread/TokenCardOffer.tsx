@@ -4,6 +4,7 @@ import { useRouter } from "expo-router";
 import { Txt } from "@/components/ui/Text";
 import { formatPriceUsd } from "@/market/format";
 import { useMarketToken } from "@/market/hooks";
+import { MarketAsOf } from "@/market/MarketAsOf";
 import { PoweredByCoingecko } from "@/market/PoweredByCoingecko";
 import { parseTokenReferences } from "@/market/reference";
 import { tokenSafetyRoute } from "@/market/safety/route";
@@ -22,11 +23,12 @@ export function useTokenCardOffer(text: string, { selectedMint, initialTextOnlyM
   const offered = key !== undefined && key !== dismissed;
   const { mint, hint: lookupHint, retry } = useTokenLookup(offered ? reference : undefined);
   const quote = useMarketToken(mint);
-  const snapshot = quote.data && tokenCardSnapshot(quote.data);
+  const cachedQuote = quote.data && (quote.data.stale || quote.error) ? quote.data : undefined;
+  const snapshot = quote.data && !cachedQuote ? tokenCardSnapshot(quote.data) : undefined;
   const hint = lookupHint ?? quote.error?.message ?? (quote.data && !snapshot ? "No fresh quote yet. Retry or send as text." : undefined);
 
   return {
-    offered, mint, snapshot, hint,
+    offered, mint, snapshot, cachedQuote, hint,
     dismiss: () => setDismissed(key),
     reset: () => setDismissed(undefined),
     retry: () => {
@@ -52,7 +54,7 @@ export function TokenCardOffer({ offer, roomId, parentId, sending, error }: {
 }) {
   const { c, space, radius } = useTokens();
   const router = useRouter();
-  const { mint, snapshot, hint } = offer;
+  const { mint, snapshot, cachedQuote, hint } = offer;
   return (
     <View style={{ gap: 4, backgroundColor: c.surfaceAlt, borderRadius: radius.md, padding: space[2] }}>
       <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
@@ -69,6 +71,12 @@ export function TokenCardOffer({ offer, roomId, parentId, sending, error }: {
           <Txt variant="mono" numberOfLines={2} style={{ fontVariant: ["tabular-nums"] }}>
             {`${snapshot.symbol} · ${formatPriceUsd(snapshot.snapshotPriceUsd)} · ${shortMiddle(snapshot.address)}`}
           </Txt>
+          <PoweredByCoingecko />
+        </>
+      ) : cachedQuote ? (
+        <>
+          <Txt variant="mono">{formatPriceUsd(cachedQuote.token.priceUsd)}</Txt>
+          <MarketAsOf asOf={cachedQuote.asOf} cached />
           <PoweredByCoingecko />
         </>
       ) : hint ? null : (

@@ -12,8 +12,13 @@ import { connectWallet, disconnectWallet, reauthorizeOrAuthorize, signAndSendTra
 const mockWallet = {
   authorize: jest.fn(), deauthorize: jest.fn(), signMessages: jest.fn(), signAndSendTransactions: jest.fn(),
 };
+let mockTeardownFailure = false;
 jest.mock("@solana-mobile/mobile-wallet-adapter-protocol", () => ({
-  transact: (session: (wallet: typeof mockWallet) => unknown) => session(mockWallet),
+  transact: async (session: (wallet: typeof mockWallet) => unknown) => {
+    const result = await session(mockWallet);
+    if (mockTeardownFailure) throw new Error("Session closed during teardown");
+    return result;
+  },
 }));
 jest.mock("expo-secure-store", () => {
   const data = new Map<string, string>();
@@ -31,6 +36,7 @@ const session = { accounts: [{ address: addressBase64 }], auth_token: "first", w
 
 beforeEach(() => {
   jest.resetAllMocks();
+  mockTeardownFailure = false;
   (Platform as { OS: string }).OS = "android";
   mockWallet.authorize.mockResolvedValue(session);
 });
@@ -57,7 +63,9 @@ it("connects on devnet and binds a device signature to the wallet that signed ov
   expect(mockWallet.deauthorize).toHaveBeenCalledWith({ auth_token: "rotated" });
 });
 
-it.each(["legacy", "v0"])("passes a %s devnet USDC transfer through the adapter and returns a base58 signature", async (version) => {
+it.each([["legacy", false], ["v0", false], ["v0", true]] as const)(
+  "returns a signature for a %s devnet USDC transfer (teardown failed: %s)", async (version, teardownFailure) => {
+  mockTeardownFailure = teardownFailure;
   const blockhash = new PublicKey(generateKeypair().publicKey).toBase58();
   const recipient = new PublicKey(generateKeypair().publicKey);
   const rpc = { getLatestBlockhash: async () => ({ blockhash, lastValidBlockHeight: 100 }) };
@@ -77,8 +85,10 @@ it.each(["legacy", "v0"])("passes a %s devnet USDC transfer through the adapter 
     return { signatures: [Buffer.from(signature).toString("base64")] };
   });
   await expect(signAndSendTransaction(tx, { authToken: "first", minContextSlot: 15 })).resolves.toBe(base58.encode(signature));
+  expect(mockWallet.signAndSendTransactions).toHaveBeenCalledTimes(1);
   expect(mockWallet.authorize).toHaveBeenCalledWith({ chain: "solana:devnet", identity: APP_IDENTITY, auth_token: "first" });
-});
+  },
+);
 
 it("uses the public key of a Wallet Standard account and rejects a mismatched address", async () => {
   const account = { publicKey: walletKey.publicKey, address: payer.toBase58(), chains: ["solana:devnet"], features: [] };

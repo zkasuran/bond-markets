@@ -11,6 +11,7 @@ import { transactionClusterLabel, type TransactionCluster } from "../solana/tran
 import { fromBaseUnits } from "../solana/usdc-amount";
 import { useBond } from "../state/store";
 import { useTokens } from "../theme";
+import { OfflineError, requireConnection } from "../utils/offline";
 import { PayField, RateNote } from "./fields";
 import { currencyDigits, quotedUsdc, type FiatAmount } from "./fiat";
 import { billMemo, installment, settleProgress, type BillShare } from "./ledger";
@@ -28,7 +29,9 @@ function ShareLine({ share, request, fiat, mine, cluster }: {
     enabled: false,
     staleTime: Infinity,
     retry: false,
+    networkMode: "always",
     queryFn: async ({ signal }) => {
+      requireConnection();
       // eslint-disable-next-line @typescript-eslint/no-require-imports
       const { getConnection }: typeof import("../solana/config") = require("../solana/config");
       const connection = getConnection(cluster);
@@ -53,7 +56,9 @@ function ShareLine({ share, request, fiat, mine, cluster }: {
       <Txt variant="caption" color={check.data && paid ? c.verified : c.textMuted}>{fromBaseUnits(share.base)} USDC · {status}</Txt>
       {share.receipts.length > 0 && !check.data ? <View style={{ alignItems: "flex-start" }}>
         <Button title={`Check on ${networkLabel}`} variant="ghost" loading={check.isFetching} onPress={() => void check.refetch()} />
-        {check.isError ? <Txt variant="caption" color={c.warning}>Could not verify these receipts. Check again.</Txt> : null}
+        {check.isError ? <Txt variant="caption" color={c.warning} accessibilityLiveRegion="polite">
+          {check.error instanceof OfflineError ? check.error.message : "Solana could not verify these receipts. Try checking again."}
+        </Txt> : null}
       </View> : null}
     </View>
   );

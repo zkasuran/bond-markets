@@ -1,13 +1,17 @@
 import { allowBearer, bondGatewayBaseUrl, getStreamingFetch, joinUrl } from "../bridge/net";
-import { invalidateSession, sessionToken, type SessionSigner } from "../bridge/session";
+import { DeviceSessionHttpError, invalidateSession, requestSessionToken, type SessionSigner } from "../bridge/session";
 import { MARKET_PRICE_AT_INTERVALS, MAX_UNIX_SECONDS, readMarketPriceAt, type MarketPriceAtResponse } from "../market/contracts";
 import { isCallPayload, type CallAnchor } from "../model/call";
 import { verifySeekerAttestation, type SeekerAttestation } from "../seeker/attestation";
+import { isOffline } from "../utils/network-state";
+import { OFFLINE_MESSAGE } from "../utils/offline";
 import { callHash, canonicalCall } from "./payload";
 
 const VERIFY_TIMEOUT_MS = 40_000;
 const MAX_VERIFY_RESPONSE_BYTES = 8 * 1024;
-const UNREACHABLE = "Could not check the call. Check your connection and retry.";
+const UNREACHABLE = "Could not reach Bond to verify the call. Check your connection then try checking again.";
+const SESSION_UNAVAILABLE = "Could not open a Bond session. Try checking again.";
+const VERIFY_BACKOFF_MS = 2_000;
 
 export class CallPendingError extends Error {
   constructor(message: string, readonly retryAfterMs = 0) {
@@ -63,6 +67,8 @@ function readVerification(value: unknown, response: Response, anchor: CallAnchor
     if (message) return { status: "rejected", message };
     if (code === "409:not_finalized") throw new CallPendingError("Waiting for Solana finality.", 5_000);
     if (code === "409:price_pending") throw new CallPendingError("Waiting for the entry price candle to close.", 15_000);
+    if (code === "503:rpc_unavailable") throw new CallPendingError("Solana could not check the call. Try checking again.", VERIFY_BACKOFF_MS);
+    if (code === "429:rate_limited") throw new CallPendingError("Market data is rate limited. Try checking again shortly.");
     if (response.status === 429) throw new CallPendingError("Verification is busy. Retry shortly.");
     throw new CallPendingError("Bond could not verify the call yet. Try checking again.");
   }
@@ -102,8 +108,10 @@ export async function verifyCall(
     let attestation = seeker && verifySeekerAttestation(seeker.attestation, seeker.publicKey, call.did, call.caller)
       ? seeker.attestation : undefined;
     for (;;) {
-      const token = await sessionToken(gateway, signer);
-      if (!token || controller.signal.aborted) throw new CallPendingError("Could not open a Bond session. Try checking again.");
+      if (isOffline()) throw new CallPendingError(OFFLINE_MESSAGE);
+      const token = await requestSessionToken(gateway, signer);
+      if (!token || controller.signal.aborted) throw new CallPendingError(SESSION_UNAVAILABLE);
+      if (isOffline()) throw new CallPendingError(OFFLINE_MESSAGE);
       const response = await getStreamingFetch()(joinUrl(gateway, "calls/verify"), {
         method: "POST",
         headers: { accept: "application/json", authorization: `Bearer ${token}`, "content-type": "application/json" },
@@ -124,7 +132,7 @@ export async function verifyCall(
       }
       return readVerification(data, response, anchor);
     }
-    throw new CallPendingError("Could not open a Bond session. Try checking again.");
+    throw new CallPendingError(SESSION_UNAVAILABLE);
   }
 
   const timeout = new Promise<never>((_, reject) => {
@@ -133,7 +141,12 @@ export async function verifyCall(
   try {
     return await Promise.race([request(), timeout]);
   } catch (error) {
-    throw error instanceof CallPendingError ? error : new CallPendingError(UNREACHABLE);
+    if (isOffline()) throw new CallPendingError(OFFLINE_MESSAGE);
+    if (error instanceof CallPendingError) throw error;
+    if (error instanceof DeviceSessionHttpError && error.status < 500) {
+      throw new CallPendingError(error.status === 429 ? "Bond is busy. Try checking again shortly." : SESSION_UNAVAILABLE);
+    }
+    throw new CallPendingError(UNREACHABLE, VERIFY_BACKOFF_MS);
   } finally {
     clearTimeout(timer);
     signal?.removeEventListener("abort", abort);

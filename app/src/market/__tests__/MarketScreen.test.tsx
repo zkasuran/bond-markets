@@ -21,7 +21,7 @@ import { verifyNode } from "../../identity/sign";
 import { useBond } from "../../state/store";
 import { MemoryStorage } from "../../store/memory";
 import { duration } from "../../theme/motion";
-import { formatCompactUsd, formatPriceUsd, formatSignedPercent } from "../format";
+import { formatCompactUsd, formatMarketTime, formatPriceUsd, formatSignedPercent } from "../format";
 import { MarketTokenRow, MarketTokenSkeleton } from "../MarketTokenRow";
 import { readPersonalWatchlist } from "../personal-watchlist";
 import { RoomWatchlist } from "../RoomWatchlist";
@@ -31,11 +31,20 @@ import { roomWatchlist } from "../room-watchlist";
 
 const mockPush = jest.fn();
 const mockNavigate = jest.fn();
+let mockOffline = false;
+let mockNetworkChange: (() => void) | undefined;
 jest.mock("expo-router", () => ({ useIsFocused: () => true, useRouter: () => ({ push: mockPush, navigate: mockNavigate }) }));
 jest.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
 jest.mock("@react-native-async-storage/async-storage", () =>
   require("@react-native-async-storage/async-storage/jest/async-storage-mock"));
 jest.mock("react-native-safe-area-context", () => require("react-native-safe-area-context/jest/mock").default);
+jest.mock("@/utils/network-state", () => ({
+  isOffline: () => mockOffline,
+  onNetworkChange: (listener: () => void) => {
+    mockNetworkChange = listener;
+    return () => { mockNetworkChange = undefined; };
+  },
+}));
 
 const jup = token.token.address;
 const bonk = prices.prices[0].address;
@@ -53,6 +62,7 @@ let requests: string[];
 let streamAvailable: boolean;
 let gatewayReachable: boolean;
 let responseOverrides: Map<string, () => Response | Promise<Response>>;
+let cachedQuotes: boolean;
 
 beforeEach(() => {
   jest.useFakeTimers();
@@ -60,10 +70,12 @@ beforeEach(() => {
   onlineManager.setOnline(true);
   mockPush.mockClear();
   mockNavigate.mockClear();
+  mockOffline = false;
   requests = [];
   streamAvailable = false;
   gatewayReachable = true;
   responseOverrides = new Map();
+  cachedQuotes = false;
   cancelled = jest.fn();
   storage = new MemoryStorage();
   queryClient = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity } } });
@@ -83,7 +95,7 @@ beforeEach(() => {
     if (override) return override();
     if (path.startsWith("/market/prices?addresses=")) {
       const mints = path.split("=")[1].split(",");
-      return Response.json({ ...prices, prices: prices.prices.filter(({ address }) => mints.includes(address)) });
+      return Response.json({ ...prices, stale: cachedQuotes, prices: prices.prices.filter(({ address }) => mints.includes(address)) });
     }
     if (path.startsWith("/market/stream?addresses=")) {
       if (!streamAvailable) return new Response(null, { status: 503 });
@@ -96,14 +108,14 @@ beforeEach(() => {
       return streamResponse;
     }
     if (path.startsWith("/market/screen?preset=")) return Response.json({ ...screener, preset: path.split("=")[1] });
-    const responses = new Map<string, unknown>([
+    const responses = new Map<string, object>([
       ["/market/trending", trending], ["/market/new", fresh], ["/market/search?q=JUP", search], [`/market/token/${jup}`, token],
       ["/market/stocks", stocks],
       [`/market/token/${skr.token.address}`, skr],
     ]);
     const response = responses.get(path);
     if (!response) throw new Error(`Unexpected request: ${path}`);
-    return Response.json(response);
+    return Response.json({ ...response, stale: cachedQuotes });
   });
 });
 
@@ -386,6 +398,35 @@ it("windows long Discover lists instead of mounting every token row", async () =
   expect(tree.root.findAllByType(MarketTokenRow).length).toBeLessThan(pools.length);
 });
 
+it("shows original cache times with the watchlist and discovery quotes", async () => {
+  cachedQuotes = true;
+  useBond.setState({ personalWatchlist: [{ address: bonk, symbol: "BONK" }] });
+  await render();
+  expect(text()).toContain(formatPriceUsd(prices.prices[0].priceUsd));
+  expect(text()).toContain(`Cached as of ${formatMarketTime(prices.asOf)}`);
+  expect(text()).toContain(trending.pools[0].name);
+  expect(text()).toContain(`Cached as of ${formatMarketTime(trending.asOf)}`);
+});
+
+it("backs off a transient GET and keeps its last values when a refresh is rate limited", async () => {
+  responseOverrides.set("/market/trending", () => new Response(null, { status: 502 }));
+  await render();
+  await advance(500);
+  const attempts = () => requests.filter((path) => path === "/market/trending");
+  expect(attempts()).toHaveLength(1);
+  responseOverrides.delete("/market/trending");
+  await advance(1_000);
+  expect(attempts()).toHaveLength(2);
+  expect(text()).toContain(trending.pools[0].name);
+  responseOverrides.set("/market/trending", () => new Response(null, { status: 429 }));
+  await act(async () => { void queryClient.invalidateQueries({ queryKey: ["market", bondGatewayBaseUrl(), useBond.getState().identity?.did, "trending"] }); });
+  await advance(2_000);
+  expect(attempts()).toHaveLength(3);
+  expect(text()).toContain("Market data is rate limited");
+  expect(text()).toContain(`Cached as of ${formatMarketTime(trending.asOf)}`);
+  expect(text()).toContain(trending.pools[0].name);
+});
+
 it("autocompletes a cashtag, opens the selected mint and persists its personal watch toggle", async () => {
   await render();
   await enterCashtag();
@@ -570,4 +611,49 @@ it("shows live stream prices, polls on disconnect and aborts a retried connectio
   await advance(1);
   expect(cancelled).toHaveBeenCalledTimes(1);
   expect(streamResponse.body?.locked).toBe(false);
+});
+
+it("keeps each streamed price and its timestamp until that token gets a new quote after reconnecting", async () => {
+  streamAvailable = true;
+  useBond.setState({ personalWatchlist: [{ address: jup, symbol: "JUP" }, { address: bonk, symbol: "BONK" }] });
+  await render();
+  const previousBonk = { address: bonk, priceUsd: "0.42", at: "2026-12-11T12:31:00.000Z" };
+  const cachedBonkTime = `Cached as of ${formatMarketTime(previousBonk.at)}`;
+  function tick(quote: typeof stream) {
+    streamBody.enqueue(new TextEncoder().encode(`event: price\ndata: ${JSON.stringify(quote)}\n\n`));
+  }
+  tick(stream);
+  tick(previousBonk);
+  await advance(20);
+  expect(text()).toContain(formatPriceUsd(previousBonk.priceUsd));
+  expect(text()).not.toContain(cachedBonkTime);
+
+  const previousStream = streamSignal;
+  const readsBeforeOffline = requests.length;
+  mockOffline = true;
+  await act(async () => mockNetworkChange?.());
+  await advance(16_000);
+  expect(previousStream?.aborted).toBe(true);
+  expect(requests).toHaveLength(readsBeforeOffline);
+  expect(text()).toContain(cachedBonkTime);
+
+  mockOffline = false;
+  await act(async () => mockNetworkChange?.());
+  await advance(20);
+  expect(streamSignal).not.toBe(previousStream);
+  tick({ ...stream, priceUsd: "0.45", at: "2026-12-11T12:32:00.000Z" });
+  await advance(20);
+  expect(text()).toContain(formatPriceUsd("0.45"));
+  expect(text()).toContain(formatPriceUsd(previousBonk.priceUsd));
+  expect(text()).toContain(cachedBonkTime);
+
+  tick({ ...previousBonk, priceUsd: "0.41", at: stream.at });
+  await advance(20);
+  expect(text()).toContain(formatPriceUsd(previousBonk.priceUsd));
+  expect(text()).toContain(cachedBonkTime);
+
+  tick({ ...previousBonk, priceUsd: "0.43", at: "2026-12-11T12:33:00.000Z" });
+  await advance(20);
+  expect(text()).toContain(formatPriceUsd("0.43"));
+  expect(text()).not.toContain(cachedBonkTime);
 });

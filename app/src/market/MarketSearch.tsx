@@ -30,6 +30,7 @@ export function useMarketTabSearch() {
     error: search.error,
     cached: ordered.length > 0,
     stale: search.data?.stale,
+    asOf: search.data?.asOf,
     refetch: ready ? search.refetch : undefined,
     empty: "No tokens match. Try a different symbol or paste a mint.",
   } : undefined;

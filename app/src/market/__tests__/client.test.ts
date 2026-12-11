@@ -15,7 +15,10 @@ import fiat from "../../../../server/test/contracts/market-fiat.json";
 import { setFetchImpl } from "../../bridge/net";
 import { invalidateSession } from "../../bridge/session";
 import { generateKeypair } from "../../identity/keys";
+import { isOffline } from "../../utils/network-state";
 import { createMarketClient } from "../client";
+
+jest.mock("../../utils/network-state", () => ({ isOffline: jest.fn(() => false) }));
 
 const BASE = "https://bond.example/v1";
 const mint = token.token.address;
@@ -41,7 +44,10 @@ function fakeGateway(serveMarket: (path: string, init: RequestInit) => Response 
   return { client: createMarketClient({ baseUrl: BASE, signer: generateKeypair() }), calls, minted: () => minted };
 }
 
-beforeEach(() => invalidateSession());
+beforeEach(() => {
+  invalidateSession();
+  jest.mocked(isOffline).mockReturnValue(false);
+});
 afterEach(() => {
   setFetchImpl(null);
   jest.useRealTimers();
@@ -201,6 +207,41 @@ it("stops after a repeated 401 and does not retry rate limiting", async () => {
   const limited = fakeGateway(() => Response.json({}, { status: 429 }));
   await expect(limited.client.token(mint)).rejects.toMatchObject({ code: "rate_limited", retryable: false });
   expect(limited.calls).toHaveLength(1);
+});
+
+it.each([new TypeError("failed to fetch"), new Response(null, { status: 502 })])(
+  "reports an unreachable gateway even before the first device session exists", async (failure) => {
+    const fetch = jest.fn(async () => {
+      if (failure instanceof Error) throw failure;
+      return failure;
+    });
+    setFetchImpl(fetch);
+    const client = createMarketClient({ baseUrl: BASE, signer: generateKeypair() });
+    await expect(client.token(mint)).rejects.toMatchObject({ code: "network", retryable: true, message: expect.stringContaining("Could not reach Bond") });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch.mock.calls).toEqual([[`${BASE}/session/challenge`, expect.any(Object)]]);
+  },
+);
+
+it("short-circuits airplane mode before minting and keeps the original time on the next stale response", async () => {
+  const cached = { ...token, stale: true };
+  const { client, calls, minted } = fakeGateway(() => Response.json(cached));
+  jest.mocked(isOffline).mockReturnValue(true);
+  await expect(client.token(mint)).rejects.toMatchObject({ code: "offline", retryable: false, message: expect.stringContaining("airplane mode") });
+  expect(minted()).toBe(0);
+  expect(calls).toEqual([]);
+  jest.mocked(isOffline).mockReturnValue(false);
+  await expect(client.token(mint)).resolves.toStrictEqual(cached);
+  expect(minted()).toBe(1);
+  expect(calls).toHaveLength(1);
+});
+
+it("reports the connection loss when the phone goes offline during a market request", async () => {
+  const { client } = fakeGateway(() => {
+    jest.mocked(isOffline).mockReturnValue(true);
+    throw new TypeError("Network request failed");
+  });
+  await expect(client.token(mint)).rejects.toMatchObject({ code: "offline", retryable: false });
 });
 
 it.each([

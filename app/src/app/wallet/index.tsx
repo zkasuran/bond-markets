@@ -27,9 +27,11 @@ import { transactionClusterLabel, usdcMintForCluster, walletChainForCluster, typ
 import { buildUsdcTransfer, fromBaseUnits, getUsdcBalance, toBaseUnits } from "@/solana/usdc";
 import { getQuote, summarizeQuote, type QuoteSummary } from "@/solana/swap";
 import { signAndSendTransaction } from "@/solana/wallet";
+import { paymentWalletMessage } from "@/solana/wallet-errors";
 import { explorerTxUrl } from "@/solana/explorer";
 import { requireAuth } from "@/protection/gate";
 import { VerifySeeker } from "@/seeker/VerifySeeker";
+import { requireConnection } from "@/utils/offline";
 
 function SectionLabel({ children }: { children: string }) {
   const { space } = useTokens();
@@ -208,6 +210,7 @@ export default function WalletScreen() {
     sendInFlight.current = true;
     setSending(true);
     try {
+      requireConnection();
       // Route through the spend gate before building or signing anything, the same gate the
       // in-thread pay flow uses. A denied or fail-closed gate stops the send here.
       const gate = await requireAuth("spend", { amountUsdc });
@@ -231,6 +234,8 @@ export default function WalletScreen() {
         authToken: wallet.authToken,
         walletUriBase: wallet.walletUriBase,
         chain: walletChainForCluster(cluster),
+      }).catch((error: unknown) => {
+        throw new Error(paymentWalletMessage(error));
       });
       setSendResult({ signature, cluster });
       setSendAmount("");

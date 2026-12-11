@@ -68,7 +68,7 @@ it.each(["different identity", "different gateway", "corrupt record"])("does not
   const fetch = jest.fn(async () => Response.json({}, { status: 503 }));
   setFetchImpl(fetch);
   const client = await createWidgetMarketClient(device, base);
-  await expect(client.prices(addresses)).rejects.toMatchObject({ code: "session" });
+  await expect(client.prices(addresses)).rejects.toMatchObject({ code: "network", message: expect.stringContaining("Could not reach Bond") });
   expect(fetch).toHaveBeenCalledTimes(1);
   expect(fetch).toHaveBeenCalledWith(`${base}/session/challenge`, expect.objectContaining({ method: "GET" }));
 });

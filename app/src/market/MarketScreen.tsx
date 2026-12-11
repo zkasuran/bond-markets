@@ -54,11 +54,11 @@ export default function MarketScreen() {
     }
   }
 
-  function renderRow(token: MarketRowToken) {
+  function renderRow(token: MarketRowToken, cachedAsOf?: string) {
     const saved = mints.includes(token.address);
     const label = marketTokenLabel(token);
     return (
-      <MarketTokenRow token={token} onShare={setShared} reducedMotion={reducedMotion || !focused} action={{
+      <MarketTokenRow token={token} cachedAsOf={cachedAsOf} onShare={setShared} reducedMotion={reducedMotion || !focused} action={{
         icon: saved ? "star" : "star-outline",
         label: saved ? `Remove ${label} from your watchlist` : `Add ${label} to your watchlist`,
         onPress: () => {
@@ -94,7 +94,7 @@ export default function MarketScreen() {
     ),
     items: watched.map((token) => {
       const quote = quotes.prices.get(token.address);
-      return { key: token.address, token: { ...token, priceUsd: quote?.priceUsd ?? null, change24hPct: quote?.change24hPct } };
+      return { key: token.address, cachedAsOf: quote?.cachedAsOf, token: { ...token, priceUsd: quote?.priceUsd ?? null, change24hPct: quote?.change24hPct } };
     }),
     pending: watched.length > 0 && quotes.pending && quotes.prices.size === 0,
     skeletonCount: watched.length,
@@ -118,6 +118,7 @@ export default function MarketScreen() {
     error: discovery.query.error,
     cached: discovery.items.length > 0,
     stale: discovery.query.data?.stale,
+    asOf: discovery.query.data?.asOf,
     refetch: discovery.query.refetch,
     empty: "No pools to show. Try another list.",
   });

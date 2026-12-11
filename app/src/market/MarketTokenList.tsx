@@ -6,12 +6,13 @@ import { useTokens } from "@/theme";
 import { MarketClientError } from "./client";
 import { MarketTokenSkeleton, type MarketRowToken } from "./MarketTokenRow";
 import { PoweredByCoingecko } from "./PoweredByCoingecko";
+import { MarketAsOf } from "./MarketAsOf";
 
 export interface MarketTokenSection {
   key: string;
   label: string;
   heading?: ReactNode;
-  items: { key: string; token: MarketRowToken }[];
+  items: { key: string; token: MarketRowToken; cachedAsOf?: string }[];
   empty: string;
   pending?: boolean;
   skeletonCount?: number;
@@ -19,15 +20,16 @@ export interface MarketTokenSection {
   error?: Error | null;
   cached?: boolean;
   stale?: boolean;
+  asOf?: string;
   refetch?: (options?: RefetchOptions) => Promise<unknown>;
 }
 
 export type MarketSection = MarketTokenSection | { key: string; heading: ReactNode; content: ReactElement };
 
 function toListSection({ items, pending, skeletonCount = 3, paused, error, ...section }: MarketTokenSection) {
-  const offline = paused || (error instanceof MarketClientError && error.code === "network");
+  const offline = paused || (error instanceof MarketClientError && (error.code === "network" || error.code === "offline"));
   const loading = pending && !offline && !error;
-  const data: { key: string; token?: MarketRowToken }[] = loading
+  const data: { key: string; token?: MarketRowToken; cachedAsOf?: string }[] = loading
     ? Array.from({ length: skeletonCount }, (_, index) => ({ key: `skeleton-${index}` }))
     : items;
   return { ...section, data, loading, offline, error };
@@ -35,13 +37,11 @@ function toListSection({ items, pending, skeletonCount = 3, paused, error, ...se
 
 function SectionStatus({ section }: { section: ReturnType<typeof toListSection> }) {
   const { c, space, radius } = useTokens();
-  const { offline, error, cached, stale, refetch } = section;
+  const { offline, error, cached, stale, asOf, refetch } = section;
   const failed = offline || !!error;
-  const lastAvailable = cached && (failed || stale);
-  const lastQuotes = <Txt variant="caption" color={c.warning}>Showing the last available quotes.</Txt>;
+  const needsRefresh = failed || stale;
 
-  if (section.loading) return null;
-  if (!failed && section.data.length > 0) return lastAvailable ? lastQuotes : null;
+  if (section.loading || (!needsRefresh && section.data.length > 0)) return null;
 
   return (
     <View style={{ gap: space[2], padding: space[3], borderRadius: radius.md, backgroundColor: c.surfaceAlt }}>
@@ -51,21 +51,23 @@ function SectionStatus({ section }: { section: ReturnType<typeof toListSection> 
             {offline ? "Market connection unavailable" : "Could not load market data"}
           </Txt>
           <Txt variant="caption" muted>
-            {offline ? "Check your connection then try again." : error?.message}
+            {error?.message ?? "Check your connection then try again."}
           </Txt>
-          {lastAvailable ? lastQuotes : null}
-          {refetch ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Retry ${section.label}`}
-              onPress={() => void refetch({ cancelRefetch: false })}
-              style={{ alignSelf: "flex-start", justifyContent: "center", minHeight: 44, paddingHorizontal: space[3], borderRadius: radius.md, backgroundColor: c.surface }}
-            >
-              <Txt variant="callout" color={c.verified}>Try again</Txt>
-            </Pressable>
-          ) : null}
         </>
-      ) : <Txt variant="caption" muted>{section.empty}</Txt>}
+      ) : null}
+      {!failed && section.data.length === 0 ? <Txt variant="caption" muted>{section.empty}</Txt> : null}
+      {needsRefresh && cached ? <Txt variant="caption" color={c.warning}>Showing the last available quotes.</Txt> : null}
+      {needsRefresh && asOf ? <MarketAsOf asOf={asOf} cached /> : null}
+      {needsRefresh && refetch ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Retry ${section.label}`}
+          onPress={() => void refetch({ cancelRefetch: false })}
+          style={{ alignSelf: "flex-start", justifyContent: "center", minHeight: 44, paddingHorizontal: space[3], borderRadius: radius.md, backgroundColor: c.surface }}
+        >
+          <Txt variant="callout" color={c.verified}>Try again</Txt>
+        </Pressable>
+      ) : null}
     </View>
   );
 }
@@ -94,14 +96,14 @@ export function MarketTokenList({ sections, header, footer, refreshing, onRefres
   footer: ReactElement;
   refreshing: boolean;
   onRefresh: () => void;
-  renderToken: (token: MarketRowToken) => ReactElement;
+  renderToken: (token: MarketRowToken, cachedAsOf?: string) => ReactElement;
 }) {
   const { c, space } = useTokens();
   return (
     <SectionList
       sections={sections.map((section) => "content" in section ? { ...section, data: [] } : toListSection(section))}
       keyExtractor={(item) => item.key}
-      renderItem={({ item, index }) => item.token ? renderToken(item.token) : <MarketTokenSkeleton announce={index === 0} />}
+      renderItem={({ item, index }) => item.token ? renderToken(item.token, item.cachedAsOf) : <MarketTokenSkeleton announce={index === 0} />}
       renderSectionHeader={({ section }) => (
         <View style={{ gap: space[3], paddingBottom: section.heading ? space[2] : 0 }}>
           {section.heading}

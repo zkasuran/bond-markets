@@ -13,6 +13,7 @@ import { Choice, PayField, RateNote } from "@/settle/fields";
 import { quotedUsdc, splitCurrencies, type FiatAmount } from "@/settle/fiat";
 import { TRANSACTION_CLUSTERS, transactionClusterLabel, usdcMintForCluster } from "@/solana/transaction-network";
 import { fromBaseUnits, toBaseUnits } from "@/solana/usdc-amount";
+import { WalletConnectButton } from "@/solana/WalletConnectButton";
 import { useBond } from "@/state/store";
 import { useTokens } from "@/theme";
 import { shortMiddle } from "./receipt";
@@ -106,7 +107,7 @@ function PayForm({ visible, defaultRecipient, request, initialSplit, selfAddress
       inputError = (e as Error).message;
     }
   }
-  const canSubmit = (!!request || !!selfAddress) && !unsupported && !!uiAmount && !inputError && (split
+  const canSubmit = !!selfAddress && !unsupported && !!uiAmount && !inputError && (split
     ? !!bill && selected.some((m) => m.did !== selfDid)
     : validRecipient);
   const close = () => { if (!submitting.current) onClose(); };
@@ -177,13 +178,17 @@ function PayForm({ visible, defaultRecipient, request, initialSplit, selfAddress
               placeholder="0" testID="pay-amount-input" />
             {!rawUsdc && query ? <View style={{ padding: space[3], borderRadius: radius.md, gap: space[1], backgroundColor: c.surfaceAlt }}>
               {uiAmount ? <Txt variant="heading" style={{ fontVariant: ["tabular-nums"] }}>{uiAmount} USDC</Txt> : null}
-              {rate ? <RateNote rate={rate} /> : null}
-              {query.isError || rate?.stale ? <Txt variant="caption" color={c.warning}>Refresh the rate or choose another currency.</Txt> : null}
+              {rate ? <RateNote rate={rate} cached={rate.stale || query.isError} /> : null}
+              {query.error || rate?.stale ? <Txt variant="caption" color={c.warning} accessibilityLiveRegion="polite">
+                {query.error?.message ?? "Refresh the rate or choose another currency."}
+              </Txt> : null}
               {!rate && !query.isError ? <View accessible accessibilityLabel="Loading USDC rate" style={{ gap: 4 }}>
                 <View style={{ height: 12, width: "68%", backgroundColor: c.border, borderRadius: 4 }} />
                 <Txt variant="caption" faint>Getting the {currency} rate…</Txt>
               </View> : null}
-              <Pressable accessibilityRole="button" onPress={() => void query.refetch()}><Txt variant="caption" color={c.brand}>Refresh rate</Txt></Pressable>
+              <Pressable testID="pay-refresh-rate" accessibilityRole="button" onPress={() => void query.refetch()}>
+                <Txt variant="caption" color={c.brand}>Refresh rate</Txt>
+              </Pressable>
             </View> : null}
             {split ? <View style={{ gap: space[2] }}>
               <Txt variant="label" faint>Split between</Txt>
@@ -200,7 +205,7 @@ function PayForm({ visible, defaultRecipient, request, initialSplit, selfAddress
               {selfAddress ? <Txt variant="caption" muted>Members pay {shortMiddle(selfAddress)}.{selected.some((m) => m.did === selfDid) ? " Your own portion is covered." : ""}</Txt> : null}
             </View> : <PayField label="Memo (optional)" value={memo} onChangeText={setMemo} placeholder="What is this for?" />}
             {selfAddress ? <Txt variant="caption" faint>From {shortMiddle(selfAddress)}</Txt>
-              : <Txt variant="caption" color={c.warning}>Connect a wallet in the Wallet tab.</Txt>}
+              : <WalletConnectButton variant="secondary" />}
             {inputError || error ? <Txt accessibilityRole="alert" variant="caption" color={c.tampered}>{error || inputError}</Txt> : null}
             <Button title={unsupported ? `${networkLabel} USDC only` : split ? "Request split" : "Send USDC"}
               testID="pay-submit" loading={busy} disabled={!canSubmit || busy} onPress={() => void submit()} />

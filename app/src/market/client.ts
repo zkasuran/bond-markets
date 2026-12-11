@@ -1,6 +1,8 @@
 import { allowBearer, bondGatewayBaseUrl, getStreamingFetch, joinUrl } from "../bridge/net";
-import { deviceSessions, SessionTransportError, type SessionSigner } from "../bridge/session";
+import { deviceSessions, DeviceSessionHttpError, SessionTransportError, type SessionSigner } from "../bridge/session";
 import { parseSSE, streamBytes } from "../bridge/sse";
+import { isOffline } from "../utils/network-state";
+import { OFFLINE_MESSAGE } from "../utils/offline";
 import {
   InvalidMarketResponse,
   MARKET_CHART_TIMEFRAMES,
@@ -45,7 +47,8 @@ const ERROR_MESSAGES = {
   rate_limited: "Market data is rate limited. Try again shortly.",
   upstream: "Market data is temporarily unavailable. Try again shortly.",
   timeout: "Market data took too long. Try again shortly.",
-  network: "Could not reach Bond. Check your connection and try again.",
+  network: "Could not reach Bond. If airplane mode is on, turn it off. Check your connection then try again.",
+  offline: OFFLINE_MESSAGE,
   bad_response: "Bond returned unreadable market data. Try again shortly.",
   cancelled: "Market request cancelled.",
 };
@@ -64,6 +67,19 @@ export class MarketClientError extends Error {
   get retryable(): boolean {
     return this.code === "upstream" || this.code === "timeout" || this.code === "network";
   }
+}
+
+function marketFailure(error: unknown, interrupted: boolean): MarketClientError {
+  if (isOffline()) return new MarketClientError("offline");
+  if (interrupted) return new MarketClientError("timeout");
+  if (error instanceof MarketClientError) return error;
+  if (error instanceof DeviceSessionHttpError) {
+    const { status } = error;
+    if (status >= 500) return new MarketClientError(status === 504 ? "timeout" : "network");
+    return new MarketClientError(status === 429 ? "rate_limited" : "session");
+  }
+  if (error instanceof SyntaxError) return new MarketClientError("session");
+  return new MarketClientError(error instanceof InvalidMarketResponse ? "bad_response" : "network");
 }
 
 function cancelBody(body: ReadableStream<Uint8Array> | ReadableStreamDefaultReader<Uint8Array> | null): void {
@@ -137,7 +153,7 @@ function checkedPriceAddresses(addresses: readonly string[]): string[] {
 
 interface MarketClientOptions {
   signer: SessionSigner | null;
-  sessions?: typeof deviceSessions;
+  sessions?: Pick<typeof deviceSessions, "requestSessionToken" | "invalidateSession">;
   /** Bond's /v1 API root. Defaults to the same gateway used by the built-in bridge. */
   baseUrl?: string;
 }
@@ -150,8 +166,12 @@ export function createBondReader({ signer, baseUrl = bondGatewayBaseUrl(), sessi
     if (!/^https?:\/\/[^/\\@?#\s]+(?:\/[^\\@?#\s]*)?\/v1$/i.test(gateway) || !allowBearer(gateway)) {
       throw new MarketClientError("configuration");
     }
-    const send = async (token?: string) => {
+    function checkConnection() {
       if (signal.aborted) throw new MarketClientError("cancelled");
+      if (isOffline()) throw new MarketClientError("offline");
+    }
+    const send = async (token?: string) => {
+      checkConnection();
       if (!token) throw new MarketClientError("session");
       return getStreamingFetch()(joinUrl(gateway, path), {
         method: "GET",
@@ -160,9 +180,15 @@ export function createBondReader({ signer, baseUrl = bondGatewayBaseUrl(), sessi
       });
     };
 
-    const authenticate = () => sessions.requestSessionToken(gateway, signer).catch((error: unknown) => {
-      throw new MarketClientError(error instanceof SessionTransportError ? "network" : "session");
-    });
+    async function authenticate() {
+      checkConnection();
+      try {
+        return await sessions.requestSessionToken(gateway, signer);
+      } catch (error) {
+        if (error instanceof DeviceSessionHttpError) throw marketFailure(error, signal.aborted);
+        throw new MarketClientError(error instanceof SessionTransportError ? "network" : "session");
+      }
+    }
     let token = await authenticate();
     let response = await send(token);
     if (response.status === 401) {
@@ -191,9 +217,7 @@ export function createBondReader({ signer, baseUrl = bondGatewayBaseUrl(), sessi
       return read(await readJson(response, controller.signal));
     } catch (error) {
       if (signal?.aborted) throw new MarketClientError("cancelled");
-      if (controller.signal.aborted) throw new MarketClientError("timeout");
-      if (error instanceof MarketClientError) throw error;
-      throw new MarketClientError(error instanceof InvalidMarketResponse ? "bad_response" : "network");
+      throw marketFailure(error, controller.signal.aborted);
     } finally {
       clearTimeout(timer);
       signal?.removeEventListener("abort", abort);
@@ -241,6 +265,8 @@ export function createMarketClient(options: MarketClientOptions) {
           onPrice(event);
         }
       }
+    } catch (error) {
+      if (!signal.aborted) throw marketFailure(error, controller.signal.aborted);
     } finally {
       clearTimeout(timer);
       signal.removeEventListener("abort", abort);

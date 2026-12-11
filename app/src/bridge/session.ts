@@ -29,6 +29,20 @@ export interface DeviceSession {
   expiresAt: number;
 }
 
+export class DeviceSessionHttpError extends Error {
+  constructor(readonly status: number) {
+    super(`Bond session request failed (${status})`);
+  }
+}
+
+async function sessionJson(response: Response): Promise<unknown> {
+  if (!response.ok) {
+    void response.body?.cancel().catch(() => undefined);
+    throw new DeviceSessionHttpError(response.status);
+  }
+  return response.json();
+}
+
 async function mint(baseUrl: string, signer: SessionSigner): Promise<DeviceSession | undefined> {
   const f = getStreamingFetch();
   const send: typeof f = async (url, init) => {
@@ -43,8 +57,7 @@ async function mint(baseUrl: string, signer: SessionSigner): Promise<DeviceSessi
   const timer = setTimeout(() => controller.abort(), MINT_TIMEOUT_MS);
   try {
     const ch = await send(joinUrl(baseUrl, "session/challenge"), { method: "GET", signal });
-    if (!ch.ok) return undefined;
-    const { challenge } = (await ch.json()) as { challenge?: unknown };
+    const challenge = ((await sessionJson(ch)) as { challenge?: unknown } | null)?.challenge;
     if (signal.aborted || typeof challenge !== "string") return undefined;
     const signature = base64urlnopad.encode(signBytes(sessionMessage(signer.did, challenge), signer.secretKey));
     const res = await send(joinUrl(baseUrl, "session"), {
@@ -53,9 +66,8 @@ async function mint(baseUrl: string, signer: SessionSigner): Promise<DeviceSessi
       body: JSON.stringify({ did: signer.did, challenge, signature }),
       signal,
     });
-    if (!res.ok) return undefined;
-    const body = (await res.json()) as { token?: unknown; expiresAt?: unknown };
-    if (signal.aborted || typeof body.token !== "string" || typeof body.expiresAt !== "number") return undefined;
+    const body = (await sessionJson(res)) as { token?: unknown; expiresAt?: unknown } | null;
+    if (signal.aborted || typeof body?.token !== "string" || typeof body.expiresAt !== "number") return undefined;
     return { baseUrl, did: signer.did, token: body.token, expiresAt: body.expiresAt };
   } finally {
     clearTimeout(timer);
@@ -99,6 +111,7 @@ export function createDeviceSessions(
     return next;
   }
 
+  // Background callers can skip work on failure. Interactive reads also need the reason.
   function sessionToken(baseUrl: string, signer: SessionSigner | null, now?: number) {
     return requestSessionToken(baseUrl, signer, now).catch(() => undefined);
   }

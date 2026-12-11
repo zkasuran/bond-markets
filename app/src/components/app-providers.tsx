@@ -1,12 +1,22 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { PropsWithChildren } from 'react'
+import { useEffect, type PropsWithChildren } from 'react'
 import { Platform } from 'react-native'
 import { NetworkProvider } from '@/features/network/network-provider'
 import { useNetwork } from '@/features/network/use-network'
 import { APP_IDENTITY } from '@/constants/app-identity'
+import { isOffline, onNetworkChange } from '@/utils/network-state'
 
 const queryClient = new QueryClient()
 export function AppProviders({ children }: PropsWithChildren) {
+  useEffect(() => {
+    let offline = isOffline()
+    return onNetworkChange(() => {
+      const next = isOffline()
+      if (offline === next) return
+      offline = next
+      void queryClient.invalidateQueries({ queryKey: ['market'] })
+    })
+  }, [])
   return (
     <QueryClientProvider client={queryClient}>
       <NetworkProvider>
