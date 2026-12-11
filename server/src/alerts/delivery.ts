@@ -21,8 +21,9 @@ export function createRoomDelivery() {
     const posts: ScoutNode[] = [];
     let cursor = state.cursor;
     const clocks = new Map<string, number>();
-    for (const { node } of state.entries) clocks.set(node.roomId, node.lamport);
-    for (const node of scout.posts) clocks.set(node.roomId, Math.max(clocks.get(node.roomId) ?? 0, node.lamport));
+    const retained = new Map<string, number>();
+    for (const { node } of state.entries) retained.set(node.roomId, node.lamport);
+    for (const node of scout.posts) retained.set(node.roomId, Math.max(retained.get(node.roomId) ?? 0, node.lamport));
 
     for (const event of events) {
       const room = event.kind === "resolution" ? event.row.call.room : event.rule.room;
@@ -36,7 +37,8 @@ export function createRoomDelivery() {
         counts.set(room, count + 1);
       }
       cursor = Math.max(cursor + 1, now);
-      const lamport = Math.max(cursor, (clocks.get(room) ?? 0) + 1, roomLamport(room) + 1);
+      const last = clocks.get(room) ?? Math.max(retained.get(room) ?? 0, roomLamport(room));
+      const lamport = Math.max(cursor, last + 1);
       clocks.set(room, lamport);
       if (event.kind === "alert") {
         const node = signAlert(event.rule, event.sample, event.reference, now, cursor, lamport);

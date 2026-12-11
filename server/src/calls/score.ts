@@ -2,7 +2,6 @@ import type { CallPayload } from "./spec.js";
 import type { StoredCall } from "./store.js";
 
 interface Fraction { n: bigint; d: bigint }
-const DISPLAY_SCALE = 100_000_000n;
 
 export function maturity(row: StoredCall): number {
   return row.blockTime + (row.call.horizon === "24h" ? 1 : 7) * 86_400;
@@ -32,12 +31,13 @@ function sum(a: Fraction, b: Fraction): Fraction {
   return { n: a.n * scaleA + b.n * (a.d / x), d: a.d * scaleA };
 }
 
-/** Percentages are decimal strings rounded half away from zero to eight fractional places. */
-export function percent({ n, d }: Fraction): string {
+/** Round half away from zero. Receipts use eight fractional places and chat can request two. */
+export function percent({ n, d }: Fraction, digits: 2 | 8 = 8): string {
+  const scale = 10n ** BigInt(digits);
   const magnitude = n < 0n ? -n : n;
-  const rounded = (magnitude * DISPLAY_SCALE + d / 2n) / d;
-  const fraction = (rounded % DISPLAY_SCALE).toString().padStart(8, "0").replace(/0+$/, "");
-  return (n < 0n && rounded !== 0n ? "-" : "") + (rounded / DISPLAY_SCALE) + (fraction ? `.${fraction}` : "");
+  const rounded = (magnitude * scale + d / 2n) / d;
+  const fraction = (rounded % scale).toString().padStart(digits, "0").replace(/0+$/, "");
+  return (n < 0n && rounded !== 0n ? "-" : "") + (rounded / scale) + (fraction ? `.${fraction}` : "");
 }
 
 interface CallerStats {

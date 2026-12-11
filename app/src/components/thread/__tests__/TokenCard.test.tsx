@@ -171,7 +171,7 @@ it("names a resolved caller from a matching signed room post and links to the me
   const original: BondNode = { ...card(snapshot.address), type: "call", author: { did: signer.did, kind: "human", displayName: "Maya" },
     payload: { call, signature: anchor.signature, cluster: "devnet", symbol: "JUP" } };
   original.sig = signNode(original, signer.secretKey);
-  const summary = "down call: +4.66581171% in 24h, won.";
+  const summary = "down call: +4.67% in 24h, won.";
   const body = `J6VFY…zvRa's JUP ${summary}`;
   const note: BondNode = { ...original, type: "text", author: { did: scout.did, kind: "agent", displayName: "Scout" },
     payload: { scoutEvent: "call_resolution", body, resolution: { ...anchor, hash: callHash(call), summary, symbol: "JUP" } } };

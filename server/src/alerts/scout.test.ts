@@ -6,10 +6,10 @@ import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { aboveJup, recordedFeed } from "../../test/helpers/alerts.js";
 import { callsHarness } from "../../test/helpers/call-contracts.js";
-import { createFakeCoingecko } from "../../test/helpers/fake-coingecko.js";
+import { COINGECKO_MINTS, createFakeCoingecko } from "../../test/helpers/fake-coingecko.js";
 import { base58Encode } from "../agent/skills.js";
 import { CallStore } from "../calls/store.js";
-import { CoingeckoClient } from "../market/client.js";
+import { CoingeckoClient, MarketError } from "../market/client.js";
 import { createMarketService } from "../market/service.js";
 import type { RoomNode } from "./delivery.js";
 import { AlertEngine } from "./engine.js";
@@ -67,11 +67,42 @@ test("the timer settles a verified call without a reader and recovers the same r
   assert.equal(note.author.kind, "agent");
   assert.equal(note.payload.resolution.signature, anchor.signature);
   assert.equal(note.payload.resolution.entry.priceUsd, verified.json().entry.priceUsd);
-  assert.equal(note.payload.body, "J6VFY…zvRa's JUP down call: +4.66581171% in 24h, won.");
+  assert.equal(note.payload.resolution.returnPct, "4.66581171");
+  assert.equal(note.payload.body, "J6VFY…zvRa's JUP down call: +4.67% in 24h, won.");
   assert.deepEqual(restarted.roomNodes(room, note.lamport), []);
   assert.deepEqual(restarted.roomNodes("other", 0), []);
   assert.deepEqual(times, [due, due], "both crash recoveries use the persisted exit candle");
   assert.deepEqual(live, [], "the committed note is replayable without emitting a second event");
+});
+
+test("a token read that keeps failing does not starve other weekly calls", async (t) => {
+  const dataDir = await directory(t);
+  const store = new CallStore(dataDir);
+  const receipt = JSON.parse(await readFile(new URL("../../test/contracts/calls-verify.json", import.meta.url), "utf8"));
+  for (const [token, priceUsd] of [[COINGECKO_MINTS.bonk, "1"], [COINGECKO_MINTS.jup, "2"], [COINGECKO_MINTS.skr, "1"]]) {
+    store.put({ ...receipt, call: { ...receipt.call, token, direction: "up", horizon: "7d" }, entry: { ...receipt.entry, priceUsd },
+      signature: base58Encode(randomBytes(64)), exit: null });
+  }
+  const due = receipt.blockTime + 7 * 86_400;
+  let clock = due * 1_000 - 1;
+  const reads: unknown[] = [];
+  const engine = new AlertEngine({ dataDir, now: () => clock, priceAt: async (token, at) => {
+    assert.equal(at, due);
+    reads.push(token);
+    if (token === COINGECKO_MINTS.bonk) throw new MarketError("upstream");
+    return { ...receipt.entry, at: new Date(due * 1_000).toISOString(), priceUsd: "1" };
+  } });
+  await engine.evaluate();
+  assert.deepEqual(reads, []);
+  clock++;
+  await engine.evaluate();
+  assert.deepEqual(engine.roomNodes(receipt.call.room, 0), []);
+  clock += MINUTE;
+  await engine.evaluate();
+  const results = engine.roomNodes(receipt.call.room, 0).flatMap((n) => n.type === "text" ? [n.payload.body] : []).sort();
+  assert.equal(results.length, 2);
+  assert.match(results[0], /JUP up call: -50% in 7d, lost/);
+  assert.match(results[1], /SKR up call: \+0% in 7d, flat/);
 });
 
 test("a shared threshold fires strictly above the boundary with signed chart samples and rearms after restart", async (t) => {

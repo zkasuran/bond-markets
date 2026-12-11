@@ -18,14 +18,16 @@ type ClosedCall = StoredCall & { exit: PriceAt };
 export function createCallSweep(store: CallStore, priceAt: MarketService["priceAt"]) {
   let offset = 0;
   return async (at: number, announced: readonly string[], canAccess: (room: string, did: string) => boolean) => {
-    const pending = store.list().filter((r) => !r.exit && maturity(r) <= at && canAccess(r.call.room, r.call.did));
+    let rows = store.list();
+    const pending = rows.filter((r) => !r.exit && maturity(r) <= at && canAccess(r.call.room, r.call.did));
     if (pending.length) {
       const batch = Array.from({ length: Math.min(pending.length, MAX_CLOSINGS_PER_TICK) }, (_, i) => pending[(offset + i) % pending.length]);
-      offset = (offset + batch.length) % pending.length;
-      await settleDueCalls(store, batch, at, priceAt);
+      const attempted = await settleDueCalls(store, batch, at, priceAt);
+      offset = (offset + attempted) % pending.length;
+      rows = store.list();
     }
     const seen = new Set(announced);
-    return store.list().filter((r): r is ClosedCall => !!r.exit && !seen.has(r.signature) && maturity(r) <= at && canAccess(r.call.room, r.call.did))
+    return rows.filter((r): r is ClosedCall => !!r.exit && !seen.has(r.signature) && maturity(r) <= at && canAccess(r.call.room, r.call.did))
       .sort((a, b) => maturity(a) - maturity(b) || a.signature.localeCompare(b.signature));
   };
 }
@@ -40,8 +42,9 @@ function moveSpark({ history, reference, sample }: MoveCrossing) {
 }
 
 function displayReturn(score: ReturnType<typeof callReturn>): string {
-  const value = percent(score);
-  if (value === "0" && score.n !== 0n) return score.n < 0n ? "-<0.00000001%" : "+<0.00000001%";
+  const short = percent(score, 2);
+  const value = short === "0" ? percent(score) : short;
+  if (value === "0" && score.n !== 0n) return score.n < 0n ? "a loss below 0.00000001%" : "a gain below 0.00000001%";
   return `${score.n < 0n ? "" : "+"}${value}%`;
 }
 

@@ -5,9 +5,11 @@ import type { CallStore, StoredCall } from "./store.js";
 
 /** Both the leaderboard and the room timer settle against the candle at the chain-derived horizon. */
 export async function settleDueCalls(store: CallStore, rows: readonly StoredCall[], at: number, priceAt: MarketService["priceAt"]) {
+  let attempted = 0;
   for (const row of rows) {
     const due = maturity(row);
     if (row.exit || at < due) continue;
+    attempted++;
     try {
       const close = await priceAt(row.call.token, due);
       store.settleOne(row.call.room, row.signature, close);
@@ -17,4 +19,5 @@ export async function settleDueCalls(store: CallStore, rows: readonly StoredCall
       if (err.code !== "no_candle" && err.code !== "not_found") break;
     }
   }
+  return attempted;
 }
