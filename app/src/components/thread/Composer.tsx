@@ -181,7 +181,7 @@ export function Composer({
         </Animated.View>
       ) : null}
 
-      {offer.offered ? <TokenCardOffer offer={offer} sending={busy} error={sendError} /> : null}
+      {offer.offered ? <TokenCardOffer offer={offer} roomId={roomId} parentId={replyingTo?.id} sending={busy} error={sendError} /> : null}
       {!offer.offered && sendError ? <Txt variant="caption" color={c.warning}>{sendError}</Txt> : null}
 
       {command?.kind === "invalid" ? (

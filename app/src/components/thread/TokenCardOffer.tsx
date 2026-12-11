@@ -39,8 +39,10 @@ export function useTokenCardOffer(text: string, selectedMint?: string) {
   };
 }
 
-export function TokenCardOffer({ offer, sending, error }: {
+export function TokenCardOffer({ offer, roomId, parentId, sending, error }: {
   offer: ReturnType<typeof useTokenCardOffer>;
+  roomId?: string;
+  parentId?: string;
   sending: boolean;
   error: string | null;
 }) {
@@ -51,7 +53,7 @@ export function TokenCardOffer({ offer, sending, error }: {
     <View style={{ gap: 4, backgroundColor: c.surfaceAlt, borderRadius: radius.md, padding: space[2] }}>
       <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
         <Pressable accessibilityRole="button" accessibilityLabel="Show token card" disabled={!offer.mint || sending}
-          onPress={() => { if (offer.mint) router.push({ pathname: "/token/[address]", params: { address: offer.mint } }); }} hitSlop={6}>
+          onPress={() => { if (offer.mint) router.push({ pathname: "/token/[address]", params: { address: offer.mint, roomId, parentId } }); }} hitSlop={6}>
           <Txt variant="label" color={c.brand}>Show token card</Txt>
         </Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel="Remove token card" onPress={offer.dismiss} disabled={sending} hitSlop={6}>

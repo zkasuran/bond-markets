@@ -1,4 +1,5 @@
 import { isSolanaAddress, parseTokenLink, type TokenReference } from "../../market/reference";
+import { isAlertThreshold } from "../../model/alert";
 import { currencyDigits, fiatMinorUnits, splitCurrencies } from "../../settle/fiat";
 
 export type ComposerCommand =
@@ -21,11 +22,6 @@ function commandToken(raw: string): TokenReference | null {
   if (isSolanaAddress(raw)) return { kind: "mint", address: raw };
   const symbol = /^\$?([a-z][a-z0-9]{0,15})$/i.exec(raw)?.[1];
   return symbol ? { kind: "symbol", symbol: symbol.toUpperCase() } : parseTokenLink(raw);
-}
-
-function positiveDecimal(raw: string): string | null {
-  const value = raw.replace(/^\./, "0.");
-  return value.length <= 256 && /^\d+(?:\.\d+)?$/.test(value) && /[1-9]/.test(value) ? value : null;
 }
 
 /** Only a slash verb at the start of a draft is a command. Its arguments are whole fields. */
@@ -62,8 +58,10 @@ export function parseComposerCommand(text: string, phoneCurrency?: string | null
     return (choice === "up" || choice === "down") && (horizon === "24h" || horizon === "7d")
       ? { kind: "call", token, direction: choice, horizon } : invalid;
   }
-  const price = positiveDecimal(args[2]);
-  return (choice === "above" || choice === "below") && price ? { kind: "alert", token, side: choice, price } : invalid;
+  if (choice !== "above" && choice !== "below") return invalid;
+  const price = args[2].replace(/^\./, "0.");
+  return isAlertThreshold(choice === "above" ? "price_above" : "price_below", price)
+    ? { kind: "alert", token, side: choice, price } : invalid;
 }
 
 /** Like @mentions, completion applies to the word being typed at the end of the draft. */
