@@ -4,6 +4,7 @@ import { useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import { Button } from "@/components/ui/Button";
 import { Screen } from "@/components/ui/Screen";
 import { Txt } from "@/components/ui/Text";
+import { joinRoute } from "@/rooms/invite-links";
 import { parseScan, type ScanResult } from "@/scan/parse";
 import { ScanAddress, tokenSafetyRoute } from "@/scan/ScanAddress";
 import { ScanCamera } from "@/scan/ScanCamera";
@@ -27,7 +28,7 @@ export default function ScanScreen() {
     const scan = parseScan(data);
     setResult(scan ?? "invalid");
     if (scan?.kind === "mint") router.replace(tokenSafetyRoute(scan.address));
-    if (scan?.kind === "invite") router.replace({ pathname: `/join/${scan.room}`, params: { t: scan.token } });
+    if (scan?.kind === "invite") router.replace(joinRoute(scan));
   };
 
   return (

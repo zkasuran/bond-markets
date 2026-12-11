@@ -10,6 +10,8 @@ import { useBond } from "../../state/store";
 import { USDC_DEVNET_MINT } from "../../solana/config";
 import token from "../../../../server/test/contracts/market-token.json";
 import walletPnl from "../../../../server/test/contracts/market-wallet-pnl.json";
+import issued from "../../../../server/test/contracts/room-invite.json";
+import { inviteLinks } from "../../rooms/invite-links";
 
 jest.mock("expo-camera", () => ({
   CameraView: () => null,
@@ -140,8 +142,8 @@ it("pauses on unreadable codes, recovers from camera failure and consumes one ra
 
 it("opens join with the exact room and opaque invitation", () => {
   render();
-  scan(`bondmarkets://join/${room.id}?t=header.body.sig`);
-  expect(mockRouter.replace).toHaveBeenCalledWith({ pathname: `/join/${room.id}`, params: { t: "header.body.sig" } });
+  scan(inviteLinks(issued).native);
+  expect(mockRouter.replace).toHaveBeenCalledWith({ pathname: "/join/[room]", params: { room: issued.roomId, t: issued.token } });
 });
 
 it("opens the base token of a matched pool instead of treating the pool as a mint", () => {

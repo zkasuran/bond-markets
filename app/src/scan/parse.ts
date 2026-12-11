@@ -1,5 +1,5 @@
-import { APP_IDENTITY } from "../constants/app-identity";
 import { isSolanaAddress, parseTokenLink } from "../market/reference";
+import { parseInviteLink, type RoomInviteLink } from "../rooms/invite-links";
 import { SOL_DECIMALS, USDC_DECIMALS, USDC_DEVNET_MINT, USDC_MAINNET_MINT } from "../solana/config";
 import { MAX_AMOUNT_INPUT_LEN, toBaseUnits } from "../solana/usdc";
 
@@ -14,14 +14,11 @@ export interface TransferRequest {
 
 export type ScanResult =
   | TransferRequest
-  | { kind: "invite"; room: string; token: string }
+  | ({ kind: "invite" } & RoomInviteLink)
   | { kind: "address" | "mint" | "pool"; address: string };
 
 const MAX_QR_LENGTH = 3_072;
 const UNSAFE_TEXT = /[\p{Cc}\p{Cf}\p{Cs}\u2028\u2029]/u;
-const INVITE_PATH = /^([0-9A-HJKMNP-TV-Z]{26})\?t=([A-Za-z0-9._~-]{1,1536})$/;
-const APP_JOIN_PREFIX = "bondmarkets://join/";
-const HTTPS_JOIN_PREFIX = `${APP_IDENTITY.uri.replace(/\/+$/, "").toLowerCase()}/join/`;
 const TRANSFER_FIELDS = new Set(["amount", "spl-token", "label", "message"]);
 
 function transferRequest(text: string): TransferRequest | null {
@@ -56,16 +53,12 @@ export function parseScan(raw: unknown): ScanResult | null {
   if (typeof raw !== "string" || !raw || raw.length > MAX_QR_LENGTH || /[\s\\<>"`]/u.test(raw)) return null;
   try {
     if (UNSAFE_TEXT.test(decodeURIComponent(raw))) return null;
-    const lower = raw.toLowerCase();
-    if (lower.startsWith("solana:")) return transferRequest(raw);
-
-    const prefix = lower.startsWith("https://") ? HTTPS_JOIN_PREFIX : APP_JOIN_PREFIX;
-    if (lower.startsWith(prefix)) {
-      const invite = INVITE_PATH.exec(raw.slice(prefix.length));
-      return invite ? { kind: "invite", room: invite[1], token: invite[2] } : null;
-    }
-
-    return isSolanaAddress(raw) ? { kind: "address", address: raw } : parseTokenLink(raw);
+    if (/^solana:/i.test(raw)) return transferRequest(raw);
+    if (isSolanaAddress(raw)) return { kind: "address", address: raw };
+    const reference = parseTokenLink(raw);
+    if (reference) return reference;
+    const invite = parseInviteLink(raw);
+    return invite ? { kind: "invite", ...invite } : null;
   } catch {
     // Malformed percent encoding or an amount that cannot fit the requested asset.
     return null;

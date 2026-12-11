@@ -1,14 +1,14 @@
 import market from "../../../../server/test/contracts/market-token.json";
 import pnl from "../../../../server/test/contracts/market-wallet-pnl.json";
-import { APP_IDENTITY } from "../../constants/app-identity";
+import issued from "../../../../server/test/contracts/room-invite.json";
+import { inviteLinks } from "../../rooms/invite-links";
 import { USDC_DEVNET_MINT } from "../../solana/config";
 import { parseScan } from "../parse";
 
 const wallet = pnl.address;
 const mint = market.token.address;
 const pool = market.token.topPool.address;
-const room = "01J5MBPCMZSGS1KNFF7H4RW2CY";
-const ticket = "one.Two_3-four";
+const { roomId: room, token: ticket } = issued;
 const join = `join/${room}?t=${ticket}`;
 const pay = `solana:${wallet}`;
 
@@ -27,8 +27,8 @@ describe("whole QR payloads", () => {
     [`https://solscan.io/token/${mint}#holders`, "mint", mint],
   ])("recognizes %s", (url, kind, address) => expect(parseScan(url)).toEqual({ kind, address }));
 
-  it.each([`bondmarkets://${join}`, `${APP_IDENTITY.uri}/${join}`])("reads first-party invite %s", (url) => {
-    expect(parseScan(url)).toEqual({ kind: "invite", room, token: ticket });
+  it.each(Object.values(inviteLinks(issued)))("reads first-party invite %#", (url) => {
+    expect(parseScan(url)).toEqual({ kind: "invite", roomId: room, token: ticket });
   });
 
   it("preserves exact USDC, recipient and display-only text", () => {
@@ -55,7 +55,7 @@ describe("whole QR payloads", () => {
     `${pay}?memo=onchain`, `${pay}?reference=${wallet}`, `${pay}?__proto__=test`, `${pay}?label=%ff`,
     `${pay}?label=%0a`, `${pay}?label=%E2%80%AE`, `${pay}?message=${"x".repeat(513)}`, `${pay}#receipt`,
     `https://evil.test/${join}`, `http://bond.zkasuran.dev/${join}`, `https://bond.zkasuran.dev.evil.test/${join}`,
-    `bondmarkets://join/bad?t=x`, `bondmarkets://join/${room}?t=`, `bondmarkets://${join}&t=other`,
+    `bondmarkets://join/bad?t=x`, `bondmarkets://join/${room}?t=`, `bondmarkets://join/${room}?t=wrong.signature`, `bondmarkets://${join}&t=other`,
     `bondmarkets://join/${room}?t=abc%2Fdef`, `bondmarkets://${join}#more`, `bondmarkets://join/${room}/../${room}?t=x`,
   ])("rejects malformed or unsupported input %#", (raw) => expect(parseScan(raw)).toBeNull());
 });
