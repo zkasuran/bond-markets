@@ -67,3 +67,8 @@ export function httpGateway(value: string): URL | null {
 export function allowBearer(baseUrl: string): boolean {
   return httpGateway(baseUrl) !== null;
 }
+
+export function isBondBridge(baseUrl: string): boolean {
+  const target = httpGateway(baseUrl);
+  return target !== null && target.origin === new URL(bondGatewayBaseUrl()).origin;
+}

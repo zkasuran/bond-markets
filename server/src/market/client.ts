@@ -81,7 +81,7 @@ function statusError(status: number): MarketError {
 
 type Attempt = { ok: true; data: unknown } | { ok: false; status: number; retryAfter: string | null };
 
-async function readBody(response: Response, signal: AbortSignal): Promise<string> {
+export async function readBody(response: Response, signal: AbortSignal): Promise<string> {
   if (!response.body) throw new MarketError("upstream");
   const reader = response.body.getReader();
   const cancel = () => { void reader.cancel().catch(() => undefined); };

@@ -28,7 +28,7 @@ export const ADAPTERS: Record<AdapterKind, AdapterInfo> = {
   generic: {
     kind: "generic",
     displayName: "OpenAI-compatible",
-    blurb: "Any gateway exposing an OpenAI-style API. Bring your own base URL and key.",
+    blurb: "An OpenAI-compatible runtime served through your Bond gateway.",
     make: () => new GenericOpenAIAdapter(),
     requiresConfig: true,
   },
@@ -37,7 +37,6 @@ export const ADAPTERS: Record<AdapterKind, AdapterInfo> = {
     displayName: "Hermes",
     blurb: "The Nous Research agent runtime, over its run API.",
     make: () => new HermesAdapter(),
-    defaults: { baseUrl: "http://localhost:8642/v1" },
     requiresConfig: true,
   },
   openclaw: {
@@ -45,7 +44,6 @@ export const ADAPTERS: Record<AdapterKind, AdapterInfo> = {
     displayName: "OpenClaw",
     blurb: "The self-hosted gateway to your chats, over its OpenAI-HTTP surface.",
     make: () => new OpenClawAdapter(),
-    defaults: { baseUrl: "http://localhost:18789/v1" },
     requiresConfig: true,
   },
 };

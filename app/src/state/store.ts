@@ -40,7 +40,7 @@ import type { SyncClient } from "../sync/client";
 import { useSkills } from "../skills/registry";
 import { signBytes } from "../identity/keys";
 import { base64urlnopad } from "@scure/base";
-import { bondGatewayBaseUrl, getStreamingFetch } from "../bridge/net";
+import { bondGatewayBaseUrl, getStreamingFetch, isBondBridge } from "../bridge/net";
 import { approveSigning } from "../protection/signing";
 import { invalidateSession, sessionToken } from "../bridge/session";
 import { useWallet } from "../solana/store";
@@ -590,6 +590,7 @@ export const useBond = create<BondState>((set, get) => ({
     };
     set((s) => ({ bridges: [...s.bridges.filter((b) => b.id !== id), bridge] }));
     try {
+      if (!isBondBridge(config.baseUrl)) throw new Error("Open a bridge on your Bond server.");
       const caps = await adapter.connect(config);
       set((s) => ({
         bridges: s.bridges.map((b) =>

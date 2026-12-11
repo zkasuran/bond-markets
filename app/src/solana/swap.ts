@@ -8,8 +8,9 @@
 // rather than dropping fields the /swap endpoint needs.
 import { VersionedTransaction } from "@solana/web3.js";
 import { Buffer } from "buffer";
-import { getStreamingFetch } from "../bridge/net";
-import { JUPITER_LITE_API } from "./config";
+import { bondGatewayBaseUrl, getStreamingFetch, joinUrl } from "../bridge/net";
+import { invalidateSession, sessionToken } from "../bridge/session";
+import { readStoredIdentityKeys } from "../identity/storage";
 import { fromBaseUnits } from "./usdc";
 
 export const DEFAULT_SLIPPAGE_BPS = 50;
@@ -136,7 +137,7 @@ interface LimitedResponse {
  *  either can abort the request. The body is read here, under the live timer, so a server that
  *  sends headers then stalls the body is aborted rather than left to hang the UI. */
 async function fetchWithLimits(
-  url: string,
+  path: string,
   init: { method?: string; headers?: Record<string, string>; body?: string },
   opts: { timeoutMs: number; signal?: AbortSignal; label: string },
 ): Promise<LimitedResponse> {
@@ -155,7 +156,22 @@ async function fetchWithLimits(
   try {
     // Through the app's streaming fetch (expo/fetch on device), so readCappedBody streams the
     // body and the byte cap is enforced while reading, not after the whole body is buffered.
-    const res = await getStreamingFetch()(url, { ...init, signal: controller.signal });
+    const gateway = bondGatewayBaseUrl();
+    const signer = await readStoredIdentityKeys();
+    const url = joinUrl(gateway, `market/jupiter/${path}`);
+    const send = async () => {
+      const token = await sessionToken(gateway, signer);
+      if (!token || controller.signal.aborted) throw new Error("Could not open a Bond session for the quote.");
+      return { token, res: await getStreamingFetch()(url, { ...init, signal: controller.signal,
+        headers: { ...init.headers, authorization: `Bearer ${token}` } }) };
+    };
+    const first = await send();
+    let res = first.res;
+    if (res.status === 401) {
+      void res.body?.cancel().catch(() => undefined);
+      invalidateSession(first.token);
+      ({ res } = await send());
+    }
     assertResponseSize(res, opts.label);
     const bodyText = await readCappedBody(res, controller.signal, opts.label);
     return { ok: Boolean(res.ok), status: Number(res.status), bodyText };
@@ -266,12 +282,12 @@ export async function getQuote(params: QuoteParams): Promise<JupiterQuote> {
     slippageBps: String(params.slippageBps ?? DEFAULT_SLIPPAGE_BPS),
   });
   const { ok, status, bodyText } = await fetchWithLimits(
-    `${JUPITER_LITE_API}/quote?${query}`,
+    `quote?${query}`,
     { headers: { Accept: "application/json" } },
     { timeoutMs: JUPITER_TIMEOUT_MS, signal: params.signal, label: "Jupiter quote" },
   );
   if (!ok) {
-    throw new Error(`Jupiter quote failed (${status}): ${bodyText.slice(0, 200)}`);
+    throw new Error(`Jupiter quote failed (${status}). Try another amount or refresh.`);
   }
   let parsed: unknown;
   try {
@@ -297,7 +313,7 @@ export async function getSwapTransaction(
   options: { wrapAndUnwrapSol?: boolean; signal?: AbortSignal } = {},
 ): Promise<SwapTransactionResult> {
   const { ok, status, bodyText } = await fetchWithLimits(
-    `${JUPITER_LITE_API}/swap`,
+    "swap",
     {
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "application/json" },
@@ -311,7 +327,7 @@ export async function getSwapTransaction(
     { timeoutMs: JUPITER_TIMEOUT_MS, signal: options.signal, label: "Jupiter swap build" },
   );
   if (!ok) {
-    throw new Error(`Jupiter swap build failed (${status}): ${bodyText.slice(0, 200)}`);
+    throw new Error(`Jupiter swap build failed (${status}). Refresh the quote and try again.`);
   }
   let json: SwapTransactionResult;
   try {

@@ -13,7 +13,9 @@ jest.mock("@solana/spl-token", () => ({
 }));
 
 import { Buffer } from "buffer";
-import { setFetchImpl } from "../../bridge/net";
+import { bondGatewayBaseUrl, setFetchImpl } from "../../bridge/net";
+jest.mock("../../identity/storage", () => ({ readStoredIdentityKeys: jest.fn(async () => ({})) }));
+jest.mock("../../bridge/session", () => ({ sessionToken: jest.fn(async () => "local-session"), invalidateSession: jest.fn() }));
 import { explorerTxUrl } from "../explorer";
 import {
   assertSwapTransactionMatchesQuote,
@@ -105,7 +107,8 @@ describe("getQuote", () => {
 
     const quote = await getQuote({ inputMint: "IN", outputMint: "OUT", amount: 5000 });
     const url = (fetchMock.mock.calls as unknown[][])[0][0] as string;
-    expect(url).toContain("/quote?");
+    expect(url.startsWith(`${bondGatewayBaseUrl()}/market/jupiter/quote?`)).toBe(true);
+    expect((fetchMock.mock.calls as unknown[][])[0][1]).toMatchObject({ headers: { authorization: "Bearer local-session" }, redirect: "error" });
     expect(url).toContain("inputMint=IN");
     expect(url).toContain("outputMint=OUT");
     expect(url).toContain("amount=5000");
@@ -135,7 +138,7 @@ describe("getSwapTransaction", () => {
     expect(result.lastValidBlockHeight).toBe(100);
 
     const [callUrl, init] = (fetchMock.mock.calls as unknown[][])[0] as [string, RequestInit];
-    expect(callUrl).toContain("/swap");
+    expect(callUrl).toBe(`${bondGatewayBaseUrl()}/market/jupiter/swap`);
     expect(init.method).toBe("POST");
     const body = JSON.parse(init.body as string);
     expect(body.userPublicKey).toBe("USER_PUBKEY");

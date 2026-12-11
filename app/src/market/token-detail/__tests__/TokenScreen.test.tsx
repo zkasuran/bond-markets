@@ -133,7 +133,8 @@ it.each(["light", "dark"])("renders all six attributed sections from recorded co
     "Caution", ...safety.reasons.map((reason) => reason.text), "24.776%", "64.7052%", "Buy", "Sell", "$132.19", "$0.03",
     "2026-12-11 12:10:18 UTC",
   ]));
-  expect(tree!.root.findByType(Image).props.source).toEqual({ uri: token.token.imageUrl });
+  expect(texts()).toContain("J");
+  expect(tree!.root.findAllByType(Image).filter((image) => image.props.source?.uri)).toHaveLength(0);
   expect(tree!.root.findAllByType(Polyline)[0].props.points.split(" ")).toHaveLength(ohlcv.candles.length);
   expect(tree!.root.findAllByProps({ testID: "holder-bar-Top 10 holders" })[0].props.style.width).toBe("64.7052%");
   const change = tree!.root.findAllByType(Text).find((item) => item.props.children === "24h -4.67%")!;

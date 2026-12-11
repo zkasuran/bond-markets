@@ -29,10 +29,6 @@ export const WSOL_MINT = "So11111111111111111111111111111111111111112";
 export const SOL_DECIMALS = 9;
 export const LAMPORTS_PER_SOL = 1_000_000_000;
 
-/** Jupiter free tier host. The quote endpoint is a plain GET so it works anywhere.
- *  Execution is mainnet-only and needs real funds, so it stays gated in the UI. */
-export const JUPITER_LITE_API = "https://lite-api.jup.ag/swap/v1";
-
 /** Wallet Standard chain id for the cluster used to build and confirm payments. */
 export const MWA_CHAIN = `solana:${SOLANA_CLUSTER}` as const;
 export { APP_IDENTITY } from "../constants/app-identity";
