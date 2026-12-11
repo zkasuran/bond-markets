@@ -8,10 +8,12 @@ import { config, assertStartupConfig } from "./config.js";
 import { authenticate, issueSession, issueSessionChallenge } from "./session.js";
 import { gatewayRoutes } from "./gateway.js";
 import { agentRoutes } from "./agent/route.js";
+import { marketRoutes } from "./market/routes.js";
 import { mountSync } from "./sync.js";
 import { buildCsp, hashesForDist } from "./csp.js";
 import { androidAssetLinks } from "./assetlinks.js";
 import { spaFileFor, spaRoutes } from "./spa.js";
+import { healthRoutes } from "./health.js";
 import {
   HTTP_RATE_BURST,
   HTTP_RATE_PER_SEC,
@@ -149,9 +151,11 @@ export async function buildApp(): Promise<FastifyInstance> {
     });
     await secured.register(gatewayRoutes);
     await secured.register(agentRoutes);
+    await secured.register(marketRoutes);
   });
 
   app.get("/health", async () => ({ ok: true }));
+  await app.register(healthRoutes);
 
   // Digital Asset Links: proves this origin (the app's Mobile Wallet Adapter identity
   // URI) belongs to the Android app signed with the release key, so a wallet can

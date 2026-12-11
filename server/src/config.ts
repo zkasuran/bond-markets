@@ -77,7 +77,7 @@ export const config = {
 
   // Solana RPC. Devnet by default so the payment tools never touch mainnet
   // funds.
-  solanaRpcUrl: required("SOLANA_RPC_URL", "https://api.devnet.solana.com"),
+  solanaRpcUrl: required("SOLANA_RPC_URL", required("SOLANA_DEVNET_RPC", "https://api.devnet.solana.com")),
 
   // The USDC mint the balance and transfer tools use on devnet.
   usdcMint: required("USDC_MINT", DEVNET_USDC),

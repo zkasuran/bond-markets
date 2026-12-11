@@ -1,0 +1,27 @@
+{
+  "prices": [
+    {
+      "address": "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
+      "priceUsd": "0.000001866870732857716482697281394422",
+      "change24hPct": "-1.091053007084735",
+      "volume24hUsd": "423295.194741765",
+      "liquidityUsd": "1301982.54267526930469300686120657468185675620864833264064222158768546667951603591566088398640539766736102256677688529329245849396059648534626828",
+      "marketCapUsd": "164273897.26871714"
+    },
+    {
+      "address": "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN",
+      "priceUsd": "0.191515074834895271671819160279504771631202714265793984641899812",
+      "change24hPct": "-4.665811713876389",
+      "volume24hUsd": "2604740.47704548",
+      "liquidityUsd": "3110454.47837893374986231204693639095070925825576922695509953548586869496581946915279866691065",
+      "marketCapUsd": "635709241.5795673"
+    }
+  ],
+  "attribution": {
+    "text": "Powered by Coingecko API",
+    "url": "https://www.coingecko.com/en/api/?utm_source=bond-markets&utm_medium=referral"
+  },
+  "fetchedAt": "2026-12-11T12:30:00.000Z",
+  "asOf": "2026-12-11T12:30:00.000Z",
+  "stale": false
+}
