@@ -33,6 +33,7 @@ const mockSecure = new Map<string, string>();
 let mockStorage: MemoryStorage;
 const mockAuthorize = jest.fn();
 const mockSign = jest.fn();
+const mockTransact = jest.fn((action: (wallet: unknown) => unknown) => action({ authorize: mockAuthorize, signMessages: mockSign }));
 
 jest.mock("expo-router", () => ({ useRouter: () => mockRouter, useLocalSearchParams: () => mockParams, useIsFocused: () => true }));
 jest.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
@@ -55,7 +56,7 @@ jest.mock("expo-local-authentication", () => ({
   authenticateAsync: jest.fn(),
 }));
 jest.mock("@solana-mobile/mobile-wallet-adapter-protocol-web3js", () => ({
-  transact: (action: (wallet: unknown) => unknown) => action({ authorize: mockAuthorize, signMessages: mockSign }),
+  transact: (action: (wallet: unknown) => unknown) => mockTransact(action),
 }));
 jest.mock("../../skills/registry", () => ({ useSkills: { getState: () => ({ load: async () => {}, entitlements: {} }) } }));
 
@@ -187,9 +188,9 @@ it("shows the same device key two ways, binds via MWA and saves popular and sear
   await press("Continue");
   expect(text()).toContain("Mobile Wallet Adapter");
   await press("Connect wallet");
-  expect(mockAuthorize).toHaveBeenCalledTimes(2);
+  expect(mockTransact).toHaveBeenCalledTimes(1);
+  expect(mockAuthorize).toHaveBeenCalledTimes(1);
   expect(mockAuthorize.mock.calls[0][0]).toMatchObject({ chain: "solana:devnet", identity: { name: "Bond Markets" } });
-  expect(mockAuthorize.mock.calls[1][0].auth_token).toBe("mock-mwa-session");
   expect(mockSign).toHaveBeenCalledTimes(1);
   expect(await loadBinding(did)).toMatchObject({ did, walletAddress: address });
   expect(text()).toContain("Wallet bound to your identity");
@@ -254,9 +255,26 @@ it("keeps a cancelled signature on the wallet step and retries with the connecte
   expect(await loadBinding(useBond.getState().identity!.did)).toBeNull();
   await press("Sign wallet binding");
   expect(text()).toContain("Wallet bound to your identity");
+  expect(mockAuthorize.mock.calls[1][0].auth_token).toBe("mock-mwa-session");
   expect(mockAuthorize.mock.calls.filter(([request]) => !request.auth_token)).toHaveLength(1);
   await press("Continue");
   expect(text()).toContain("Protect the app");
+});
+
+it("refuses a different wallet before signing or caching a replacement during setup", async () => {
+  const { did } = useBond.getState().identity!;
+  await render();
+  await press("Continue");
+  await press("Connect wallet");
+  const bound = await loadBinding(did);
+  await act(async () => { useWallet.setState({ connectedAddress: null, addressBase64: null, authToken: null }); });
+  mockAuthorize.mockResolvedValueOnce({
+    accounts: [{ address: Buffer.from(generateKeypair().publicKey).toString("base64") }], auth_token: "other",
+  });
+  await press("Connect wallet");
+  expect(mockSign).toHaveBeenCalledTimes(1);
+  expect(useWallet.getState().connectedAddress).toBeNull();
+  expect(await loadBinding(did)).toEqual(bound);
 });
 
 it("requires a matching PIN confirmation and arms the existing app lock", async () => {

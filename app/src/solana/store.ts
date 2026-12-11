@@ -60,6 +60,17 @@ function errorMessage(e: unknown): string {
   return String((e as Error)?.message ?? e);
 }
 
+// Remember the authorization even if the user subsequently declines the binding signature.
+async function acceptConnection(conn: WalletConnection) {
+  const bound = useWallet.getState().binding;
+  if (bound && bound.walletAddress !== conn.address) {
+    throw new Error("This wallet does not match your bound identity. Connect the bound wallet or clear the binding first.");
+  }
+  useWallet.setState({ connectedAddress: conn.address, addressBase64: conn.addressBase64,
+    authToken: conn.authToken, walletUriBase: conn.walletUriBase, label: conn.label ?? null });
+  await saveSession({ ...conn, label: conn.label ?? null });
+}
+
 export interface WalletStoreState {
   /** True only on Android, where MWA can run. The UI degrades gracefully elsewhere. */
   available: boolean;
@@ -101,25 +112,8 @@ export const useWallet = create<WalletStoreState>((set, get) => ({
     set({ connecting: true, error: null });
     try {
       const conn = await connectWallet(method);
-      // If this identity is already bound to a wallet, a connect that returns a different
-      // account must not be seated as "you". Reject it rather than silently adopt it.
-      const bound = get().binding;
-      if (bound && bound.walletAddress !== conn.address) {
-        set({
-          connecting: false,
-          error: "This wallet does not match your bound identity. Connect the bound wallet or clear the binding first.",
-        });
-        return null;
-      }
-      set({
-        connectedAddress: conn.address,
-        addressBase64: conn.addressBase64,
-        authToken: conn.authToken,
-        walletUriBase: conn.walletUriBase,
-        label: conn.label ?? null,
-        connecting: false,
-      });
-      await saveSession({ ...conn, label: conn.label ?? null });
+      await acceptConnection(conn);
+      set({ connecting: false });
       return conn;
     } catch (e) {
       set({ connecting: false, error: errorMessage(e) });
@@ -168,6 +162,8 @@ export const useWallet = create<WalletStoreState>((set, get) => ({
   },
 
   bindIdentity: async (did) => {
+    if (get().connecting) return null;
+    set({ connecting: true, error: null });
     const { connectedAddress, addressBase64, authToken, label, walletUriBase } = get();
     try {
       // Only this device can bind its own did. Load the device identity and refuse a did
@@ -181,7 +177,9 @@ export const useWallet = create<WalletStoreState>((set, get) => ({
         connectedAddress && addressBase64 && authToken
           ? { address: connectedAddress, addressBase64, authToken, label: label ?? undefined, walletUriBase }
           : undefined;
-      const { binding, connection: bound } = await bindWalletToIdentity(did, self.secretKey, connection);
+      const { binding, connection: bound } = await bindWalletToIdentity(did, self.secretKey, connection, {
+        onAuthorized: connection ? undefined : acceptConnection,
+      });
       // Persist the full session the bind signed with, not just the address, so the UI does
       // not show "connected" over a null token that the next signing call would replay.
       set({
@@ -197,6 +195,8 @@ export const useWallet = create<WalletStoreState>((set, get) => ({
     } catch (e) {
       set({ error: errorMessage(e) });
       return null;
+    } finally {
+      set({ connecting: false });
     }
   },
 
