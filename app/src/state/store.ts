@@ -39,6 +39,8 @@ import { base64urlnopad } from "@scure/base";
 import { invalidateSession, sessionToken } from "../bridge/session";
 import { useWallet } from "../solana/store";
 import type { WalletBinding } from "../solana/binding";
+import { acceptInvite, createInvite, type IssuedInvite } from "../rooms/invite-api";
+import type { RoomInviteLink } from "../rooms/invite-links";
 
 const SYSTEM_PROMPT =
   "You are an agent inside Bond, a messaging app where humans and agents share a room. " +
@@ -217,6 +219,8 @@ export interface BondState {
   init: () => Promise<void>;
   completeOnboarding: () => Promise<void>;
   createRoom: (title: string) => Promise<Room>;
+  inviteToRoom: (roomId: string, maxUses: number) => Promise<IssuedInvite>;
+  joinRoom: (link: RoomInviteLink) => Promise<Room>;
   postText: (
     roomId: string,
     parentId: string | null,
@@ -413,6 +417,36 @@ export const useBond = create<BondState>((set, get) => ({
     }));
     await storage.setItem(KEY_ROOMS, get().rooms);
     await storage.setItem(KEY_MEMBERS, get().members);
+    return room;
+  },
+
+  inviteToRoom: async (roomId, maxUses) => {
+    const { rooms, members, identity } = get();
+    const room = rooms.find((r) => r.id === roomId);
+    if (!room || !identity || !members[roomId]?.some((m) => m.did === identity.did && m.role === "owner")) {
+      throw new Error("Only the room owner can share an invite.");
+    }
+    return createInvite(defaultBondConfig(), room, maxUses);
+  },
+
+  joinRoom: async (link) => {
+    const { identity, storage } = get();
+    if (!identity || !storage) throw new Error("Wait for your device identity and try again.");
+    const { room, ownerDid } = await acceptInvite(defaultBondConfig(), link);
+    const self = selfMembership(identity);
+    const roster: Membership[] = [self, bondAgentMembership("bond")];
+    if (ownerDid !== self.did) {
+      self.role = "member";
+      roster.unshift({ did: ownerDid, displayName: "Room owner", kind: "human", role: "owner", joinedAt: room.createdAt });
+    }
+    set((s) => ({
+      rooms: s.rooms.some((r) => r.id === room.id) ? s.rooms : [room, ...s.rooms],
+      members: { ...s.members, [room.id]: s.members[room.id] ?? roster },
+    }));
+    // Persist membership before making the room visible at next launch. Repeat both writes
+    // on retry in case local storage failed after the server admitted this device.
+    await storage.setItem(KEY_MEMBERS, get().members);
+    await storage.setItem(KEY_ROOMS, get().rooms);
     return room;
   },
 

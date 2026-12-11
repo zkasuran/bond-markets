@@ -2,7 +2,7 @@ import "@/global.css";
 
 import { useEffect } from "react";
 import { ScrollView, View } from "react-native";
-import { Stack, useRouter } from "expo-router";
+import { Stack, useGlobalSearchParams, useRouter, useSegments } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { Ionicons } from "@expo/vector-icons";
@@ -18,6 +18,7 @@ import { Txt } from "@/components/ui/Text";
 import { Button } from "@/components/ui/Button";
 import { useWallet } from "@/solana/store";
 import { AppProviders } from "@/components/app-providers";
+import { inviteParams } from "@/rooms/invite-links";
 
 void SplashScreen.preventAutoHideAsync();
 
@@ -67,6 +68,8 @@ function BondNavigator() {
   const onboarded = useBond((s) => s.onboarded);
   const init = useBond((s) => s.init);
   const router = useRouter();
+  const [section] = useSegments();
+  const { room, t } = useGlobalSearchParams();
   // Geist, one family per weight (see theme). A font error never blocks the app: text
   // falls back to the system face and the splash still lifts.
   const [fontsLoaded, fontError] = useFonts({
@@ -90,8 +93,10 @@ function BondNavigator() {
   }, [ready, fontsSettled]);
 
   useEffect(() => {
-    if (ready && !onboarded) router.replace("/onboarding");
-  }, [ready, onboarded, router]);
+    if (!ready || onboarded || section === "onboarding") return;
+    const invite = section === "join" ? inviteParams(room, t) : null;
+    router.replace(invite ? { pathname: "/onboarding", params: { room: invite.roomId, t: invite.token } } : "/onboarding");
+  }, [ready, onboarded, section, room, t, router]);
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
