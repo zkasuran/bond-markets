@@ -3,7 +3,7 @@
 // cannot drift. verifyNode is the single source of what a signature proves; this module
 // turns that into a store/drop decision. See DESIGN.md sec 9.
 import type { BondNode } from "../model/node";
-import { canonicalNodeDigest, verifyNode } from "../identity/sign";
+import { canonicalNodeDigest, verifyNode, type VerifyResult } from "../identity/sign";
 
 /** What an adapter does with an incoming node at the append boundary. */
 export type IngestOutcome = "store" | "ignore" | "reject";
@@ -19,14 +19,15 @@ function sameContent(a: BondNode, b: BondNode): boolean {
   return true;
 }
 
-/** A node whose author is a did:key makes a cryptographic claim about who authored it. A
- *  genuine one is always signed. So an unsigned node that carries a did:key author is a
- *  forgery a relay injected under a victim identity, not a legacy or agent node. Agent and
- *  legacy nodes use non-did:key dids (did:bond:...) and stay valid while unsigned. Binding
- *  attribution to the signature rather than to the free-form author field is the point. */
-function claimsSignableIdentity(node: BondNode): boolean {
-  const did = node.author?.did;
-  return typeof did === "string" && did.startsWith("did:key:");
+// Legacy Bond messages can have an unsigned agent or imported author. New receipt kinds
+// require a signature on both ingest and read, regardless of their claimed author.
+const legacyKinds = new Set<BondNode["type"]>([
+  "text", "tool_call", "tool_result", "token_delta", "receipt", "card", "handoff", "status", "payment",
+]);
+
+function acceptsSignature(node: BondNode, status: VerifyResult): boolean {
+  return status === "verified" || (status === "unsigned" && legacyKinds.has(node?.type) &&
+    typeof node.author?.did === "string" && !node.author.did.startsWith("did:key:"));
 }
 
 /**
@@ -49,11 +50,10 @@ export function decideIngest(
   incoming: BondNode,
 ): IngestOutcome {
   const incomingStatus = verifyNode(incoming);
-  if (incomingStatus === "tampered") return "reject";
-  if (incomingStatus === "unsigned" && claimsSignableIdentity(incoming)) return "reject";
+  if (!acceptsSignature(incoming, incomingStatus)) return "reject";
   if (!existing) return "store";
-  if (sameContent(existing, incoming)) return "ignore";
   if (incomingStatus === "verified" && verifyNode(existing) !== "verified") return "store";
+  if (sameContent(existing, incoming)) return "ignore";
   return "reject";
 }
 
@@ -65,8 +65,5 @@ export function decideIngest(
  * badges them. This gate only drops forgeries, so agent and legacy nodes survive as designed.
  */
 export function presentableOnRead(node: BondNode): boolean {
-  const status = verifyNode(node);
-  if (status === "tampered") return false;
-  if (status === "unsigned" && claimsSignableIdentity(node)) return false;
-  return true;
+  return acceptsSignature(node, verifyNode(node));
 }

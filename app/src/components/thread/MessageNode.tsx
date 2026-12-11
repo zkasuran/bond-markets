@@ -138,7 +138,7 @@ export const MessageNode = memo(function MessageNode({
               ? `Added ${watch.symbol ?? ellipsify(watch.address, 5)} to the room watchlist`
               : `Removed ${ellipsify(watch.address, 5)} from the room watchlist`}
           </Txt>
-        ) : isType(node, "token_card") ? (
+        ) : verify === "verified" && isType(node, "token_card") ? (
           <TokenCard payload={node.payload} quote={tokenQuote} roomId={node.roomId} nodeId={node.id} />
         ) : node?.type === "call" ? (
           isType(node, "call") && verify === "verified" && node.payload.call.did === author.did && node.payload.call.room === node.roomId

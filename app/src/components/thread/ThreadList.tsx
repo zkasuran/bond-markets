@@ -5,6 +5,7 @@ import { useIsFocused } from "expo-router";
 import { normalizePriceAddresses } from "@/market/client";
 import { useVisibleMarketPrices } from "@/market/hooks";
 import { isType } from "@/model/messages";
+import { verifyNode } from "@/identity/sign";
 import type { BondNode } from "@/model/node";
 import type { RenderRow } from "@/model/thread";
 import { useTokens } from "@/theme";
@@ -37,7 +38,7 @@ export function ThreadList({ rows, initialIds, streaming, onReply, onToggleColla
     const mints: string[] = [];
     for (const { item, isViewable } of viewableItems) {
       const { node } = item as RenderRow;
-      if (isViewable && isType(node, "token_card")) mints.push(node.payload.address);
+      if (isViewable && isType(node, "token_card") && verifyNode(node) === "verified") mints.push(node.payload.address);
     }
     const next = normalizePriceAddresses(mints);
     setVisible((prev) => prev.length === next.length && prev.every((mint, i) => mint === next[i]) ? prev : next);

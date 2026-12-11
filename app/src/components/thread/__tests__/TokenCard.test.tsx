@@ -76,11 +76,13 @@ async function until(check: () => boolean) {
 }
 
 function card(address: string, index = 0): BondNode {
-  return {
+  const signer = generateKeypair();
+  const node: BondNode = {
     id: `card${index}`, parentId: null, roomId: mockRoom, lamport: index + 1, createdAt: snapshot.snapshotAt,
-    author: { did: "did:bond:scout", kind: "agent", displayName: "Scout" }, type: "token_card",
+    author: { did: signer.did, kind: "agent", displayName: "Scout" }, type: "token_card",
     payload: { ...snapshot, snapshotPriceUsd: "0.00001000", address },
   };
+  return { ...node, sig: signNode(node, signer.secretKey) };
 }
 
 function sendButton() {
@@ -103,6 +105,17 @@ afterEach(async () => {
   useBond.setState(stored, true);
   jest.restoreAllMocks();
   mockPush.mockClear();
+});
+
+it("keeps an unsigned card inert without requesting its quote", async () => {
+  const api = fakeMarket();
+  const node = card(snapshot.address);
+  delete node.sig;
+  await openRoom([node]);
+  await showRows([0]);
+  expect(tree.root.findAllByProps({ testID: "open-token-card" })).toHaveLength(0);
+  expect(api.prices).not.toHaveBeenCalled();
+  expect(api.token).not.toHaveBeenCalled();
 });
 
 it.each(["light", "dark"])("renders the signed baseline and live market data in %s mode", async (scheme) => {
@@ -136,7 +149,7 @@ it("shows the posted quote offline and computes the move when a live price retur
   await showRows([0]);
   const labels = () => tree.root.findAllByType(Text).map((n) => n.props.children);
   await until(() => labels().includes("Price history unavailable"));
-  expect(labels()).toEqual(expect.arrayContaining(["Posted price $0.00001000", "Since posted N/A", "Top pool: N/A", "Refresh market data", "Unsigned", "AGENT"]));
+  expect(labels()).toEqual(expect.arrayContaining(["Posted price $0.00001000", "Since posted N/A", "Top pool: N/A", "Refresh market data", "Verified", "AGENT"]));
   expect(labels()).not.toContain("Safety: ok");
   fake.prices.mockResolvedValueOnce({ ...prices, prices: [{ ...prices.prices[1], priceUsd: "0.00000900" }] });
   await act(async () => tree.root.findAllByType(Text).find((n) => n.props.children === "Refresh market data")!.props.onPress());
