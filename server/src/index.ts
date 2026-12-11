@@ -9,6 +9,7 @@ import { authenticate, bearerFrom, issueSession, issueSessionChallenge } from ".
 import { gatewayRoutes } from "./gateway.js";
 import { agentRoutes } from "./agent/route.js";
 import { marketRoutes, type MarketRoutesOptions } from "./market/routes.js";
+import { seekerRoutes } from "./seeker/route.js";
 import { mountSync } from "./sync.js";
 import { buildCsp, hashesForDist } from "./csp.js";
 import { androidAssetLinks } from "./assetlinks.js";
@@ -127,6 +128,7 @@ export async function buildApp(options: { market?: MarketRoutesOptions } = {}): 
   });
 
   await app.register(async (secured) => {
+    secured.decorateRequest("principal", null);
     secured.addHook("onRequest", async (request, reply) => {
       if (!httpLimiter.allow(request.ip)) {
         return reply.code(429).send({ error: "rate limit exceeded" });
@@ -137,6 +139,7 @@ export async function buildApp(options: { market?: MarketRoutesOptions } = {}): 
       if (!principal) {
         return reply.code(401).send({ error: "unauthorized" });
       }
+      request.setDecorator("principal", principal);
       // A second budget per device identity, so one did cannot spend the whole per-IP
       // allowance of a shared network, and abuse is attributable to a key.
       if (principal.kind === "device" && !deviceLimiter.allow(principal.did)) {
@@ -146,6 +149,7 @@ export async function buildApp(options: { market?: MarketRoutesOptions } = {}): 
     await secured.register(gatewayRoutes);
     await secured.register(agentRoutes);
     await secured.register(marketRoutes, options.market ?? {});
+    await secured.register(seekerRoutes);
   });
 
   app.get("/health", async () => ({ ok: true }));
