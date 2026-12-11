@@ -18,6 +18,7 @@ import { Txt } from "@/components/ui/Text";
 import { Button } from "@/components/ui/Button";
 import { useWallet } from "@/solana/store";
 import { AppProviders } from "@/components/app-providers";
+import { observeWatchlistWidgets } from "@/widget/register";
 
 void SplashScreen.preventAutoHideAsync();
 
@@ -79,6 +80,8 @@ function BondNavigator() {
     [families.monoMedium]: require("../../assets/fonts/GeistMono-Medium.ttf"),
   });
   const fontsSettled = fontsLoaded || !!fontError;
+
+  useEffect(() => observeWatchlistWidgets(useBond), []);
 
   useEffect(() => {
     void init();

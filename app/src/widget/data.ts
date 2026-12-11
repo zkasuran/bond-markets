@@ -7,7 +7,7 @@ export const MAX_WIDGET_TOKENS = 4;
 
 export interface WidgetToken {
   address: string;
-  symbol: string | null;
+  symbol?: string | null;
 }
 
 export interface WidgetWatchlist {

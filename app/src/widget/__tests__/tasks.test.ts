@@ -43,7 +43,7 @@ it("shares a batch across added, updated or resized widgets and builds working n
       expect(text).toEqual(expect.arrayContaining(["JUP", "BONK", "-4.67%", "As of 2026-12-11 12:30Z",
         e.widgetInfo === compact ? "$0.0₅1867" : "$0.000001867"]));
       expect(view.filter((p) => p.clickAction === "OPEN_URI").map((p) => p.clickActionData)).toEqual([
-        { uri: "bondmarkets://watchlist" }, { uri: `bondmarkets://token/${jup.address}` },
+        { uri: "bondmarkets://markets" }, { uri: `bondmarkets://token/${jup.address}` },
         { uri: `bondmarkets://token/${bonk.address}` }, { uri: MARKET_ATTRIBUTION.url },
       ]);
       expect(view).toContainEqual(expect.objectContaining({ text: MARKET_ATTRIBUTION.text, clickAction: "OPEN_URI" }));

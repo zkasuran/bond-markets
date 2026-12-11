@@ -1,0 +1,97 @@
+import * as SecureStore from "expo-secure-store";
+import * as launcher from "react-native-android-widget";
+import { buildWidgetTree, type WidgetTree } from "react-native-android-widget/src/api/build-widget-tree";
+import contract from "../../../../server/test/contracts/market-prices.json";
+import { setFetchImpl } from "../../bridge/net";
+import { loadOrCreateIdentity } from "../../identity/storage";
+import { useBond } from "../../state/store";
+import { createStorage, MemoryStorage } from "../../store";
+
+jest.mock("expo-localization", () => ({ getLocales: () => [{ languageTag: "en-US" }] }));
+jest.mock("expo-secure-store", () => ({ getItemAsync: jest.fn(), setItemAsync: jest.fn(), deleteItemAsync: jest.fn() }));
+jest.mock("@react-native-async-storage/async-storage", () => require("@react-native-async-storage/async-storage/jest/async-storage-mock"));
+jest.mock("../../store", () => ({ ...jest.requireActual("../../store"), createStorage: jest.fn() }));
+jest.mock("react-native-android-widget", () => ({
+  ...jest.requireActual("react-native-android-widget"), registerWidgetTaskHandler: jest.fn(),
+  getWidgetInfo: jest.fn(), requestWidgetUpdateById: jest.fn(),
+}));
+
+const info: launcher.WidgetInfo = {
+  widgetName: "BondWatchlist", widgetId: 7, width: 140, height: 125,
+  screenInfo: { screenWidthDp: 360, screenHeightDp: 720, density: 2, densityDpi: 320, fontScale: 1 },
+};
+
+function texts(tree: WidgetTree): string[] {
+  const { text } = tree.props as { text?: string };
+  return [...(text ? [text] : []), ...(tree.children ?? []).flatMap(texts)];
+}
+
+function shown(frame: launcher.WidgetRepresentation) {
+  if (!("light" in frame)) throw new Error("Missing light theme");
+  return texts(buildWidgetTree(frame.light));
+}
+
+it("registers a cold worker and redraws the launcher's own list after a committed Market tab edit", async () => {
+  const storage = new MemoryStorage();
+  const secure = new Map<string, string>();
+  jest.mocked(createStorage).mockReturnValue(storage);
+  jest.mocked(SecureStore.getItemAsync).mockImplementation(async (key) => secure.get(key) ?? null);
+  jest.mocked(SecureStore.setItemAsync).mockImplementation(async (key, value) => { secure.set(key, value); });
+  const noNetwork = jest.fn();
+  setFetchImpl(noNetwork);
+
+  const previous = useBond.getState();
+  const { observeWatchlistWidgets } = await import("../register.android");
+  expect(launcher.registerWidgetTaskHandler).toHaveBeenCalledTimes(1);
+  const [[handler]] = jest.mocked(launcher.registerWidgetTaskHandler).mock.calls;
+  const renderWidget = jest.fn<void, [launcher.WidgetRepresentation]>();
+  const update = () => handler({ widgetInfo: info, widgetAction: "WIDGET_UPDATE", renderWidget });
+  let unsubscribe: (() => void) | undefined;
+  try {
+    await update();
+    expect(shown(renderWidget.mock.lastCall![0])).toContain("Open Bond to set up your watchlist");
+    expect(secure.size).toBe(0);
+    expect(noNetwork).not.toHaveBeenCalled();
+
+    const { identity, secretKey } = await loadOrCreateIdentity();
+    const jup = contract.prices[1];
+    useBond.setState({ identity, secretKey, ready: true, storage, personalWatchlist: [] });
+    jest.mocked(launcher.getWidgetInfo).mockImplementation(async (name) => name === info.widgetName ? [info] : []);
+    let nextFrame = Promise.withResolvers<launcher.WidgetRepresentation>();
+    jest.mocked(launcher.requestWidgetUpdateById).mockImplementation(async (draw) => {
+      nextFrame.resolve(await draw.renderWidget(info));
+    });
+    unsubscribe = observeWatchlistWidgets(useBond);
+    expect(shown(await nextFrame.promise)).toContain("Add tokens to your watchlist");
+    expect(noNetwork).not.toHaveBeenCalled();
+
+    const requests: string[] = [];
+    setFetchImpl(async (input, init) => {
+      const url = new URL(input);
+      requests.push(url.pathname);
+      if (url.pathname === "/v1/session/challenge") return Response.json({ challenge: "widget-boot" });
+      if (url.pathname === "/v1/session") return Response.json({ token: "worker-token", expiresAt: Date.now() + 3_600_000 });
+      expect(url.pathname).toBe("/v1/market/prices");
+      expect(url.searchParams.get("addresses")).toBe(jup.address);
+      expect(init?.headers?.authorization).toBe("Bearer worker-token");
+      return Response.json({ ...contract, prices: [jup] });
+    });
+    nextFrame = Promise.withResolvers();
+    await useBond.getState().setPersonalWatch({ action: "add", address: jup.address, symbol: "JUP" });
+    expect(shown(await nextFrame.promise)).toContain("JUP");
+    await update();
+    expect(shown(renderWidget.mock.lastCall![0])).toContain("-4.67%");
+    expect(requests).toEqual(["/v1/session/challenge", "/v1/session", "/v1/market/prices", "/v1/market/prices"]);
+
+    setFetchImpl(async () => { throw new Error("offline"); });
+    await update();
+    expect(shown(renderWidget.mock.lastCall![0])).toContain("Saved 2026-12-11 12:30Z");
+    nextFrame = Promise.withResolvers();
+    await useBond.getState().setPersonalWatch({ action: "remove", address: jup.address });
+    expect(shown(await nextFrame.promise)).toContain("Add tokens to your watchlist");
+  } finally {
+    unsubscribe?.();
+    useBond.setState(previous);
+    setFetchImpl(null);
+  }
+});

@@ -8,7 +8,7 @@ import type { WidgetData } from "./data";
 export const WATCHLIST_WIDGETS = ["BondWatchlist", "BondWatchlistWide"] as const;
 export const REFRESH_PRICES = "REFRESH_PRICES";
 
-const watchlistLink = { clickAction: "OPEN_URI", clickActionData: { uri: "bondmarkets://watchlist" } };
+const watchlistLink = { clickAction: "OPEN_URI", clickActionData: { uri: "bondmarkets://markets" } };
 const subscript = "₀₁₂₃₄₅₆₇₈₉";
 
 function compactPrice(price: string): string {
