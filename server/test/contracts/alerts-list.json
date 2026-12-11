@@ -1,0 +1,13 @@
+{
+  "rules": [
+    {
+      "room": "crew",
+      "token": "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN",
+      "kind": "price_above",
+      "threshold": "0.19151507483",
+      "windowMinutes": null,
+      "id": "00000000-0000-4000-8000-000000000008",
+      "createdAt": "2026-12-11T12:30:00.000Z"
+    }
+  ]
+}
