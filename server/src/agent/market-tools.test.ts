@@ -16,6 +16,7 @@ import { marketTools } from "./market-tools.js";
 import { SCOUT_SYSTEM_PROMPT } from "./scout.js";
 
 const jup = COINGECKO_MINTS.jup;
+const cardExamples = JSON.parse(readFileSync(new URL("../../test/contracts/agent-market-cards.json", import.meta.url), "utf8"));
 
 function step(chunks: LanguageModelV4StreamPart[], reason: "stop" | "tool-calls") {
   const finish: LanguageModelV4StreamPart = {
@@ -86,7 +87,9 @@ for (const { name, args, kind, expected, path } of cases) {
     const { events, upstream, model } = await runTool(name, args);
     const card = { kind, ...expected };
     if (kind === "pools") card.pools = card.pools.slice(0, 5);
-    assert.deepEqual(successfulResult(events, name, args), { card });
+    const result = successfulResult(events, name, args);
+    assert.deepEqual(result, { card });
+    if (name !== "screen_pools") assert.deepEqual(result, cardExamples[kind]);
     assert.ok(upstream.calls.some((call) => call.path === path));
     assert.equal(model.doStreamCalls.length, 2);
     assert.ok(model.doStreamCalls[1].prompt.some((m) => m.role === "tool"));
