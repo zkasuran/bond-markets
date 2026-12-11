@@ -1,0 +1,82 @@
+{
+  "room": "crew-café",
+  "calls": [
+    {
+      "call": {
+        "v": "1",
+        "kind": "bond.call",
+        "room": "crew-café",
+        "caller": "215N2W9Vig4HjkEhnV6BH3w1G82zEgaYS8R3MbUCdKxp",
+        "did": "did:key:z6MkjY1hDkvUNTpcfAhn3zSx1SrCrNP43uwwx84hmyTRE1bG",
+        "network": "solana",
+        "token": "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN",
+        "direction": "up",
+        "horizon": "24h",
+        "entryPriceUsd": "0.1899",
+        "entryAt": "2026-12-11T06:21:17.561Z",
+        "nonce": "31fe95c8d2147b60"
+      },
+      "signature": "3sY9jxhXSFApWgDPc9SJprXus12okvo81No315QenteN7RuyhVuW9tUuNKMqMr7RusNsaZGs8FnYZc5zVTNaTcL8",
+      "cluster": "devnet",
+      "hash": "e4d6b6f64ccbdcaa7b63d3639e5372647d42e934aad35558a716d5e835d1dcd2",
+      "blockTime": 1796970120,
+      "entry": {
+        "priceUsd": "0.1899278283964653",
+        "at": "2026-12-11T06:22:00.000Z",
+        "tf": "1m",
+        "poolAddress": "C8Gr6AUuq9hEdSYJzoEpNcdjpojPZwqG5MtQbeouNNwg"
+      },
+      "sgtMint": null,
+      "resolvesAt": "2026-12-12T06:22:00.000Z",
+      "status": "open",
+      "exit": null,
+      "currentPriceUsd": "0.191515074834895271671819160279504771631202714265793984641899812",
+      "priceAsOf": "2026-12-11T12:30:00.000Z",
+      "stale": false,
+      "returnPct": "0.83571031"
+    },
+    {
+      "call": {
+        "v": "1",
+        "kind": "bond.call",
+        "room": "crew-café",
+        "caller": "J6VFYidhhT7Ty2AiEvJfXp7FNrwxHg44zEriNgkGzvRa",
+        "did": "did:key:z6MkfQT3cCdqhg7FtvGLHhWNqat1RLB44oZCWLJew7wQkVuz",
+        "network": "solana",
+        "token": "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN",
+        "direction": "down",
+        "horizon": "24h",
+        "entryPriceUsd": "0.2",
+        "entryAt": "2026-12-10T12:00:00.000Z",
+        "nonce": "dc25f936e128ab77"
+      },
+      "signature": "5SJ9Z2MtA4M17eWKedPsXGEakN16Vet9YzCjLA9AQdwfMML8hdeaBJDeqfTZfTJaEVozWLfHBGb5ufDUEZcmBjo1",
+      "cluster": "devnet",
+      "hash": "8408e3544ef046d9943921b1eaf010a5bc7adc7935d94032657a347dfc2fe1ed",
+      "blockTime": 1796904015,
+      "entry": {
+        "priceUsd": "0.2008881370659044",
+        "at": "2026-12-10T12:00:00.000Z",
+        "tf": "15m",
+        "poolAddress": "C8Gr6AUuq9hEdSYJzoEpNcdjpojPZwqG5MtQbeouNNwg"
+      },
+      "sgtMint": null,
+      "resolvesAt": "2026-12-11T12:00:15.000Z",
+      "status": "resolved",
+      "exit": {
+        "priceUsd": "0.19151507483489524",
+        "at": "2026-12-11T12:00:00.000Z",
+        "tf": "15m",
+        "poolAddress": "C8Gr6AUuq9hEdSYJzoEpNcdjpojPZwqG5MtQbeouNNwg"
+      },
+      "currentPriceUsd": "0.19151507483489524",
+      "priceAsOf": "2026-12-11T12:00:00.000Z",
+      "stale": false,
+      "returnPct": "4.66581171"
+    }
+  ],
+  "attribution": {
+    "text": "Powered by Coingecko API",
+    "url": "https://www.coingecko.com/en/api/?utm_source=bond-markets&utm_medium=referral"
+  }
+}

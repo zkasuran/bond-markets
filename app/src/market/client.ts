@@ -49,8 +49,8 @@ const STATUS_ERRORS: Partial<Record<number, MarketErrorCode>> = {
 };
 
 export class MarketClientError extends Error {
-  constructor(readonly code: MarketErrorCode) {
-    super(ERROR_MESSAGES[code]);
+  constructor(readonly code: MarketErrorCode, message = ERROR_MESSAGES[code]) {
+    super(message);
     this.name = "MarketClientError";
   }
 
@@ -237,7 +237,13 @@ export function createMarketClient({ signer, baseUrl = bondGatewayBaseUrl() }: M
     },
 
     async walletPnl(address: string, signal?: AbortSignal) {
-      const result = await get(`wallet/${checkedAddress(address)}/pnl`, readMarketWalletPnl, signal, WALLET_PNL_TIMEOUT_MS);
+      const result = await get(`wallet/${checkedAddress(address)}/pnl`, readMarketWalletPnl, signal, WALLET_PNL_TIMEOUT_MS)
+        .catch((error: unknown) => {
+          if (error instanceof MarketClientError && error.code === "not_found") {
+            throw new MarketClientError("not_found", "No PnL data for this address. Check the address or try another wallet.");
+          }
+          throw error;
+        });
       if (result.address !== address) throw new MarketClientError("bad_response");
       return result;
     },

@@ -102,10 +102,11 @@ export function useMarketSafety(address?: string | null, poll = false) {
   return useMarketQuery(["safety", mint], SAFETY_FRESH_MS, (client, signal) => client.safety(mint, signal), isSolanaAddress(mint), poll);
 }
 
-export function useMarketWalletPnl(address?: string | null) {
+export function useMarketWalletPnl(address?: string | null, { recheck = false } = {}) {
   const wallet = address ?? "";
-  // Recheck on mount even if another card for this wallet already has a result.
-  return useMarketQuery(["wallet-pnl", wallet], 0, (client, signal) => client.walletPnl(wallet, signal), isSolanaAddress(wallet));
+  // Receipts always ask Bond to check again. The address report can reuse a recent result.
+  return useMarketQuery(["wallet-pnl", wallet], recheck ? 0 : TOKEN_FRESH_MS,
+    (client, signal) => client.walletPnl(wallet, signal), isSolanaAddress(wallet));
 }
 
 export function useMarketSearch(query: string) {

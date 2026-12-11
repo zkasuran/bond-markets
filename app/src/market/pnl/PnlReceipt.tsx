@@ -15,7 +15,7 @@ const RECEIPT_MOVERS = 3;
 export function PnlReceipt({ payload: { snapshot } }: { payload: PnlCardPayload }) {
   const { c, space } = useTokens();
   const router = useRouter();
-  const query = useMarketWalletPnl(snapshot.address);
+  const query = useMarketWalletPnl(snapshot.address, { recheck: true });
   const { data } = query;
   const comparable = query.fetchStatus === "idle" && !query.isError && data && !data.stale && data.asOf >= snapshot.asOf;
   const delta = comparable ? comparePnl(data, snapshot) : null;

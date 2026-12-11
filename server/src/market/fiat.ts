@@ -6,14 +6,15 @@ import type { MarketFiatRates, MarketFiatResponse } from "./types.js";
 const FIAT_TTL_MS = 20_000;
 const MAX_CURRENCY_QUERY_LENGTH = 1_024;
 // Fiat Currencies Support List for /simple/price (including its endpoint-specific currencies).
-const supported = new Set([
+export const FIAT_CURRENCIES = [
   "aed", "amd", "aoa", "ars", "aud", "azn", "bam", "bdt", "bgn", "bhd", "bmd", "bob", "brl", "cad", "chf",
   "clp", "cny", "cop", "crc", "czk", "dkk", "dop", "egp", "etb", "eur", "gbp", "gel", "ghs", "gtq", "hkd",
   "hnl", "huf", "idr", "ils", "inr", "isk", "jmd", "jod", "jpy", "kes", "khr", "krw", "kwd", "kzt", "lbp",
   "lkr", "mad", "mdl", "mga", "mmk", "mxn", "myr", "ngn", "nok", "nzd", "pen", "pgk", "php", "pkr", "pln",
   "ron", "rub", "sar", "sek", "sgd", "svc", "thb", "try", "twd", "uah", "ugx", "usd", "uyu", "uzs", "vef",
   "vnd", "xaf", "xof", "zar", "zmw",
-]);
+] as const;
+const supported = new Set<string>(FIAT_CURRENCIES);
 const currencyMessage = `Supported fiat currencies: ${[...supported].join(", ")}.`;
 
 function currencyList(input: unknown): string[] {

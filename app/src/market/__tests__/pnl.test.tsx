@@ -215,8 +215,11 @@ it("shows signed gains and losses then exact changes, with no live label on a st
     topTokens: snapshot.topTokens.slice().reverse(),
   };
   const fetch = fakeWallet(address, () => Response.json(snapshot));
+  const viewer = useBond.getState().identity?.did;
+  queryClient.setQueryData(["market", gateway, viewer, "wallet-pnl", address], snapshot);
   await render(<MessageNode row={{ node, depth: 0, hiddenCount: 0 }} streaming={false} onReply={jest.fn()} onToggleCollapse={jest.fn()} />);
   await settleWallet(address);
+  expect(fetch).toHaveBeenCalledTimes(1);
   expect(display()).toContain("Shared snapshot · 2026-12-11 12:30:00 UTC");
   expect(display()).toContain("+$8,673,678.36");
   expect(display()).toContain("-$1,207,685.54");
@@ -249,15 +252,19 @@ it("loads the scanner's wallet route and all ranked movers without binding that 
   const fetch = fakeWallet(contract.address, () => Response.json(contract));
   await render(<ScannedWalletScreen />);
   await settleWallet(contract.address);
-  expect(tree.root.findByType(TextInput).props.value).toBe(contract.address);
-  expect(display()).toContain("Data as of · 2026-12-11 12:30:00 UTC");
+  expect(display()).toContain(contract.address);
+  expect(display()).toContain(new Date(contract.asOf).toLocaleString());
+  expect(display()).toContain("Realized");
+  expect(display()).toContain("Unrealized");
   expect(display()).toContain("15 of 14,065 tokens ranked");
   for (const { symbol } of contract.topTokens) expect(display()).toContain(symbol);
   expect(display()).toContain("Powered by Coingecko API");
   expect(fetch).toHaveBeenCalledTimes(1);
+  await act(async () => { button("Look up another wallet").props.onPress(); });
+  expect(mockRouter.push).toHaveBeenCalledWith("/pnl");
 });
 
-it("validates a pasted address before looking it up", async () => {
+it("validates a pasted address before opening the same wallet report as the scanner", async () => {
   installIdentity();
   const fetch = fakeWallet(contract.address, () => Response.json(contract));
   await render(<WalletLookupScreen />);
@@ -265,12 +272,12 @@ it("validates a pasted address before looking it up", async () => {
   await act(async () => { change("../bad-wallet"); });
   await act(async () => { button("Look up wallet").props.onPress(); });
   expect(display()).toContain("Enter a valid Solana wallet address.");
+  expect(mockRouter.push).not.toHaveBeenCalled();
   expect(fetch).not.toHaveBeenCalled();
   await act(async () => { change(` ${contract.address} `); });
   await act(async () => { button("Look up wallet").props.onPress(); });
-  await settleWallet(contract.address);
-  expect(fetch).toHaveBeenCalledTimes(1);
-  expect(display()).toContain("Unrealized PnL");
+  expect(mockRouter.push).toHaveBeenCalledWith({ pathname: "/pnl/[address]", params: { address: contract.address } });
+  expect(fetch).not.toHaveBeenCalled();
 });
 
 it("keeps sub-cent changes exact and treats padded decimal strings as equal", () => {

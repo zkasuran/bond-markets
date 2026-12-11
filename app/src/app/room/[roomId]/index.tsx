@@ -252,6 +252,7 @@ export default function RoomScreen() {
           onShared={() => setReplyTo((current) => current === replyTo ? null : current)} /> : null}
         <Composer
           key={rid}
+          roomId={rid}
           agents={agents}
           replyingTo={replyTo}
           onCancelReply={() => setReplyTo(null)}
