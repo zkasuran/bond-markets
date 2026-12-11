@@ -40,24 +40,23 @@ async function writeItem(key: string, value: string): Promise<void> {
   await SecureStore.setItemAsync(key, value);
 }
 
+/** Background reads must never create or replace the device identity. */
+export async function loadStoredKeypair() {
+  const encoded = await readItem(SECRET_KEY);
+  return encoded ? keypairFromStoredSecret(encoded) : null;
+}
+
 export async function loadOrCreateIdentity(displayName = "You"): Promise<StoredIdentity> {
   const assurance: StoredIdentity["assurance"] = Platform.OS === "web" ? "web" : "device";
-  const existing = await readItem(SECRET_KEY);
+  const existing = await loadStoredKeypair();
   if (existing) {
-    // A stored secret is untrusted input: a corrupted or hostile value must not crash the
-    // load. keypairFromStoredSecret validates the encoding and the 32-byte length and
-    // returns null on anything invalid, so a bad value falls through to a fresh identity
-    // rather than throwing on launch.
-    const kp = keypairFromStoredSecret(existing);
-    if (kp) {
-      const metaRaw = await readItem(META_KEY);
-      const name = metaRaw ? (JSON.parse(metaRaw).displayName ?? displayName) : displayName;
-      return {
-        identity: { did: kp.did, displayName: name, kind: "human" },
-        secretKey: kp.secretKey,
-        assurance,
-      };
-    }
+    const metaRaw = await readItem(META_KEY);
+    const name = metaRaw ? (JSON.parse(metaRaw).displayName ?? displayName) : displayName;
+    return {
+      identity: { did: existing.did, displayName: name, kind: "human" },
+      secretKey: existing.secretKey,
+      assurance,
+    };
   }
   const kp = generateKeypair();
   await writeItem(SECRET_KEY, base64urlnopad.encode(kp.secretKey));
