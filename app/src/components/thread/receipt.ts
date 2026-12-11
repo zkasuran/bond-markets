@@ -11,6 +11,8 @@ import type {
 } from "@/model/messages";
 import type { BondNode } from "@/model/node";
 import { explorerTxUrl, type ExplorerCluster } from "@/solana/explorer";
+import { bridgeStreamLimits } from "../../bridge/sse";
+import { readScoutCard, type ScoutCard } from "../../market/scout-card";
 
 /** Format an integer base-unit amount string with its decimals, without float rounding.
  *  Mirrors solana/usdc.fromBaseUnits but stays solana-free so this module imports nothing
@@ -166,6 +168,7 @@ export interface ToolView {
   argsText?: string;
   /** Flattened textual result for a tool_result, undefined for a tool_call. */
   resultText?: string;
+  marketCard?: ScoutCard;
   isError: boolean;
   /** Shown on every tool card: these figures are the agent's claim, not a signed receipt. */
   disclaimer: string;
@@ -239,22 +242,31 @@ function flattenContent(content: ContentPart[] | undefined): string {
   return parts.join("\n");
 }
 
-export function toolResultView(payload: ToolResultPayload): ToolView {
+export function toolResultView(payload: ToolResultPayload, fromScout = false): ToolView {
   const raw = flattenContent(payload.content);
-  // Tools return JSON; indent it so a result card reads as fields, not one long line.
+  const withinLimit = raw.length <= bridgeStreamLimits().maxEventDataLen;
   let text = raw;
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    if (parsed && typeof parsed === "object") text = JSON.stringify(parsed, null, 2);
-  } catch {
-    // Not JSON: show as-is.
+  let marketCard: ScoutCard | undefined;
+  if (withinLimit) {
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      if (parsed && typeof parsed === "object") {
+        if (fromScout && !payload.isError) marketCard = readScoutCard(parsed) ?? undefined;
+        text = JSON.stringify(parsed, null, 2);
+        // Keep the whole result when only the indentation would push it over the display cap.
+        if (marketCard && text.length > MAX_TOOL_TEXT_CHARS) text = raw;
+      }
+    } catch {
+      // Text-only results keep their original content.
+    }
   }
   return {
     name: "result",
     resultText: clipText(text) || (payload.isError ? "tool error" : "tool result"),
+    marketCard,
     isError: !!payload.isError,
     disclaimer: TOOL_DISCLAIMER,
-    summary: text ? summarize(raw) : "",
+    summary: !marketCard && withinLimit && text ? summarize(raw) : "",
   };
 }
 

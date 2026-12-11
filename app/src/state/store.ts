@@ -14,6 +14,7 @@ import type {
   GatewayConfig,
 } from "../bridge/adapter";
 import type { Membership } from "../rooms/roles";
+import { SCOUT_PROFILE, withScoutProfile } from "../rooms/scout";
 import { makeAdapter } from "../bridge/registry";
 import { createStorage, type Storage } from "../store";
 import { loadOrCreateIdentity } from "../identity/storage";
@@ -310,16 +311,8 @@ function selfMembership(id: Identity): Membership {
   };
 }
 
-function bondAgentMembership(bridgeId: string): Membership {
-  return {
-    did: BOND_AGENT_DID,
-    displayName: "Bond",
-    kind: "agent",
-    role: "agent",
-    joinedAt: new Date().toISOString(),
-    bridgeId,
-    handle: BOND_AGENT_HANDLE,
-  };
+function defaultAgentMemberships(): Membership[] {
+  return [bondAgentProfile(), SCOUT_PROFILE].map((profile) => membershipFor(profile, profile.displayName));
 }
 
 function bondAgentProfile(): AgentProfile {
@@ -384,10 +377,10 @@ export const useBond = create<BondState>((set, get) => ({
     const members = withBondHandle(
       (await storage.getItem<Record<string, Membership[]>>(KEY_MEMBERS)) ?? {},
     );
-    const agents = {
+    const agents = withScoutProfile({
       [BOND_AGENT_DID]: bondAgentProfile(),
       ...((await storage.getItem<Record<string, AgentProfile>>(KEY_AGENTS)) ?? {}),
-    };
+    });
     const monthlyRuns = (await storage.getItem<number>(KEY_RUNS)) ?? 0;
     const onboarded = (await storage.getItem<boolean>("bond.onboarded")) ?? false;
     const callCluster = await storage.getItem(KEY_CALL_CLUSTER);
@@ -450,7 +443,7 @@ export const useBond = create<BondState>((set, get) => ({
       title: title.trim() || "New room",
       createdAt: new Date().toISOString(),
     };
-    const mem = [selfMembership(identity), bondAgentMembership("bond")];
+    const mem = [selfMembership(identity), ...defaultAgentMemberships()];
     set((s) => ({
       rooms: [room, ...s.rooms],
       members: { ...s.members, [room.id]: mem },
@@ -475,7 +468,7 @@ export const useBond = create<BondState>((set, get) => ({
     if (!identity || !storage) throw new Error("Wait for your device identity and try again.");
     const { room, ownerDid } = await acceptInvite(defaultBondConfig(), link);
     const self = selfMembership(identity);
-    const roster: Membership[] = [self, bondAgentMembership("bond")];
+    const roster: Membership[] = [self, ...defaultAgentMemberships()];
     if (ownerDid !== self.did) {
       self.role = "member";
       roster.unshift({ did: ownerDid, displayName: "Room owner", kind: "human", role: "owner", joinedAt: room.createdAt });
@@ -624,7 +617,7 @@ export const useBond = create<BondState>((set, get) => ({
     const profile = Object.values(get().agents).find((a) => a.handle === handle);
     if (!profile) throw new Error(`You have no agent called @${handle || "?"}.`);
     const current = get().members[roomId] ?? [];
-    if (current.some((m) => m.did === profile.did)) {
+    if (current.some((m) => m.did === profile.did || m.handle === handle)) {
       throw new Error(`@${handle} is already in this room.`);
     }
     const mem = membershipFor(profile, uniqueAgentName(profile.displayName, current), job);
