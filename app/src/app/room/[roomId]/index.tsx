@@ -92,10 +92,10 @@ export default function RoomScreen() {
     // Only open a live /sync subscription for a room this device already has. A deep link that
     // carries an unknown id (normalizeRoomId has already dropped a malformed one) must not drive
     // a subscription to an arbitrary room.
-    if (!bond.rooms.some((r) => r.id === rid)) return;
+    if (!room) return;
     void bond.openRoomSync(rid);
     return () => bond.closeRoomSync(rid);
-  }, [rid]);
+  }, [rid, room]);
 
   const forest = useMemo(() => buildForest(nodes), [nodes]);
   const rows = useMemo(() => flattenForRender(forest, collapsed), [forest, collapsed]);
