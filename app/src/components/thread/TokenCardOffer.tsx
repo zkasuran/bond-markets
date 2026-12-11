@@ -66,7 +66,7 @@ export function TokenCardOffer({ offer, sending, error }: {
     <View style={{ gap: 4, backgroundColor: c.surfaceAlt, borderRadius: radius.md, padding: space[2] }}>
       <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
         <Txt variant="label" color={c.brand}>Token card</Txt>
-        <Pressable accessibilityRole="button" onPress={offer.dismiss} disabled={sending} hitSlop={6}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Remove token card" onPress={offer.dismiss} disabled={sending} hitSlop={6}>
           <Txt variant="caption" muted>Text only</Txt>
         </Pressable>
       </View>

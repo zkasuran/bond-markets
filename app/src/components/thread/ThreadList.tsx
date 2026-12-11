@@ -1,0 +1,69 @@
+import { useCallback, useEffect, useRef, useState, type ReactElement } from "react";
+import { AppState, FlatList, type FlatListInstance, type FlatListProps } from "react-native";
+import Animated from "react-native-reanimated";
+import { useIsFocused } from "expo-router";
+import { normalizePriceAddresses } from "@/market/client";
+import { useVisibleMarketPrices } from "@/market/hooks";
+import { isType } from "@/model/messages";
+import type { BondNode } from "@/model/node";
+import type { RenderRow } from "@/model/thread";
+import { useTokens } from "@/theme";
+import { enter } from "@/theme/motion";
+import { MessageNode } from "./MessageNode";
+
+const VIEWABILITY = { itemVisiblePercentThreshold: 1, minimumViewTime: 150 };
+
+export function ThreadList({ rows, initialIds, streaming, onReply, onToggleCollapse, children }: {
+  rows: RenderRow[];
+  initialIds: ReadonlySet<string>;
+  streaming: Record<string, boolean>;
+  onReply: (node: BondNode) => void;
+  onToggleCollapse: (id: string) => void;
+  children: ReactElement;
+}) {
+  const { space } = useTokens();
+  const list = useRef<FlatListInstance>(null);
+  const lastScrolled = useRef<string | undefined>(undefined);
+  const [visible, setVisible] = useState<string[]>([]);
+  const focused = useIsFocused();
+  const [appState, setAppState] = useState(AppState.currentState);
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", setAppState);
+    return () => sub.remove();
+  }, []);
+  const quotes = useVisibleMarketPrices(focused && (!appState || appState === "active") ? visible : []);
+  const onViewable = useCallback<NonNullable<FlatListProps<RenderRow>["onViewableItemsChanged"]>>(({ viewableItems }) => {
+    const mints: string[] = [];
+    for (const { item, isViewable } of viewableItems) {
+      const { node } = item as RenderRow;
+      if (isViewable && isType(node, "token_card")) mints.push(node.payload.address);
+    }
+    const next = normalizePriceAddresses(mints);
+    setVisible((prev) => prev.length === next.length && prev.every((mint, i) => mint === next[i]) ? prev : next);
+  }, []);
+
+  return (
+    <FlatList
+      ref={list}
+      data={rows}
+      keyExtractor={(row) => row.node.id}
+      keyboardShouldPersistTaps="handled"
+      contentContainerStyle={{ paddingVertical: space[3], flexGrow: 1 }}
+      ListEmptyComponent={children}
+      onViewableItemsChanged={onViewable}
+      viewabilityConfig={VIEWABILITY}
+      onContentSizeChange={() => {
+        // A quote or chart arriving must not pull someone away from the card they are reading.
+        const last = rows.at(-1)?.node.id;
+        if (last && last !== lastScrolled.current) list.current?.scrollToEnd({ animated: true });
+        lastScrolled.current = last;
+      }}
+      renderItem={({ item: row }) => (
+        <Animated.View entering={initialIds.has(row.node.id) ? undefined : enter.message()}>
+          <MessageNode row={row} streaming={!!streaming[row.node.id]} onReply={onReply} onToggleCollapse={onToggleCollapse}
+            tokenQuote={isType(row.node, "token_card") ? quotes.get(row.node.payload.address) : undefined} />
+        </Animated.View>
+      )}
+    />
+  );
+}

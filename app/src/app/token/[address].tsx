@@ -1,0 +1,34 @@
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { View } from "react-native";
+import { Screen } from "@/components/ui/Screen";
+import { Button } from "@/components/ui/Button";
+import { Txt } from "@/components/ui/Text";
+import { formatPriceUsd } from "@/market/format";
+import { useMarketToken } from "@/market/hooks";
+import { PoweredByCoingecko } from "@/market/PoweredByCoingecko";
+import { isSolanaAddress } from "@/market/reference";
+import { useTokens } from "@/theme";
+
+export default function TokenScreen() {
+  const { address } = useLocalSearchParams<{ address: string }>();
+  const mint = isSolanaAddress(address) ? address : null;
+  const quote = useMarketToken(mint);
+  const router = useRouter();
+  const { space } = useTokens();
+  return (
+    <Screen padded>
+      <View style={{ gap: space[3] }}>
+        <Button title="Back" variant="secondary" onPress={() => router.canGoBack() ? router.back() : router.replace("/")} />
+        <Txt variant="label" muted>Solana token</Txt>
+        <Txt variant="title">{quote.data?.token.name || quote.data?.token.symbol || "Token details"}</Txt>
+        <Txt variant="mono" selectable>{mint || "Check the mint and try again."}</Txt>
+        {quote.data ? <>
+          <Txt variant="heading" style={{ fontVariant: ["tabular-nums"] }}>{formatPriceUsd(quote.data.token.priceUsd)}</Txt>
+          <Txt variant="caption" muted>{`Quote at ${quote.data.asOf}`}</Txt>
+          <PoweredByCoingecko />
+        </> : null}
+        {quote.error ? <Button title="Retry token lookup" onPress={() => void quote.refetch()} /> : null}
+      </View>
+    </Screen>
+  );
+}
