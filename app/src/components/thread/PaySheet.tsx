@@ -48,6 +48,8 @@ export function PaySheet({ visible, defaultRecipient, selfAddress, selfDid, memb
   const suggestion = defaultRecipient.trim();
   const currencies = [...new Set([phoneCurrency, "INR", "USD", "EUR", "GBP", "JPY", ...(split ? [] : ["USDC"])])];
   const decimal = (text: string) => text.trim().replace(locale?.decimalSeparator || ".", ".");
+  const to = recipient.trim();
+  const validRecipient = isSolanaAddress(to) && (rawUsdc || to !== selfAddress);
 
   let uiAmount = "";
   let fiat: FiatAmount | undefined;
@@ -70,7 +72,7 @@ export function PaySheet({ visible, defaultRecipient, selfAddress, selfDid, memb
   }
   const canSubmit = !!selfAddress && !!uiAmount && !inputError && (split
     ? !!bill && selected.some((m) => m.did !== selfDid)
-    : isSolanaAddress(recipient.trim()) && (rawUsdc || recipient.trim() !== selfAddress));
+    : validRecipient);
   const close = () => { if (!submitting.current) onClose(); };
   async function submit() {
     if (!canSubmit || submitting.current) return;
@@ -79,7 +81,7 @@ export function PaySheet({ visible, defaultRecipient, selfAddress, selfDid, memb
     setError("");
     try {
       if (split && bill && onSplit) await onSplit(bill);
-      else await onSubmit(recipient.trim(), uiAmount, memo.trim() || undefined, fiat);
+      else await onSubmit(to, uiAmount, memo.trim() || undefined, fiat);
       onClose();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not record the payment. Try again.");
@@ -111,7 +113,8 @@ export function PaySheet({ visible, defaultRecipient, selfAddress, selfDid, memb
             </View> : null}
             {!split ? <View style={{ gap: space[1] }}>
               <PayField label="Recipient address" value={recipient} onChangeText={setRecipient} placeholder="Solana address" testID="pay-recipient-input" />
-              {suggestion && recipient.trim() !== suggestion ? <Pressable testID="pay-recipient-suggestion" onPress={() => setRecipient(suggestion)}
+              {to && !validRecipient ? <Txt variant="caption" color={c.warning}>Enter a valid Solana wallet address for the recipient.</Txt> : null}
+              {suggestion && to !== suggestion ? <Pressable testID="pay-recipient-suggestion" onPress={() => setRecipient(suggestion)}
                 accessibilityRole="button" accessibilityLabel={`Use suggested recipient ${shortMiddle(suggestion)}`} style={{ paddingVertical: space[1] }}>
                 <Txt variant="caption" color={c.brand}>Use recent address {shortMiddle(suggestion)}</Txt>
                 <Txt variant="caption" faint>Check the recipient before sending.</Txt>
@@ -143,7 +146,7 @@ export function PaySheet({ visible, defaultRecipient, selfAddress, selfDid, memb
               {custom ? selected.map((m) => <PayField key={m.did} label={`${m.displayName} (${currency})`}
                 value={amounts[m.did] ?? ""} decimal onChangeText={(value) => setAmounts((prev) => ({ ...prev, [m.did]: value }))} />)
                 : bill?.shares.map((s) => <Txt key={s.did} variant="mono">{s.displayName}: {s.amount} {currency}</Txt>)}
-              {selfAddress ? <Txt variant="caption" muted>Members pay {shortMiddle(selfAddress)}. Your own portion is covered.</Txt> : null}
+              {selfAddress ? <Txt variant="caption" muted>Members pay {shortMiddle(selfAddress)}.{selected.some((m) => m.did === selfDid) ? " Your own portion is covered." : ""}</Txt> : null}
             </View> : <PayField label="Memo (optional)" value={memo} onChangeText={setMemo} placeholder="What is this for?" />}
             {!selfAddress ? <Txt variant="caption" color={c.warning}>Connect a wallet in the Wallet tab.</Txt> : null}
             {inputError || error ? <Txt accessibilityRole="alert" variant="caption" color={c.tampered}>{error || inputError}</Txt> : null}

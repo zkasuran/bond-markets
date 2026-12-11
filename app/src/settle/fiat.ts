@@ -31,14 +31,18 @@ export function roundedRatio(numerator: bigint, denominator: bigint): bigint {
   return (numerator + denominator / 2n) / denominator;
 }
 
-export function fiatToUsdcBase(fiat: FiatAmount): bigint {
+function roundedUsdc(fiat: FiatAmount): bigint {
   const digits = currencyDigits(fiat.currency);
   const minor = fiatMinorUnits(fiat.amount, digits);
   if (typeof fiat.rate !== "string" || fiat.rate.length > 256 || fiat.rate !== fiat.rate.trim() ||
       !/^\d+(?:\.\d+)?$/.test(fiat.rate) || !/[1-9]/.test(fiat.rate)) throw new Error("Refresh the USDC rate.");
   const [whole, fraction = ""] = fiat.rate.split(".");
   const divisor = BigInt(whole + fraction) * 10n ** BigInt(digits);
-  const base = roundedRatio(minor * 10n ** BigInt(USDC_DECIMALS + fraction.length), divisor);
+  return roundedRatio(minor * 10n ** BigInt(USDC_DECIMALS + fraction.length), divisor);
+}
+
+export function fiatToUsdcBase(fiat: FiatAmount): bigint {
+  const base = roundedUsdc(fiat);
   if (base < 1n || base > MAX_U64) throw new Error("Enter an amount between one USDC base unit and the transfer maximum.");
   return base;
 }
@@ -48,7 +52,9 @@ export function isFiatAmount(value: unknown): value is FiatAmount {
   const fiat = value as FiatAmount;
   if (typeof fiat.currency !== "string" || typeof fiat.asOf !== "string" || fiat.asOf.length !== 24) return false;
   try {
-    return new Date(fiat.asOf).toISOString() === fiat.asOf && fiatToUsdcBase(fiat) > 0n;
+    // An installment can receive a micro-USDC of a bill's rounding remainder even if its
+    // fiat value alone would round to zero. Actual transfers still require a positive base.
+    return new Date(fiat.asOf).toISOString() === fiat.asOf && roundedUsdc(fiat) <= MAX_U64;
   } catch {
     return false;
   }

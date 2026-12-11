@@ -43,6 +43,15 @@ it("validates selected custom amounts and member identities", () => {
   expect(() => createBill(fiat, recipient, [two[1], two[1]])).toThrow(/distinct/);
 });
 
+it("assigns rounding dust to a payable share even when the fiat portion alone rounds to zero", () => {
+  const small = { ...fiat, amount: "0.04", rate: "25000" };
+  const split = createBill(small, recipient, [author(peer), author(owner)], ["0.01", "0.03"]);
+  const node = createSignedNode({ roomId: "room", parentId: null, author: author(owner), type: "settle", payload: split, lamport: 1 }, owner.secretKey);
+  const { shares } = settleProgress(node, [])!;
+  expect(shares.map((s) => s.base)).toEqual([1n, 1n]);
+  expect(installment(shares[0], small, "0.01")).toEqual({ minor: 1n, base: 1n });
+});
+
 it("applies partial payments once in causal order and refuses overpayment without consuming the balance", () => {
   const part = receipt("1", "333333", 2);
   const replay = receipt("1", "333333", 3, { signature: part.payload.signature });

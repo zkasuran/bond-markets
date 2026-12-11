@@ -1,5 +1,5 @@
 import { base58 } from "@scure/base";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { notifyManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { TextInput } from "react-native";
 import RoomScreen from "../../app/room/[roomId]";
@@ -12,6 +12,8 @@ import { createSignedNode } from "../../state/engine";
 import { MemoryStorage } from "../../store/memory";
 import { useWallet } from "../../solana/store";
 import { USDC_DEVNET_MINT } from "../../solana/usdc-amount";
+import { MEMO_PROGRAM } from "../../solana/confirm";
+import { billMemo } from "../ledger";
 import { Choice } from "../fields";
 import fixture from "../../../../server/test/contracts/market-fiat.json";
 
@@ -21,9 +23,11 @@ jest.mock("expo-router", () => ({ useLocalSearchParams: () => ({ roomId: mockRoo
 jest.mock("expo-localization", () => ({ getLocales: () => [{ currencyCode: "CAD", decimalSeparator: "," }] }));
 jest.mock("../../market/hooks", () => ({ useMarketFiat: (code: string) => mockRead(code) }));
 jest.mock("../../solana/usdc", () => ({ buildUsdcTransfer: jest.fn() }));
+jest.mock("../../solana/config", () => ({ getConnection: () => ({ getParsedTransaction: mockReadTransfer }) }));
 
 const mockRoomId = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
 const mockRead = jest.fn();
+const mockReadTransfer = jest.fn();
 const send = jest.fn();
 const owner = generateKeypair();
 const peer = generateKeypair();
@@ -46,6 +50,7 @@ async function tap(title: string) {
 }
 
 beforeEach(async () => {
+  notifyManager.setScheduler(queueMicrotask);
   mockRead.mockImplementation((currency) => ({ data: { currency, rate: currency === "INR" ? fixture.rates.inr.usdc : "1.4",
     asOf: fixture.asOf, stale: false }, refetch: jest.fn() }));
   send.mockClear().mockResolvedValue(undefined);
@@ -60,6 +65,7 @@ beforeEach(async () => {
 afterEach(async () => {
   await act(async () => tree.unmount());
   query.clear();
+  notifyManager.setScheduler((callback) => setTimeout(callback, 0));
 });
 
 it("opens in the phone currency and sends the shown INR quote with the room payment", async () => {
@@ -131,4 +137,23 @@ it("posts a custom split from the composer and pays the remaining fiat share fro
   expect(button("Check on devnet")).toBeDefined();
   await tap("Pay my share");
   expect(button("Pay 3.24605 USDC").props.disabled).toBe(false);
+
+  const final = createSignedNode({ roomId: mockRoomId, parentId: request.id, author: guest, type: "payment", lamport: 4,
+    payload: { ...receipt.payload, signature: base58.encode(crypto.getRandomValues(new Uint8Array(64))), amount: "3246050",
+      fiat: { ...details.fiat, amount: "300" } } }, peer.secretKey);
+  await act(async () => { useBond.setState({ nodes: { [mockRoomId]: [hello, request, receipt, final] } }); });
+  expect(JSON.stringify(tree.toJSON())).toContain("Reported paid");
+  expect(button("Pay my share")).toBeUndefined();
+  mockReadTransfer.mockImplementation(async (signature: string) => {
+    const p = signature === receipt.payload.signature ? receipt.payload : final.payload;
+    const balance = (owner: string) => ({ mint: USDC_DEVNET_MINT, owner, uiTokenAmount: { amount: p.amount } });
+    return {
+      transaction: { signatures: [signature], message: { accountKeys: [{ pubkey: { toBase58: () => guestWallet }, signer: true }],
+        instructions: [{ programId: { toBase58: () => MEMO_PROGRAM }, parsed: billMemo(request, guest.did) }] } },
+      meta: { err: null, preTokenBalances: [balance(guestWallet)], postTokenBalances: [balance(recipient)] },
+    };
+  });
+  await tap("Check on devnet");
+  expect(mockReadTransfer).toHaveBeenCalledTimes(2);
+  expect(JSON.stringify(tree.toJSON())).toContain("Paid on devnet");
 });

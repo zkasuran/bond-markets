@@ -208,7 +208,7 @@ export function Composer({
             testID="composer-pay"
             onPress={onRequestPay}
             accessibilityRole="button"
-            accessibilityLabel="Send USDC"
+            accessibilityLabel="Send USDC or split a bill"
             pressedScale={0.88}
             style={{
               width: 44,

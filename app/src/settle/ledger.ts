@@ -26,7 +26,8 @@ export function billMemo(request: BondNode, payerDid: string): string {
 export function billMembers(members: readonly Identity[], nodes: readonly BondNode[]): BillMember[] {
   const byDid = new Map<string, BillMember>();
   function add(author: Identity) {
-    if (author.kind === "human" && author.did.startsWith("did:key:") && !byDid.has(author.did)) {
+    if (author?.kind === "human" && typeof author.did === "string" && author.did.startsWith("did:key:") &&
+        typeof author.displayName === "string" && author.displayName.trim() && author.displayName.length <= 128 && !byDid.has(author.did)) {
       byDid.set(author.did, { did: author.did, displayName: author.displayName });
     }
   }

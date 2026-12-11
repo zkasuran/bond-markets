@@ -18,7 +18,11 @@ it("keeps individual micro-USDC beyond JavaScript's safe integer and rounds an e
 it.each([
   { amount: "1.001" }, { currency: "JPY", amount: "0.5" }, { amount: "1e3" }, { amount: "0" },
   { amount: "99999999999999999999999999999999" }, { rate: "1e2" }, { rate: "1".repeat(257) },
-  { rate: "0.000" }, { rate: "-1" }, { rate: "1000000000000000000" }, { asOf: "not a date" },
+  { rate: "0.000" }, { rate: "-1" }, { asOf: "not a date" },
 ])("refuses an unusable receipt quote %j", (invalid) => {
   expect(isFiatAmount({ ...inr, ...invalid })).toBe(false);
+});
+
+it("rejects a standalone payment that rounds below one micro-USDC", () => {
+  expect(() => fiatToUsdcBase({ ...inr, rate: "1000000000000000000" })).toThrow(/one USDC base unit/);
 });

@@ -26,7 +26,7 @@ jest.mock("../../solana/store", () => ({ useWallet: { getState: () => mockWallet
 jest.mock("../../protection/gate", () => ({ requireAuth: (...args: unknown[]) => mockGate(...args) }));
 
 const mockWallet = { connectedAddress: "", authToken: "test" };
-const mockConnection = { confirmTransaction: jest.fn(), getParsedTransaction: jest.fn() };
+const mockConnection = { confirmTransaction: jest.fn(), getParsedTransaction: jest.fn(), getEpochInfo: jest.fn(), getSignatureStatus: jest.fn() };
 const mockSign = jest.fn();
 const mockBuild = jest.fn();
 const mockGate = jest.fn();
@@ -63,6 +63,8 @@ beforeEach(() => {
   mockSign.mockResolvedValue(signature);
   mockConnection.confirmTransaction.mockResolvedValue({ value: { err: null } });
   mockConnection.getParsedTransaction.mockResolvedValue(transfer("5410084"));
+  mockConnection.getEpochInfo.mockResolvedValue({ absoluteSlot: 500, blockHeight: 101 });
+  mockConnection.getSignatureStatus.mockResolvedValue({ context: { slot: 505 }, value: { confirmationStatus: "finalized", err: null } });
 });
 
 const send = () => useBond.getState().sendPayment(roomId, null, to, "5.410084", "Lunch", { fiat });
@@ -120,4 +122,26 @@ it("coalesces a double tap and recovers an uncertain confirmation without resend
   expect(mockSign).toHaveBeenCalledTimes(1);
   expect(room()).toHaveLength(1);
   expect(await storage.getItem(`bond.payment.${peer.did}.${roomId}.direct`)).toBeNull();
+});
+
+it("releases an expired submission only after a caught-up history lookup and a new payment tap", async () => {
+  // Interrupt the first write after MWA returns. Retry must still have the pending signature.
+  jest.spyOn(useBond.getState().storage!, "setItem").mockRejectedValueOnce(new Error("disk busy"));
+  await expect(send()).rejects.toThrow("disk busy");
+  mockConnection.getSignatureStatus.mockResolvedValueOnce({ context: { slot: 400 }, value: null });
+  mockConnection.confirmTransaction.mockResolvedValueOnce({ value: { err: { InstructionError: [0, "Custom"] } } });
+  // A lagging reader cannot declare expiry. Confirmation still runs and reports the real failure.
+  await expect(send()).rejects.toThrow(/did not confirm on-chain/);
+  expect(mockSign).toHaveBeenCalledTimes(1);
+  expect(room()).toHaveLength(0);
+
+  jest.spyOn(useBond.getState().storage!, "setItem").mockRejectedValueOnce(new Error("disk busy"));
+  await expect(send()).rejects.toThrow("disk busy");
+  mockConnection.getSignatureStatus.mockResolvedValueOnce({ context: { slot: 501 }, value: null });
+  await expect(send()).rejects.toThrow(/expired without landing/);
+  expect(mockConnection.getSignatureStatus).toHaveBeenLastCalledWith(signature, { searchTransactionHistory: true });
+  expect(mockSign).toHaveBeenCalledTimes(2);
+  await send();
+  expect(mockSign).toHaveBeenCalledTimes(3);
+  expect(room()).toHaveLength(1);
 });

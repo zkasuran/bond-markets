@@ -1,16 +1,16 @@
 import { Buffer } from "buffer";
-import { PublicKey, TransactionInstruction } from "@solana/web3.js";
+import { PublicKey, TransactionInstruction, type Connection } from "@solana/web3.js";
 import { requireAuth } from "../protection/gate";
 import { getConnection } from "../solana/config";
 import { useWallet } from "../solana/store";
 import { buildUsdcTransfer } from "../solana/usdc";
 import { signAndSendTransaction } from "../solana/wallet";
 import { signNode, verifyNode } from "../identity/sign";
-import type { BondNode } from "../model/node";
+import type { BondNode, Identity } from "../model/node";
 import { isType, type PaymentPayload } from "../model/messages";
 import { isSettlePayload, type SettlePayload } from "../model/settle";
 import { nextLamport } from "../model/thread";
-import { assertExpectedTransfer, confirmSignature, MEMO_PROGRAM, PaymentMismatchError, TransferFailedError, type BlockhashContext } from "../solana/confirm";
+import { confirmSignature, resumeConfirmation, MEMO_PROGRAM, PaymentMismatchError, TransferFailedError, type BlockhashContext } from "../solana/confirm";
 import { fromBaseUnits, toBaseUnits, USDC_DECIMALS, USDC_DEVNET_MINT } from "../solana/usdc-amount";
 import { createSignedNode, maxLamport } from "../state/engine";
 import type { BondState } from "../state/store";
@@ -44,8 +44,8 @@ export async function postBill(get: GetState, append: Append, roomId: string, pa
 
 function checkPayment(get: GetState, roomId: string, parentId: string | null, to: string, base: bigint, details: FiatPayment) {
   const { fiat, settleId } = details;
-  if (!isFiatAmount(fiat)) throw new Error("Check the amount and refresh the rate.");
   if (!settleId) {
+    if (!isFiatAmount(fiat)) throw new Error("Check the amount and refresh the rate.");
     if (base !== fiatToUsdcBase(fiat)) throw new Error("Review the converted amount before sending.");
     return undefined;
   }
@@ -54,7 +54,7 @@ function checkPayment(get: GetState, roomId: string, parentId: string | null, to
   const request = room.find((n) => n.id === settleId);
   const progress = request && settleProgress(request, room);
   const share = progress?.shares.find((s) => s.did === identity?.did);
-  if (!request || !progress || !share || parentId !== settleId || request.author.did === share.did ||
+  if (!request || !progress || !share || request.roomId !== roomId || parentId !== settleId || request.author.did === share.did ||
       progress.bill.recipient !== to || progress.bill.fiat.currency !== fiat.currency || progress.bill.fiat.asOf !== fiat.asOf ||
       progress.bill.fiat.rate !== fiat.rate || installment(share, fiat, fiat.amount).base !== base) {
     throw new Error("Review the remaining amount on your bill card.");
@@ -62,13 +62,61 @@ function checkPayment(get: GetState, roomId: string, parentId: string | null, to
   return billMemo(request, share.did);
 }
 
-interface Submission {
-  node: BondNode<PaymentPayload>;
-  block: BlockhashContext;
+type Submission = BondNode<PaymentPayload & { block: BlockhashContext; signature: string }>;
+
+interface PaymentInput {
+  roomId: string;
+  parentId: string | null;
+  to: string;
+  uiAmount: string;
+  memo?: string;
+  details?: FiatPayment;
 }
 
 // A modal can be closed and reopened while MWA is active. Lock outside the component.
 const paying = new Set<string>();
+// If persisting the wallet result fails, a second tap still retries that write in this session.
+const unsaved = new Map<string, Submission>();
+
+async function submitPayment(connection: Connection, get: GetState, identity: Identity, secretKey: Uint8Array, input: PaymentInput): Promise<Submission> {
+  const { roomId, parentId, to, uiAmount, memo, details } = input;
+  const base = toBaseUnits(uiAmount);
+  if (base <= 0n) throw new Error("Payment amount must be greater than zero");
+  const validate = () => details && checkPayment(get, roomId, parentId, to, base, details);
+  const transferMemo = validate();
+  // Only the existing protection threshold takes a JS number. Unknown amounts require fresh
+  // authorization, so use that path above the precision needed to distinguish micro-USDC.
+  const thresholdAmount = base < 2n ** 52n ? Number(fromBaseUnits(base)) : undefined;
+  const gate = await requireAuth("spend", { amountUsdc: thresholdAmount });
+  if (!gate.ok) {
+    if (gate.outcome === "no_pin") throw new Error("Set a PIN in Protection to approve payments");
+    if (gate.outcome === "locked_out") throw new Error("Too many attempts. Try again shortly.");
+    throw new Error("Payment was not authorized");
+  }
+  const wallet = useWallet.getState();
+  if (!wallet.connectedAddress || !wallet.authToken) throw new Error("Connect a wallet before sending USDC");
+  if (details && wallet.connectedAddress === to) throw new Error("Choose a recipient other than the paying wallet.");
+  const from = new PublicKey(wallet.connectedAddress);
+  const built = await buildUsdcTransfer(connection, from, new PublicKey(to), uiAmount);
+  if (transferMemo) {
+    built.transaction.add(new TransactionInstruction({
+      programId: new PublicKey(MEMO_PROGRAM),
+      keys: [{ pubkey: from, isSigner: true, isWritable: false }],
+      data: Buffer.from(transferMemo),
+    }));
+  }
+  if (details?.settleId) validate(); // A receipt may have arrived while the gate was open.
+  const signature = await signAndSendTransaction(built.transaction, { authToken: wallet.authToken });
+  const payload: Submission["payload"] = {
+    cluster: "devnet", mint: USDC_DEVNET_MINT, decimals: USDC_DECIMALS, asset: "USDC",
+    amount: built.amountBaseUnits.toString(), from: wallet.connectedAddress, to, signature, status: "pending", memo,
+    block: { blockhash: built.transaction.recentBlockhash!, lastValidBlockHeight: built.lastValidBlockHeight },
+    ...(details && { fiat: details.fiat, settleId: details.settleId }),
+  };
+  const node = createSignedNode({ roomId, parentId, author: identity, type: "payment", payload,
+    lamport: nextLamport(maxLamport(get().nodes[roomId] ?? [])) }, secretKey);
+  return { ...node, payload };
+}
 
 export async function sendRoomPayment(get: GetState, append: Append, roomId: string, parentId: string | null,
   to: string, uiAmount: string, memo?: string, details?: FiatPayment) {
@@ -82,58 +130,26 @@ export async function sendRoomPayment(get: GetState, append: Append, roomId: str
     // Save the signed pending receipt locally before waiting for RPC. After interruption the
     // next tap checks that same signature without prompting MWA for another transfer.
     let submitted = await storage.getItem<Submission>(key);
-    const recovering = !!submitted;
+    const recovering = !!submitted || unsaved.has(key);
     if (!submitted) {
-      const base = toBaseUnits(uiAmount);
-      if (base <= 0n) throw new Error("Payment amount must be greater than zero");
-      const validate = () => details && checkPayment(get, roomId, parentId, to, base, details);
-      const transferMemo = validate();
-      const gate = await requireAuth("spend", { amountUsdc: Number(fromBaseUnits(base)) });
-      if (!gate.ok) {
-        if (gate.outcome === "no_pin") throw new Error("Set a PIN in Protection to approve payments");
-        if (gate.outcome === "locked_out") throw new Error("Too many attempts. Try again shortly.");
-        throw new Error("Payment was not authorized");
-      }
-      const wallet = useWallet.getState();
-      if (!wallet.connectedAddress || !wallet.authToken) throw new Error("Connect a wallet before sending USDC");
-      if (details && wallet.connectedAddress === to) throw new Error("Choose a recipient other than the paying wallet.");
-      const from = new PublicKey(wallet.connectedAddress);
-      const built = await buildUsdcTransfer(connection, from, new PublicKey(to), uiAmount);
-      if (transferMemo) built.transaction.add(new TransactionInstruction({
-        programId: new PublicKey(MEMO_PROGRAM), keys: [{ pubkey: from, isSigner: true, isWritable: false }], data: Buffer.from(transferMemo),
-      }));
-      validate();
-      const signature = await signAndSendTransaction(built.transaction, { authToken: wallet.authToken });
-      const payload: PaymentPayload = { cluster: "devnet", mint: USDC_DEVNET_MINT, decimals: USDC_DECIMALS, asset: "USDC",
-        amount: built.amountBaseUnits.toString(), from: wallet.connectedAddress, to, signature, status: "pending", memo,
-        ...(details && { fiat: details.fiat, settleId: details.settleId }) };
-      const node = createSignedNode({ roomId, parentId, author: identity, type: "payment", payload,
-        lamport: nextLamport(maxLamport(get().nodes[roomId] ?? [])) }, secretKey);
-      submitted = { node, block: { blockhash: built.transaction.recentBlockhash!, lastValidBlockHeight: built.lastValidBlockHeight } };
+      submitted = unsaved.get(key) ?? await submitPayment(connection, get, identity, secretKey, { roomId, parentId, to, uiAmount, memo, details });
+      unsaved.set(key, submitted);
       await storage.setItem(key, submitted);
+      unsaved.delete(key);
     }
 
-    const { node, block } = submitted;
-    if (!isType(node, "payment") || node.roomId !== roomId || node.author.did !== identity.did || verifyNode(node) !== "verified" ||
-        !node.payload.signature || node.payload.status !== "pending" || node.payload.settleId !== details?.settleId) {
+    if (!isType(submitted, "payment") || submitted.roomId !== roomId || submitted.author?.did !== identity.did ||
+        verifyNode(submitted) !== "verified" || submitted.payload.status !== "pending" || submitted.payload.settleId !== details?.settleId) {
       throw new Error("Could not verify the saved transfer. Check the wallet history.");
     }
-    const p = node.payload;
+    const { block, ...p } = submitted.payload;
     const request = p.settleId ? get().nodes[roomId]?.find((n) => n.id === p.settleId) : undefined;
     if (p.settleId && !request) throw new Error("Reopen the bill to check the submitted transfer.");
     const expected = p.fiat ? { amount: p.amount, mint: USDC_DEVNET_MINT, from: p.from, to: p.to,
-      memo: request ? billMemo(request, node.author.did) : undefined } : undefined;
-    const signature = node.payload.signature;
+      memo: request ? billMemo(request, submitted.author.did) : undefined } : undefined;
     try {
-      if (recovering && expected) {
-        // A landed transfer remains readable after its blockhash expires.
-        await assertExpectedTransfer(connection, signature, "confirmed", expected).catch((error: unknown) => {
-          if (error instanceof PaymentMismatchError || error instanceof TransferFailedError) throw error;
-          return confirmSignature(connection, signature, block, "confirmed", { expected });
-        });
-      } else {
-        await confirmSignature(connection, signature, block, "confirmed", { expected });
-      }
+      if (recovering) await resumeConfirmation(connection, p.signature, block, expected);
+      else await confirmSignature(connection, p.signature, block, "confirmed", { expected });
     } catch (error) {
       if (error instanceof PaymentMismatchError || error instanceof TransferFailedError) {
         await storage.removeItem(key);
@@ -141,7 +157,7 @@ export async function sendRoomPayment(get: GetState, append: Append, roomId: str
       }
       throw new Error("Transfer submitted. Tap again to check its receipt.");
     }
-    const confirmed = { ...node, payload: { ...p, status: "confirmed" as const } };
+    const confirmed = { ...submitted, payload: { ...p, status: "confirmed" as const } };
     confirmed.sig = signNode(confirmed, secretKey);
     await append(storage, confirmed);
     await storage.removeItem(key);
