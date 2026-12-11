@@ -39,7 +39,7 @@ export function PnlReceipt({ payload: { snapshot } }: { payload: PnlCardPayload 
         {delta && (delta.realized !== "0" || delta.unrealized !== "0") ? (
           <View style={{ gap: space[1] }}>
             <Txt variant="label" muted>Change since shared</Txt>
-            <PnlAmounts realized={delta.realized} unrealized={delta.unrealized} />
+            <PnlAmounts realized={delta.realized} unrealized={delta.unrealized} exact />
           </View>
         ) : null}
         {delta?.moversChanged && data ? <PnlMovers data={data} title="Top movers changed" limit={RECEIPT_MOVERS} /> : null}

@@ -210,7 +210,7 @@ it("shows signed gains and losses then exact changes, with no live label on a st
     ...snapshot,
     asOf: "2026-12-11T12:31:00.000Z",
     fetchedAt: "2026-12-11T12:31:00.000Z",
-    totalRealizedPnlUsd: "8673679.611937828",
+    totalRealizedPnlUsd: "8673679.611937829",
     totalUnrealizedPnlUsd: "-1207685.5619156053",
     topTokens: snapshot.topTokens.slice().reverse(),
   };
@@ -233,8 +233,8 @@ it("shows signed gains and losses then exact changes, with no live label on a st
   expect(display()).toContain("Checked live · 2026-12-11 12:31:00 UTC");
   expect(display()).toContain("Top movers changed");
   expect(display()).toContain("Change since shared");
-  expect(display()).toContain("+$1.25");
-  expect(display()).toContain("-$0.02");
+  expect(display()).toContain("+1.250000001 USD");
+  expect(display()).toContain("-0.02 USD");
   await act(async () => { button("View wallet PnL").props.onPress(); });
   expect(mockRouter.push).toHaveBeenCalledWith({ pathname: "/pnl/[address]", params: { address } });
 

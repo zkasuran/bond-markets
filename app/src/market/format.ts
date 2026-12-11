@@ -27,18 +27,20 @@ function numberFormatter(locale: string, options: Intl.NumberFormatOptions): Int
   }
 }
 
-function formatUsd(value: MarketValue, locale: string, signDisplay: "auto" | "exceptZero"): string {
+function formatUsd(
+  value: MarketValue, locale: string, signDisplay: "auto" | "exceptZero", maximumFractionDigits = 2,
+): string {
   const amount = amountForDisplay(value);
   if (amount === null) return UNAVAILABLE;
   const magnitude = Math.abs(Number(amount));
   const precision = magnitude > 0 && magnitude < 0.01
     ? { minimumSignificantDigits: 4, maximumSignificantDigits: 4 }
-    : undefined;
+    : { maximumFractionDigits };
   return numberFormatter(locale, { ...USD, ...precision, signDisplay }).format(amount);
 }
 
-export function formatPriceUsd(value: MarketValue, locale = getLocales()[0].languageTag): string {
-  return formatUsd(value, locale, "auto");
+export function formatPriceUsd(value: MarketValue, locale = getLocales()[0].languageTag, maximumFractionDigits = 2): string {
+  return formatUsd(value, locale, "auto", maximumFractionDigits);
 }
 
 export function formatSignedUsd(value: MarketValue, locale = getLocales()[0].languageTag): string {

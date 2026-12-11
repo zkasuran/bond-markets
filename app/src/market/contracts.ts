@@ -219,6 +219,9 @@ export const readMarketToken = object({ ...meta, token: readToken });
 export const readMarketOhlcv = object({
   ...meta, address, tf: literal(...MARKET_CHART_TIMEFRAMES), candles: array(readCandle, MAX_MARKET_CANDLES),
 });
+export const readMarketTrades = object({
+  ...meta, address, trades: array(object({ id: text, side: literal("buy", "sell"), volumeUsd: decimal, tradedAt: timestamp }), 10),
+});
 export const MARKET_PRICE_AT_INTERVALS = { "1m": 60, "5m": 300, "15m": 900 } as const;
 export const readMarketPriceAt = object({
   priceUsd: decimal, at: timestamp, tf: literal("1m", "5m", "15m"), poolAddress: address,
@@ -234,6 +237,7 @@ export const readMarketStocks = object({ ...meta, stocks: array(readStock, 100) 
 export type MarketPricesResponse = ReturnType<typeof readMarketPrices>;
 export type MarketTokenResponse = ReturnType<typeof readMarketToken>;
 export type MarketOhlcvResponse = ReturnType<typeof readMarketOhlcv>;
+export type MarketTradesResponse = ReturnType<typeof readMarketTrades>;
 export type MarketPriceAtResponse = ReturnType<typeof readMarketPriceAt>;
 export type MarketSearchResponse = ReturnType<typeof readMarketSearch>;
 export type MarketSafetyResponse = ReturnType<typeof readMarketSafety>;

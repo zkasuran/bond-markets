@@ -12,26 +12,28 @@ export function shortWalletAddress(address: string): string {
   return `${address.slice(0, 6)}…${address.slice(-6)}`;
 }
 
-function Amount({ label, value }: { label: string; value: string | null }) {
+function Amount({ label, value, exact = false }: { label: string; value: string | null; exact?: boolean }) {
   const { c } = useTokens();
   const sign = Number(value);
   const color = sign > 0 ? c.verified : sign < 0 ? c.tampered : c.textMuted;
+  const prefix = sign > 0 ? "+" : "";
+  const display = exact && value !== null ? `${prefix}${value} USD` : formatSignedUsd(value);
   return (
     <View style={{ flexGrow: 1, flexBasis: 100, gap: 2 }}>
       <Txt variant="caption" muted>{label}</Txt>
       <Txt variant="mono" color={color} style={{ fontVariant: ["tabular-nums"] }} selectable>
-        {formatSignedUsd(value)}
+        {display}
       </Txt>
     </View>
   );
 }
 
-export function PnlAmounts({ realized, unrealized }: { realized: string; unrealized: string }) {
+export function PnlAmounts({ realized, unrealized, exact = false }: { realized: string; unrealized: string; exact?: boolean }) {
   const { space } = useTokens();
   return (
     <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[2] }}>
-      <Amount label="Realized PnL" value={realized} />
-      <Amount label="Unrealized PnL" value={unrealized} />
+      <Amount label="Realized PnL" value={realized} exact={exact} />
+      <Amount label="Unrealized PnL" value={unrealized} exact={exact} />
     </View>
   );
 }

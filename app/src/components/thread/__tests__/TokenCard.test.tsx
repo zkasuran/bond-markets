@@ -48,8 +48,8 @@ function fakeMarket() {
     prices: jest.fn(async (mints: readonly string[]) => ({ ...prices, prices: mints.map((address) => ({
       ...prices.prices[1], address, priceUsd: "0.000012345",
     })) })),
-    ohlcv: unused, priceAt: unused, trending: unused, newPools: unused, screen: unused, stocks: unused,
-    walletPnl: unused, streamPrices: unused,
+    ohlcv: unused, trades: unused, priceAt: unused, trending: unused, newPools: unused, screen: unused,
+    stocks: unused, walletPnl: unused, streamPrices: unused,
   } satisfies market.MarketClient;
   jest.spyOn(market, "createMarketClient").mockReturnValue(fake);
   return fake;

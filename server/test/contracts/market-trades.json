@@ -1,0 +1,72 @@
+{
+  "address": "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN",
+  "trades": [
+    {
+      "id": "solana_480197322_2GYABLEti1bPJKH74boXJHgmUBTZohebNHogLuKCfxB4oXpw7Hc5zjyzSN1UqqCd2DtpgD6pXKM1tisanqzjePVL_23_1796991021",
+      "side": "buy",
+      "volumeUsd": "132.18610177039788581808124315755855192",
+      "tradedAt": "2026-12-11T12:10:18.000Z"
+    },
+    {
+      "id": "solana_480197318_7s2N1djxXPnXG3oLhxSTC4Erf96DNekbyivk1yVQvDbpMTpDGeTsGuUWNKJqw2mkMDnCCzgrGqBynbgQVZ17DJ8_97_1796991021",
+      "side": "sell",
+      "volumeUsd": "0.03129976642467158653486113873318007744034745686016",
+      "tradedAt": "2026-12-11T12:10:17.000Z"
+    },
+    {
+      "id": "solana_480197318_7s2N1djxXPnXG3oLhxSTC4Erf96DNekbyivk1yVQvDbpMTpDGeTsGuUWNKJqw2mkMDnCCzgrGqBynbgQVZ17DJ8_93_1796991021",
+      "side": "buy",
+      "volumeUsd": "0.03132309745240712267700979597583496",
+      "tradedAt": "2026-12-11T12:10:17.000Z"
+    },
+    {
+      "id": "solana_480197318_4Z8ntQfdCAkjBwGTay4iThuzUYpn59sSa3wbSeuHiCzdzEnAxUo9qF4wrxq5hxMnu6aKspwR6uDQE22enfwzPxeh_0_1796991021",
+      "side": "buy",
+      "volumeUsd": "1.618219313561999513652332800910322709270677583763265347",
+      "tradedAt": "2026-12-11T12:10:17.000Z"
+    },
+    {
+      "id": "solana_480197316_Dj9Uwq3XZbmds4XqTYanoZ3r91fCkS9zSRhygtcvbYX5FyZYzYuN6sBar2HJKkdvX7nd1DqfEFvSVhAEa5P7MtY_31_1796991023",
+      "side": "buy",
+      "volumeUsd": "7.807408111539537481493411815358049456",
+      "tradedAt": "2026-12-11T12:10:16.000Z"
+    },
+    {
+      "id": "solana_480197316_3tySptPVmrYxLyBFP3nbti9xFCC4cTYtXMFTnZQnUQNc45ubNuPyJysMLwsdfB6nimBBrjbwF6DapQaQiLTHacLb_74_1796991024",
+      "side": "sell",
+      "volumeUsd": "1.53470086644890044984793832479445595708843574017246033288386781317636329967728",
+      "tradedAt": "2026-12-11T12:10:16.000Z"
+    },
+    {
+      "id": "solana_480197316_3tySptPVmrYxLyBFP3nbti9xFCC4cTYtXMFTnZQnUQNc45ubNuPyJysMLwsdfB6nimBBrjbwF6DapQaQiLTHacLb_71_1796991024",
+      "side": "buy",
+      "volumeUsd": "1.531229944797614018423525043057953424",
+      "tradedAt": "2026-12-11T12:10:16.000Z"
+    },
+    {
+      "id": "solana_480197316_2V6DTzx4XGQZSUQ1HngVaFCbJNFfhNMMFZRR1xHZMttmjDosZCA32LYwX1KccGhUpzHnT5RcK9ybsVgqVN4MHCW5_23_1796991023",
+      "side": "buy",
+      "volumeUsd": "30.864576729531957137385125754570448416",
+      "tradedAt": "2026-12-11T12:10:16.000Z"
+    },
+    {
+      "id": "solana_480197314_eFBF2iBf5eqCJ2rs3U7QZ2zbWCdtwUcMbow3qHjr8hUNAiFPb6iv8gphcANJppAW7EEnMaEFBCJtU2zPcxNBeNB_23_1796991019",
+      "side": "buy",
+      "volumeUsd": "39.83095444169754256030805376472911065825412408904911264",
+      "tradedAt": "2026-12-11T12:10:16.000Z"
+    },
+    {
+      "id": "solana_480197313_A1zL3e7bDzwmKNwRCbC2ZCNg93x5fEyWvWjJNGm7Rsy8u39b9GcFaLFTrnyFruVTrdrRpGZi5cVkGcy7woLYXxH_0_1796991020",
+      "side": "buy",
+      "volumeUsd": "9.176457132502814376293109339794849999156533539396283335",
+      "tradedAt": "2026-12-11T12:10:16.000Z"
+    }
+  ],
+  "attribution": {
+    "text": "Powered by Coingecko API",
+    "url": "https://www.coingecko.com/en/api/?utm_source=bond-markets&utm_medium=referral"
+  },
+  "fetchedAt": "2026-12-11T12:30:00.000Z",
+  "asOf": "2026-12-11T12:30:00.000Z",
+  "stale": false
+}

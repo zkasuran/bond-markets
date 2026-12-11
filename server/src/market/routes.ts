@@ -40,6 +40,10 @@ export async function marketRoutes(app: FastifyInstance, options: MarketRoutesOp
     return market.ohlcv(request.params.address, request.query.tf, request.query.limit);
   });
 
+  app.get<{ Params: { address: string } }>("/v1/market/token/:address/trades", async (request) => {
+    return market.trades(request.params.address);
+  });
+
   app.get<{ Querystring: { address?: unknown; ts?: unknown } }>("/v1/market/price-at", async (request) => {
     return market.priceAt(request.query.address, request.query.ts);
   });

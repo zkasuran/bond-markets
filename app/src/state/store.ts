@@ -236,7 +236,7 @@ export interface BondState {
     parentId: string | null,
     body: string,
     mentions?: string[],
-    options?: { tokenCard?: TokenCardSnapshot; waitForReplies?: boolean },
+    options?: { tokenCard?: TokenCardSnapshot; waitForReplies?: boolean; connectRoom?: boolean },
   ) => Promise<BondNode>;
   sharePnl: (roomId: string, parentId: string | null, signal?: AbortSignal) => Promise<BondNode>;
   connectBridge: (
@@ -467,7 +467,7 @@ export const useBond = create<BondState>((set, get) => ({
     return room;
   },
 
-  postText: async (roomId, parentId, body, mentions, { tokenCard, waitForReplies = true } = {}) => {
+  postText: async (roomId, parentId, body, mentions, { tokenCard, waitForReplies = true, connectRoom = false } = {}) => {
     const { identity, secretKey, storage } = get();
     if (!identity || !secretKey || !storage) throw new Error("Bond is not ready");
     const roomNodes = get().nodes[roomId] ?? [];
@@ -484,6 +484,8 @@ export const useBond = create<BondState>((set, get) => ({
       : createSignedNode({ ...base, type: "text", payload: text }, secretKey);
     await storage.append(node);
     set((s) => ({ nodes: { ...s.nodes, [roomId]: [...(s.nodes[roomId] ?? []), node] } }));
+    // Sharing from outside the room needs a client to queue the already-saved node for peers.
+    if (connectRoom) await get().openRoomSync(roomId).catch(() => undefined);
     broadcastNode(roomId, node);
     const agents = agentMentions(node, roomMembers);
     const replies = agents.map((a) => get().runAgentTurn(roomId, node.id, a));
