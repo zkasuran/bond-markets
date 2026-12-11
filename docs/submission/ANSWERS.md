@@ -16,7 +16,7 @@ Code: [Room thread](../../app/src/app/room/[roomId]/index.tsx), [token card](../
 
 ## How we use the Coingecko API
 
-Coingecko data turns a Solana mint or token link into a price card the room can reuse. The card keeps the signed posting quote and compares it with the current price. Token info, holder concentration and pool liquidity feed the safety report. @scout uses those same market tools to answer in the thread.
+Coingecko data turns a Solana mint or token link into a price card the room can reuse. The signed card keeps the posting quote and compares it with the current price. Token info, holder concentration and pool liquidity feed the safety report. @scout uses those same market tools to answer in the thread.
 
 Coingecko candles price a call at its Solana block time. New quotes drive alert rules. The wallet PnL endpoint supplies realized and unrealized figures the room can check again. The USDC rate turns a bill in INR into the amount the wallet sends. The server makes the Coingecko requests and the app credits the source on its cards.
 
@@ -30,9 +30,13 @@ Bond Markets uses Mobile Wallet Adapter on Android. The phone signs room posts w
 
 For a call, the wallet signs a Solana Memo transaction with the hash of the call. The server checks finality, the signer and the memo before accepting the block time as the call's entry time. The thread links to Solana Explorer. For payments, the wallet sends SPL USDC on devnet and the thread keeps the amount, the signature and the fiat quote when one was used. Call transactions default to devnet. Market and PnL data describe Solana mainnet.
 
+On Seeker, the Wallet screen offers Connect with Seeker. A Sign In With Solana signature and a mainnet Seeker Genesis Token check give the member a Seeker badge in the room.
+
 Code: [Onboarding wallet flow](../../app/src/onboarding/WalletStep.tsx), [MWA signing](../../app/src/solana/wallet.ts), [room node signing](../../app/src/identity/sign.ts) and [PnL binding check](../../app/src/model/pnl-card.ts).
 
 Code: [Call transaction](../../app/src/calls/sign-call.ts), [memo builder](../../app/src/calls/memo.ts), [anchor checks](../../server/src/calls/anchor.ts), [Explorer link](../../app/src/calls/CallReceipt.tsx), [USDC transfer](../../app/src/solana/usdc.ts), [payment record](../../app/src/settle/payments.ts), [default call network](../../app/src/state/store.ts) and [Solana market routes](../../server/src/market/routes.ts).
+
+Code: [Seeker Connect](../../app/src/seeker/connect.tsx), [verification flow](../../app/src/seeker/VerifySeeker.tsx), [Genesis Token check](../../server/src/seeker/route.ts) and [room badge](../../app/src/components/thread/MessageNode.tsx).
 
 ## Feedback on the Coingecko API
 
