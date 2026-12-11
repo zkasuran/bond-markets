@@ -14,6 +14,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { AlertReceiptCard } from "@/alerts/AlertReceiptCard";
 import { CallReceipt } from "@/calls/CallReceipt";
+import { readScoutResolution, ScoutCallResult } from "@/calls/ScoutCallResult";
 import type { BondNode, Identity } from "@/model/node";
 import { isType } from "@/model/messages";
 import type { VisibleMarketQuote } from "@/market/hooks";
@@ -93,6 +94,7 @@ export const MessageNode = memo(function MessageNode({
   const verify = verifyNode(node);
   const watch = verify === "verified" && author.kind === "human" && isType(node, "watch") ? node.payload : null;
   const scoutResult = node?.type === "tool_result" && isScoutAuthor(author);
+  const resolution = isAgent && verify === "verified" ? readScoutResolution(node) : null;
   const compactCard = node?.type === "token_card" || node?.type === "pnl_card" || node?.type === "call" || scoutResult;
   const railDepth = compactCard ? Math.min(row.depth, 3) : row.depth;
   const indent = railDepth * 16;
@@ -144,6 +146,8 @@ export const MessageNode = memo(function MessageNode({
               ? `Added ${watch.symbol ?? ellipsify(watch.address, 5)} to the room watchlist`
               : `Removed ${ellipsify(watch.address, 5)} from the room watchlist`}
           </Txt>
+        ) : resolution ? (
+          <ScoutCallResult room={node.roomId} result={resolution} />
         ) : isType(node, "token_card") ? (
           <TokenCard payload={node.payload} quote={tokenQuote} roomId={node.roomId} nodeId={node.id} />
         ) : node?.type === "call" ? (

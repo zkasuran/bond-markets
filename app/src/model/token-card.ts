@@ -12,15 +12,22 @@ export interface TokenCardSnapshot {
 export interface TokenCardPayload extends TokenCardSnapshot {
   body?: string;
   mentions?: string[];
+  /** Prices observed over a room move, oldest first. The last sample is the snapshot price. */
+  snapshotSpark?: string[];
+}
+
+function isPrice(value: unknown): value is string {
+  return typeof value === "string" && value.length <= 256 && /^\d+(?:\.\d+)?$/.test(value) && value === value.trim();
 }
 
 export function isTokenCardPayload(value: unknown): value is TokenCardPayload {
   if (!value || typeof value !== "object") return false;
-  const { address, symbol, snapshotPriceUsd, snapshotAt, body, mentions } = value as Partial<TokenCardPayload>;
+  const { address, symbol, snapshotPriceUsd, snapshotAt, body, mentions, snapshotSpark } = value as Partial<TokenCardPayload>;
   return isSolanaAddress(address)
     && typeof symbol === "string" && symbol.length <= 128 && symbol.trim().length > 0 && !/\p{Cc}/u.test(symbol)
-    && typeof snapshotPriceUsd === "string" && snapshotPriceUsd.length <= 256
-    && /^\d+(?:\.\d+)?$/.test(snapshotPriceUsd) && snapshotPriceUsd === snapshotPriceUsd.trim()
+    && isPrice(snapshotPriceUsd)
+    && (snapshotSpark === undefined || (Array.isArray(snapshotSpark) && snapshotSpark.length >= 2 && snapshotSpark.length <= 24
+      && snapshotSpark.every(isPrice) && snapshotSpark[snapshotSpark.length - 1] === snapshotPriceUsd))
     && typeof snapshotAt === "string" && snapshotAt.length === 24 && Number.isFinite(Date.parse(snapshotAt))
     && new Date(snapshotAt).toISOString() === snapshotAt
     && (body === undefined || typeof body === "string")

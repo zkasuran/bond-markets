@@ -70,7 +70,10 @@ export function TokenCard({ payload, quote, roomId, nodeId }: {
             <PercentChange label="Since posted" value={change} />
             <PercentChange label="24h" value={price?.change24hPct ?? token?.change24hPct ?? null} />
           </View>
-          {details.isPending ? <View accessibilityLabel="Loading price history" style={{ height: 32, borderRadius: 4, backgroundColor: c.surfaceAlt }} />
+          {payload.snapshotSpark ? <>
+            <Txt variant="caption" muted>Price during this move</Txt>
+            <Sparkline values={payload.snapshotSpark} />
+          </> : details.isPending ? <View accessibilityLabel="Loading price history" style={{ height: 32, borderRadius: 4, backgroundColor: c.surfaceAlt }} />
             : <Sparkline values={token?.spark ?? []} />}
           <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: space[3], rowGap: space[1] }}>
             {stats.map(([label, value]) => (

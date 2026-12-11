@@ -40,6 +40,8 @@ it.each([
   { address: "not a mint" }, { symbol: "" }, { snapshotPriceUsd: 1 }, { snapshotPriceUsd: "-1" },
   { snapshotPriceUsd: "1e10" }, { snapshotPriceUsd: "NaN" }, { snapshotAt: "yesterday" },
   { snapshotAt: "2026-02-30T00:00:00.000Z" }, { mentions: [1] }, { body: {} },
+  { snapshotSpark: ["0.2", "NaN"] }, { snapshotSpark: [snapshot.snapshotPriceUsd] },
+  { snapshotSpark: Array(25).fill(snapshot.snapshotPriceUsd) }, { snapshotSpark: ["1", "2"] },
 ])("keeps a malformed token card inert: %j", (change) => {
   expect(isValidPayload("token_card", { ...snapshot, ...change })).toBe(false);
 });
