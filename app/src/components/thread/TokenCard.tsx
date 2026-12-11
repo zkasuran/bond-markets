@@ -1,6 +1,7 @@
 import { Pressable, View } from "react-native";
 import Svg, { Polyline } from "react-native-svg";
 import { useRouter } from "expo-router";
+import { CallAction } from "@/calls/CallSheet";
 import { Txt } from "@/components/ui/Text";
 import { formatCompactUsd, formatPriceUsd, formatSignedPercent } from "@/market/format";
 import { useMarketSafety, useMarketToken, type VisibleMarketQuote } from "@/market/hooks";
@@ -55,7 +56,12 @@ function quoteTime(iso: string) {
   return iso.slice(0, 19).replace("T", " ") + " UTC";
 }
 
-export function TokenCard({ payload, quote }: { payload: TokenCardPayload; quote?: VisibleMarketQuote }) {
+export function TokenCard({ payload, quote, roomId, nodeId }: {
+  payload: TokenCardPayload;
+  quote?: VisibleMarketQuote;
+  roomId?: string;
+  nodeId?: string;
+}) {
   const { c, space, radius } = useTokens();
   const router = useRouter();
   // Buffered list rows still display their receipt but only visible mints fetch detail.
@@ -82,7 +88,7 @@ export function TokenCard({ payload, quote }: { payload: TokenCardPayload; quote
           accessibilityRole="link"
           accessibilityHint="Open token details"
           testID="open-token-card"
-          onPress={() => router.push({ pathname: "/token/[address]", params: { address: payload.address } })}
+          onPress={() => router.push({ pathname: "/token/[address]", params: { address: payload.address, roomId, parentId: nodeId } })}
           style={({ pressed }) => ({ gap: space[2], opacity: pressed ? 0.8 : 1 })}
         >
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[2], alignItems: "center" }}>
@@ -129,6 +135,7 @@ export function TokenCard({ payload, quote }: { payload: TokenCardPayload; quote
             quote.retry(); void details.refetch(); void safety.refetch();
           }}>Refresh market data</Txt>
         ) : null}
+        <CallAction token={payload.address} symbol={payload.symbol} roomId={roomId} parentId={nodeId} />
         <PoweredByCoingecko />
       </View>
     </View>

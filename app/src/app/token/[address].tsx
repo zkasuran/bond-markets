@@ -9,7 +9,7 @@ import { TokenSafety } from "@/scan/TokenSafety";
 import { useTokens } from "@/theme";
 
 export default function TokenScreen() {
-  const { address, section } = useLocalSearchParams();
+  const { address, section, roomId, parentId } = useLocalSearchParams();
   const mint = isSolanaAddress(address) ? address : null;
   const router = useRouter();
   const { space } = useTokens();
@@ -23,7 +23,14 @@ export default function TokenScreen() {
       </View>
       <ScrollView contentContainerStyle={{ padding: space[4], gap: space[3] }}>
         {mint ? (
-          <TokenDetail key={mint} address={mint} onCheckSafety={() => router.setParams({ section: "safety" })} />
+          <TokenDetail
+            key={mint}
+            address={mint}
+            roomId={typeof roomId === "string" ? roomId : undefined}
+            parentId={typeof parentId === "string" ? parentId : undefined}
+            onCallPosted={(target) => router.dismissTo({ pathname: "/room/[roomId]", params: { roomId: target } })}
+            onCheckSafety={() => router.setParams({ section: "safety" })}
+          />
         ) : (
           <View style={{ gap: space[2] }}>
             <Txt variant="title">Invalid token address</Txt>
