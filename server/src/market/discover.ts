@@ -1,5 +1,5 @@
 import { MarketCache } from "./cache.js";
-import { MarketError, type CoingeckoClient, type CoingeckoQuery } from "./client.js";
+import { getMarketMetrics, MarketError, type MarketReader, type CoingeckoQuery } from "./client.js";
 import type {
   MarketDiscoverPool,
   MarketPoolListResponse,
@@ -37,9 +37,10 @@ function isScreenPreset(value: unknown): value is MarketScreenPreset {
   return typeof value === "string" && Object.hasOwn(SCREEN_PRESETS, value);
 }
 
-export function createDiscoverService({ client, now }: { client: Pick<CoingeckoClient, "get">; now: () => number }) {
-  const poolCache = new MarketCache<{ pools: MarketDiscoverPool[] }>({ now });
-  const stocksCache = new MarketCache<{ stocks: MarketStock[] }>({ now });
+export function createDiscoverService({ client, now }: { client: MarketReader; now: () => number }) {
+  const cacheOptions = { now, metrics: getMarketMetrics(client), optionalRefresh: true };
+  const poolCache = new MarketCache<{ pools: MarketDiscoverPool[] }>(cacheOptions);
+  const stocksCache = new MarketCache<{ stocks: MarketStock[] }>(cacheOptions);
 
   async function poolList(key: string, path: string, query: CoingeckoQuery): Promise<MarketPoolListResponse> {
     const snapshot = await poolCache.get(key, POOLS_TTL_MS, async () => {

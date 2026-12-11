@@ -37,6 +37,7 @@ test("429 and 503 retry with both forms of Retry-After", async () => {
   await client.get(path);
   assert.deepEqual(waits, [2_000, 3_000]);
   assert.deepEqual(fake.calls.map((call) => call.path), [path, path, path]);
+  assert.equal(client.metrics.snapshot().day.restCalls, 3);
 });
 
 test("5xx backoff is exponential and stops after two retries", async () => {
@@ -90,6 +91,7 @@ test("oversized bodies and unset credentials fail closed", async () => {
   const unconfigured = new CoingeckoClient({ apiKey: "", baseUrl, fetch: fake.fetch });
   await assert.rejects(unconfigured.get(path), { code: "upstream" });
   assert.equal(fake.calls.length, 0);
+  assert.equal(unconfigured.metrics.snapshot().day.restCalls, 0);
   const client = new CoingeckoClient({ apiKey: randomUUID(), baseUrl, fetch: fake.fetch });
   await assert.rejects(client.get(path), { code: "upstream" });
   assert.equal(fake.calls.length, 1);
@@ -131,6 +133,7 @@ test("each upstream attempt spends from one rate budget", async (t) => {
   const client = new CoingeckoClient({ apiKey: randomUUID(), baseUrl, fetch: fake.fetch });
   const reads = await Promise.allSettled(Array.from({ length: 30 }, () => client.get(path)));
   assert.equal(fake.calls.length, 12);
+  assert.equal(client.metrics.snapshot().month.restCalls, 12);
   const denied = reads.filter((read) => read.status === "rejected");
   assert.equal(denied.length, 18);
   assert.ok(denied.every((read) => read.reason instanceof MarketError && read.reason.code === "rate_limited"));

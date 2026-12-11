@@ -11,6 +11,7 @@ import { base58Encode, didKeyToPublicKey, verifyEd25519 } from "../agent/skills.
 import { AlertEngine } from "../alerts/engine.js";
 import { CallStore } from "../calls/store.js";
 import { CoingeckoClient, MarketError } from "../market/client.js";
+import { MarketMetrics } from "../market/metrics.js";
 import { createMarketService } from "../market/service.js";
 import { RoomInvites } from "../rooms/invites.js";
 import { roomNodeDigest, roomNodeId } from "../rooms/signed-node.js";
@@ -46,9 +47,9 @@ function human() {
   };
 }
 
-function marketHarness(now: () => number) {
+function marketHarness(now: () => number, metrics?: MarketMetrics) {
   const fake = createFakeCoingecko();
-  const client = new CoingeckoClient({ apiKey: randomUUID(), baseUrl: "https://fixture.invalid/api/v3", fetch: fake.fetch, now });
+  const client = new CoingeckoClient({ apiKey: randomUUID(), baseUrl: "https://fixture.invalid/api/v3", fetch: fake.fetch, now, metrics });
   return { fake, market: createMarketService({ client, now }) };
 }
 
@@ -194,6 +195,39 @@ test("each tick caps rooms and market reads, sharing the trending lookup across 
   assert.equal(nodes.length, 6);
   assert.ok(nodes.every(({ payload }) => payload.trending === null));
 });
+
+for (const cached of [false, true]) {
+  test(`a digest with a ${cached ? "stale" : "cold"} watch quote leaves the reserve for users`, async (t) => {
+    let clock = open;
+    const now = () => clock;
+    const metrics = new MarketMetrics({ monthlyCredits: 3, now });
+    const { market, fake } = marketHarness(now, metrics);
+    const invites = new RoomInvites();
+    const owner = human();
+    const engine = new RoomDigests(invites, { roomNodes: () => [] }, { now, market, calls: new CallStore(temp(t)) });
+    t.after(async () => { await engine.close(); invites.close(); metrics.close(); });
+    invites.registerOwner(room, owner.did, "Desk", new Date(noon).toISOString());
+    engine.configure(room, owner.did, "America/New_York", [owner.watch(jup, 1)]);
+
+    await market.prices([cached ? jup : bonk]);
+    clock += 15_000;
+    await engine.evaluate(); // Trending spends the last credit available to the digest.
+    assert.equal(fake.calls.length, 2);
+    assert.equal(engine.roomNodes(room).length, 0);
+    const paused = metrics.snapshot();
+    assert.ok(paused.budget.optionalPaused);
+    await engine.evaluate();
+    assert.deepEqual(metrics.snapshot(), paused, "a paused tick skips even fresh cache lookups");
+    assert.equal((await market.prices([jup])).stale, false);
+    assert.equal(fake.calls.length, 3);
+
+    clock = Date.parse("2027-01-01T13:00:00Z");
+    await engine.evaluate();
+    await engine.evaluate();
+    assert.deepEqual(engine.roomNodes(room).map((node) => node.payload.day), ["2027-01-01"]);
+    assert.equal(metrics.snapshot().month.restCalls, 2);
+  });
+}
 
 test("morning follows daylight saving changes and includes half-hour zones", () => {
   assert.equal(morningDate(Date.parse("2026-03-08T11:59:00Z"), "America/New_York"), null);

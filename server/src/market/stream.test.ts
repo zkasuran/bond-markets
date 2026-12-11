@@ -67,7 +67,8 @@ test("readers share one G1 subscription and the last reader unsets the token", b
   const fakeSocket = await socketServer(t);
   const fakeRest = createFakeCoingecko();
   const apiKey = randomUUID();
-  const stream = new MarketPriceStream(createMarketService({ client: restClient(fakeRest) }).prices, { apiKey, url: fakeSocket.url });
+  const client = restClient(fakeRest);
+  const stream = new MarketPriceStream(createMarketService({ client }).prices, { apiKey, url: fakeSocket.url, metrics: client.metrics });
   t.after(() => stream.close());
   const first: MarketPriceEvent[] = [];
   const second: MarketPriceEvent[] = [];
@@ -104,6 +105,10 @@ test("readers share one G1 subscription and the last reader unsets the token", b
   assert.deepEqual(commands.slice(3), [tokenCommand("unset_tokens", jup, bonk)]);
   assert.equal(fakeSocket.connections.length, 1);
   assert.equal(fakeRest.calls.length, 0);
+  // Three connection/subscription responses, six test messages and one more tick. Neither fanout nor ping/pong is a response.
+  const { day } = client.metrics.snapshot();
+  assert.equal(day.websocketMessages, 10);
+  assert.equal(day.estimatedCredits, 1);
 });
 
 test("missing pongs start REST polling and reconnect with just the still-watched tokens", budget, async (t) => {

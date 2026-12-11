@@ -4,11 +4,12 @@ import { marketErrorMessages, type MarketError, type MarketErrorCode } from "./c
 import { UnsupportedCurrencies } from "./fiat.js";
 
 const marketStatus: Record<MarketErrorCode, number> = {
-  rate_limited: 429, not_found: 404, no_candle: 404, bad_request: 400, upstream: 502, timeout: 504,
+  rate_limited: 429, budget_paused: 429, not_found: 404, no_candle: 404, bad_request: 400, upstream: 502, timeout: 504,
 };
 
 export function sendMarketError(reply: FastifyReply, error: MarketError) {
   const message = error instanceof UnsupportedCurrencies ? UnsupportedCurrencies.hint : marketErrorMessages[error.code];
+  if (error.code === "budget_paused") reply.log.info({ event: "coingecko_budget_paused" }, message);
   return reply.code(marketStatus[error.code]).send({ error: error.code, message });
 }
 

@@ -1,5 +1,5 @@
 import { MarketCache } from "./cache.js";
-import { MarketError, type CoingeckoClient } from "./client.js";
+import { getMarketMetrics, MarketError, type CoingeckoClient, type MarketReader } from "./client.js";
 import { decimal, isSolanaMint, label, marketResponse, MAX_DECIMAL_LENGTH, object } from "./shape.js";
 import type { MarketWalletPnl, MarketWalletPnlResponse, MarketWalletTokenPnl } from "./types.js";
 
@@ -110,8 +110,8 @@ async function loadWallet(client: Pick<CoingeckoClient, "get">, address: string)
   throw new MarketError("timeout");
 }
 
-export function createWalletPnlReader(client: Pick<CoingeckoClient, "get">, now: () => number) {
-  const cache = new MarketCache<MarketWalletPnl>({ now });
+export function createWalletPnlReader(client: MarketReader, now: () => number) {
+  const cache = new MarketCache<MarketWalletPnl>({ now, metrics: getMarketMetrics(client) });
   return async function walletPnl(address: unknown): Promise<MarketWalletPnlResponse> {
     if (!isSolanaMint(address)) throw new MarketError("bad_request");
     return marketResponse(await cache.get(address, WALLET_TTL_MS, () => loadWallet(client, address)));

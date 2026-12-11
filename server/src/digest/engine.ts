@@ -2,8 +2,9 @@ import type { AlertEngine } from "../alerts/engine.js";
 import { MINUTE } from "../alerts/rules.js";
 import { maturity } from "../calls/score.js";
 import { CallStore, callDataDir, type StoredCall } from "../calls/store.js";
-import { MarketError } from "../market/client.js";
+import { getMarketMetrics, MarketError, runOptionalMarketWork } from "../market/client.js";
 import type { PriceAt } from "../market/history.js";
+import type { MarketMetrics } from "../market/metrics.js";
 import { getMarketService, MAX_PRICE_ADDRESSES, type MarketService } from "../market/service.js";
 import type { RoomInvites } from "../rooms/invites.js";
 import { publishRoomNode, roomLamport } from "../sync.js";
@@ -19,7 +20,7 @@ const CALL_LOOKUPS_PER_ROOM = 2;
 export interface DigestOptions {
   filename?: string;
   now?: () => number;
-  market?: Pick<MarketService, "prices" | "trending" | "priceAt">;
+  market?: Pick<MarketService, "prices" | "trending" | "priceAt"> & { metrics?: MarketMetrics };
   calls?: CallStore;
   intervalMs?: number;
   publish?: (roomId: string, node: DigestNode) => void;
@@ -29,6 +30,7 @@ export class RoomDigests {
   private readonly store: DigestStore;
   private readonly now: () => number;
   private readonly market: NonNullable<DigestOptions["market"]>;
+  private readonly metrics: MarketMetrics;
   private readonly calls: CallStore;
   private readonly sign = createDigestSigner();
   private tick?: Promise<void>;
@@ -39,6 +41,7 @@ export class RoomDigests {
     this.store = new DigestStore(options.filename);
     this.now = options.now ?? Date.now;
     this.market = options.market ?? getMarketService();
+    this.metrics = this.market.metrics ?? getMarketMetrics();
     this.calls = options.calls ?? new CallStore(callDataDir());
   }
 
@@ -75,7 +78,11 @@ export class RoomDigests {
   roomNodes(roomId: string): DigestNode[] { return this.store.roomNodes(roomId, this.now()); }
 
   evaluate(): Promise<void> {
-    return this.tick ??= this.deliver().finally(() => { this.tick = undefined; });
+    return this.tick ??= runOptionalMarketWork(() => this.deliver(), this.metrics)
+      .catch((error: unknown) => {
+        if (!(error instanceof MarketError) || error.code !== "budget_paused") throw error;
+      })
+      .finally(() => { this.tick = undefined; });
   }
 
   private async deliver(): Promise<void> {
@@ -93,7 +100,7 @@ export class RoomDigests {
     }
     if (!due.length) return;
 
-    const trending = await current(this.market.trending());
+    const trending = await current(this.market.trending(), this.metrics);
     let lookups = CALL_LOOKUPS_PER_TICK;
     const closes = new Map<string, PriceAt | null>();
     for (const { settings, day, timeZone } of due) {
@@ -101,7 +108,7 @@ export class RoomDigests {
       if (this.store.settings(roomId)?.revision !== settings.revision) continue;
       const watched = this.store.watched(roomId);
       const priced = watched.slice(0, MAX_PRICE_ADDRESSES);
-      const quote = priced.length ? await current(this.market.prices(priced.map(({ address }) => address))) : null;
+      const quote = priced.length ? await current(this.market.prices(priced.map(({ address }) => address)), this.metrics) : null;
       if (this.store.settings(roomId)?.revision !== settings.revision) continue;
       const since = windowStart(now, settings.lastAt);
       const roomNodes = this.alerts.roomNodes(roomId, 0);
@@ -140,12 +147,14 @@ export class RoomDigests {
 
 async function optionalMarket<T>(read: Promise<T>): Promise<T | null> {
   try { return await read; } catch (error) {
-    if (error instanceof MarketError) return null;
+    if (error instanceof MarketError && error.code !== "budget_paused") return null;
     throw error;
   }
 }
 
-async function current<T extends { stale: boolean }>(read: Promise<T>): Promise<T | null> {
+async function current<T extends { stale: boolean }>(read: Promise<T>, metrics: MarketMetrics): Promise<T | null> {
   const result = await optionalMarket(read);
+  // A denied refresh can return a stale snapshot. Leave this digest pending when it needs a fresh one.
+  if (result?.stale && !metrics.canStartOptionalWork()) throw new MarketError("budget_paused");
   return result?.stale ? null : result;
 }

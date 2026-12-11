@@ -24,5 +24,6 @@ export function httpLogger(stream?: FastifyLoggerOptions["stream"]) {
 export function logFault(label: string, error: unknown): void {
   const detail = error instanceof Error ? error.stack ?? error.message : String(error);
   const key = process.env.COINGECKO_API_KEY?.trim();
-  console.error(`${label}:`, key ? detail.replaceAll(key, "[Redacted]") : detail);
+  const redact = (text: string) => key ? text.replaceAll(key, "[Redacted]") : text;
+  console.error(JSON.stringify({ level: 50, event: redact(label), msg: redact(detail) }));
 }
