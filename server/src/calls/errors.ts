@@ -1,5 +1,7 @@
 const errors = {
   bad_request: [400, "Check the call fields and try again."],
+  room_forbidden: [403, "Join this room to access its calls."],
+  wrong_device: [403, "Post a new call with the device named in the receipt."],
   not_finalized: [409, "Wait for the transaction to finalize and try again."],
   price_pending: [409, "The entry candle is still open. Retry this signature after it closes."],
   wrong_cluster: [503, "The configured RPC serves a different Solana cluster."],

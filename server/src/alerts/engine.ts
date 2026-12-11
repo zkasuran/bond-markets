@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as wait } from "node:timers/promises";
+import { logFault } from "../logging.js";
 import { getMarketService, MAX_PRICE_ADDRESSES, type MarketService } from "../market/service.js";
 import { publishRoomNode, roomLamport } from "../sync.js";
 import { createAlertSigner, type AlertEntry, type AlertNode } from "./node.js";
@@ -40,7 +41,7 @@ export class AlertEngine {
     }
     this.now = options.now ?? Date.now;
     this.prices = options.prices ?? ((addresses) => getMarketService().prices(addresses));
-    this.report = options.onError ?? ((error) => console.error("Alert evaluator:", error instanceof Error ? error.message : "read failed"));
+    this.report = options.onError ?? ((error) => logFault("Alert evaluator", error));
   }
 
   setRoomAccess(check: (room: string, did: string) => boolean): void {

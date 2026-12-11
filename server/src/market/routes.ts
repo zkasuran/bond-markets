@@ -1,16 +1,8 @@
 import type { FastifyInstance } from "fastify";
-import { MarketError, type MarketErrorCode } from "./client.js";
+import { MarketError } from "./client.js";
+import { sendMarketError } from "./http-errors.js";
 import { createMarketService, getMarketService, MAX_PRICE_ADDRESSES, type MarketServiceOptions } from "./service.js";
 import { registerMarketStream, type MarketStreamRouteOptions } from "./stream-routes.js";
-
-const statusCodes: Record<MarketErrorCode, number> = {
-  rate_limited: 429,
-  not_found: 404,
-  no_candle: 404,
-  bad_request: 400,
-  upstream: 502,
-  timeout: 504,
-};
 
 export interface MarketRoutesOptions extends MarketServiceOptions {
   stream?: MarketStreamRouteOptions;
@@ -22,7 +14,7 @@ export async function marketRoutes(app: FastifyInstance, options: MarketRoutesOp
 
   app.setErrorHandler((err, _request, reply) => {
     const error = err instanceof MarketError ? err : new MarketError("upstream");
-    return reply.code(statusCodes[error.code]).send({ error: error.code, message: error.message });
+    return sendMarketError(reply, error);
   });
 
   app.get<{ Querystring: { addresses?: unknown } }>("/v1/market/prices", async (request) => {
