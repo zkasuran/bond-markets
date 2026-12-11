@@ -12,7 +12,7 @@ const PRICE_FRESH_MS = 15_000;
 const TOKEN_FRESH_MS = 60_000;
 const SAFETY_FRESH_MS = 5 * 60_000;
 
-function useMarketSession() {
+export function useMarketSession() {
   const baseUrl = bondGatewayBaseUrl();
   const did = useBond((state) => state.identity?.did);
   const secretKey = useBond((state) => state.secretKey);
@@ -20,7 +20,6 @@ function useMarketSession() {
     baseUrl,
     signer: did && secretKey ? { did, secretKey } : null,
   }), [baseUrl, did, secretKey]);
-
   return { client, baseUrl, did, ready: Boolean(did && secretKey) };
 }
 
@@ -46,8 +45,11 @@ function priceOptions(session: MarketSession, sorted: string[]) {
   return marketOptions(session, ["prices", sorted], PRICE_FRESH_MS, (client, signal) => client.prices(sorted, signal), enabled);
 }
 
-export function useMarketPrices(addresses: readonly string[]) {
-  return useQuery(priceOptions(useMarketSession(), normalizePriceAddresses(addresses)));
+export function useMarketPrices(addresses: readonly string[], poll = false) {
+  return useQuery({
+    ...priceOptions(useMarketSession(), normalizePriceAddresses(addresses)),
+    refetchInterval: poll ? PRICE_FRESH_MS : false,
+  });
 }
 
 export interface VisibleMarketQuote {
@@ -117,16 +119,16 @@ export function useMarketPoolToken(address?: string | null) {
   return useMarketQuery(["pool", pool], TOKEN_FRESH_MS, (client, signal) => client.resolvePool(pool, signal), isSolanaAddress(pool));
 }
 
-export function useMarketTrending() {
-  return useMarketQuery(["trending"], TOKEN_FRESH_MS, (client, signal) => client.trending(signal));
+export function useMarketTrending(enabled = true) {
+  return useMarketQuery(["trending"], TOKEN_FRESH_MS, (client, signal) => client.trending(signal), enabled);
 }
 
-export function useMarketNewPools() {
-  return useMarketQuery(["new"], TOKEN_FRESH_MS, (client, signal) => client.newPools(signal));
+export function useMarketNewPools(enabled = true) {
+  return useMarketQuery(["new"], TOKEN_FRESH_MS, (client, signal) => client.newPools(signal), enabled);
 }
 
-export function useMarketScreen(preset: MarketScreenPreset) {
-  return useMarketQuery(["screen", preset], TOKEN_FRESH_MS, (client, signal) => client.screen(preset, signal));
+export function useMarketScreen(preset: MarketScreenPreset, enabled = true) {
+  return useMarketQuery(["screen", preset], TOKEN_FRESH_MS, (client, signal) => client.screen(preset, signal), enabled);
 }
 
 export function useMarketStocks() {

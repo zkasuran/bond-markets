@@ -65,8 +65,10 @@ function CallSheet({ token, symbol, roomId, parentId, onPosted, busy, setBusy, o
     setError(undefined);
     setBusy(true);
     Keyboard.dismiss();
+    const bond = useBond.getState();
+    let openedRoom: string | undefined;
     try {
-      const { identity, secretKey, storage, postCall } = useBond.getState();
+      const { identity, secretKey, storage } = bond;
       if (!identity || !secretKey || !storage) throw new Error("Wait for Bond to be ready and try again.");
       let payload = sent;
       if (!payload && room && price !== undefined) {
@@ -80,11 +82,14 @@ function CallSheet({ token, symbol, roomId, parentId, onPosted, busy, setBusy, o
         setSent(payload);
       }
       if (!payload) return;
-      const node = await postCall(payload, payload.call.room === roomId ? parentId : undefined);
+      // A token detail can post to a room that has no screen or socket open yet.
+      if (onPosted && await bond.openRoomSync(payload.call.room).catch(() => false)) openedRoom = payload.call.room;
+      const node = await bond.postCall(payload, payload.call.room === roomId ? parentId : undefined);
       void client.prefetchQuery(callVerificationOptions(node.payload, { did: identity.did, secretKey }));
       onClose();
       onPosted?.(node.roomId);
     } catch (cause) {
+      if (openedRoom) bond.closeRoomSync(openedRoom);
       setError(cause instanceof Error ? cause.message : "Could not post the call. Try again.");
     } finally {
       submitting.current = false;
@@ -99,7 +104,7 @@ function CallSheet({ token, symbol, roomId, parentId, onPosted, busy, setBusy, o
     <Modal visible={!busy} transparent animationType="none" onRequestClose={close}>
       <View style={{ flex: 1, justifyContent: "flex-end", backgroundColor: c.scrim }}>
         <Pressable style={{ flex: 1 }} onPress={close} accessibilityLabel="Close call sheet" />
-        <ScrollView keyboardShouldPersistTaps="handled"
+        <ScrollView accessibilityViewIsModal keyboardShouldPersistTaps="handled"
           style={{ flexGrow: 0, maxHeight: "92%", backgroundColor: c.surface, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl }}
           contentContainerStyle={{ padding: space[5], paddingBottom: space[7], gap: space[3] }}>
           <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space[2] }}>

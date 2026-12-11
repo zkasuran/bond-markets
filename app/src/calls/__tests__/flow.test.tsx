@@ -75,7 +75,7 @@ beforeEach(() => {
   const { did, secretKey } = generateKeypair();
   useBond.setState({ ready: true, storage, identity: { did, kind: "human", displayName: "Mira" }, secretKey,
     rooms: [{ id: crew, title: "Crew", createdAt: asOf }, { id: otherRoom, title: "Research", createdAt: asOf }],
-    openRoomSync: async () => {}, closeRoomSync: () => {},
+    openRoomSync: async () => false, closeRoomSync: () => {},
   });
   useWallet.setState({ available: true, connectedAddress: walletAddress, addressBase64, authToken: "fake-wallet-session" });
   jest.mocked(requireAuth).mockResolvedValue(authGranted);
@@ -230,6 +230,9 @@ it("keeps the token screen draft after denied protection, wallet cancellation an
 it("uses the saved mainnet setting and retries a room write without a second wallet prompt", async () => {
   mockVerify.mockResolvedValueOnce(Response.json({ error: "wrong_memo" }, { status: 422 }));
   mockParams = { address: mint };
+  const openRoomSync = jest.fn(async () => true);
+  const closeRoomSync = jest.fn();
+  useBond.setState({ openRoomSync, closeRoomSync });
   await show(<YouScreen />);
   await choose("Mainnet");
   await settle(() => useBond.getState().callCluster === "mainnet-beta");
@@ -243,12 +246,14 @@ it("uses the saved mainnet setting and retries a room write without a second wal
   await settle(() => button("submit-call")?.props.title === "Save call receipt");
   expect(await storage.nodesForRoom(otherRoom)).toEqual([]);
   expect(mockVerify).not.toHaveBeenCalled();
+  expect(closeRoomSync).toHaveBeenCalledWith(otherRoom);
   expect(getConnection).toHaveBeenCalledWith("mainnet-beta");
   expect(mockWallet.authorize).toHaveBeenCalledWith(expect.objectContaining({ chain: "solana:mainnet" }));
 
   await press("submit-call");
   await settle(() => mockRouter.dismissTo.mock.calls.length === 1 && mockVerify.mock.calls.length === 1);
   expect(mockWallet.signAndSendTransactions).toHaveBeenCalledTimes(1);
+  expect(openRoomSync.mock.calls).toEqual([[otherRoom], [otherRoom]]);
   expect(mockVerify.mock.calls[0][0]).toMatchObject({ cluster: "mainnet-beta", call: { room: otherRoom } });
   expect(mockRouter.dismissTo).toHaveBeenCalledWith({ pathname: "/room/[roomId]", params: { roomId: otherRoom } });
   const [node] = await storage.nodesForRoom(otherRoom);
