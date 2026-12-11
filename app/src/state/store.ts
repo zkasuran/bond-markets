@@ -6,6 +6,7 @@ import { ulid } from "ulidx";
 import type { BondNode, Identity } from "../model/node";
 import { isType, type PayloadMap, type TypedNode } from "../model/messages";
 import { DEFAULT_CALL_CLUSTER, isCallCluster, isCallNodePayload, type CallCluster, type CallNodePayload } from "../model/call";
+import { isSafetyCardPayload, type SafetyCardPayload } from "../model/safety-card";
 import { isTokenCardPayload, type TokenCardSnapshot } from "../model/token-card";
 import type {
   AdapterKind,
@@ -264,6 +265,7 @@ export interface BondState {
   sharePnl: (roomId: string, parentId: string | null, signal?: AbortSignal) => Promise<BondNode>;
   postCall: (payload: CallNodePayload, parentId?: string) => Promise<BondNode<CallNodePayload>>;
   setCallCluster: (cluster: CallCluster) => Promise<void>;
+  postSafetyCard: (roomId: string, snapshot: SafetyCardPayload) => Promise<BondNode<SafetyCardPayload>>;
   connectBridge: (
     kind: AdapterKind,
     config: GatewayConfig,
@@ -575,6 +577,22 @@ export const useBond = create<BondState>((set, get) => ({
       if (roomNodes.some(({ id }) => id === node.id)) return s;
       return { nodes: { ...s.nodes, [roomId]: [...roomNodes, node] } };
     });
+    broadcastNode(roomId, node);
+    return node;
+  },
+
+  postSafetyCard: async (roomId, snapshot) => {
+    const { identity, secretKey, storage, rooms, nodes } = get();
+    if (identity?.kind !== "human" || !secretKey || !storage) throw new Error("Wait for Bond to finish loading and try again.");
+    if (!rooms.some(({ id }) => id === roomId)) throw new Error("That room is no longer on this device. Pick another room.");
+    if (!isSafetyCardPayload(snapshot)) throw new Error("Refresh the safety check and try again.");
+    const node = createSignedNode({
+      roomId, parentId: null, author: identity, type: "safety_card", payload: snapshot,
+      lamport: nextLamport(maxLamport(nodes[roomId] ?? [])),
+    }, secretKey);
+    await storage.append(node);
+    set((s) => ({ nodes: { ...s.nodes, [roomId]: [...(s.nodes[roomId] ?? []), node] } }));
+    await get().openRoomSync(roomId).catch(() => undefined);
     broadcastNode(roomId, node);
     return node;
   },

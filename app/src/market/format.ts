@@ -54,6 +54,16 @@ export function formatCompactUsd(value: MarketValue, locale = getLocales()[0].la
   return numberFormatter(locale, { ...USD, notation: "compact", maximumFractionDigits: 2 }).format(amount);
 }
 
+export function formatPoolAge(seconds: number | null | undefined): string {
+  if (seconds == null || seconds < 0) return UNAVAILABLE;
+  const units = [[86_400, "day"], [3_600, "hour"], [60, "minute"]] as const;
+  for (const [size, name] of units) {
+    const count = Math.floor(seconds / size);
+    if (count > 0) return `${count.toLocaleString()} ${name}${count === 1 ? "" : "s"}`;
+  }
+  return "Under one minute";
+}
+
 /** Market change values are percentage points: 12.3 is +12.30%. */
 export function formatSignedPercent(value: MarketValue, locale = getLocales()[0].languageTag): string {
   const amount = amountForDisplay(value);

@@ -19,9 +19,10 @@ import tokenJson from "../../../../../server/test/contracts/market-token.json";
 
 const mockPush = jest.fn();
 const mockRoom = "01KBZQPZNP0M27MAP1HP1SK9Q5";
+let mockSafetyMint: string | string[] | undefined;
 let mockScheme = "light";
 jest.mock("expo-router", () => ({
-  useLocalSearchParams: () => ({ roomId: mockRoom }), useIsFocused: () => true, useRouter: () => ({ push: mockPush }),
+  useLocalSearchParams: () => ({ roomId: mockRoom, safetyMint: mockSafetyMint }), useIsFocused: () => true, useRouter: () => ({ push: mockPush }),
 }));
 jest.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
 jest.mock("@/hooks/use-color-scheme", () => ({ useColorScheme: () => mockScheme }));
@@ -90,6 +91,7 @@ function sendButton() {
 beforeEach(() => {
   client = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity } } });
   mockScheme = "light";
+  mockSafetyMint = undefined;
   const { did, secretKey } = generateKeypair();
   useBond.setState({ ready: true, storage: new MemoryStorage(), identity: { did, kind: "human", displayName: "Mira" },
     secretKey, rooms: [{ id: mockRoom, title: "Crew", createdAt: snapshot.snapshotAt }],
@@ -125,6 +127,9 @@ it.each(["light", "dark"])("renders the signed baseline and live market data in 
   expect(tree.root.findAllByProps({ testID: "set-price-alert" }).length).toBeGreaterThan(0);
   await act(async () => tree.root.findAllByProps({ testID: "open-token-card" })[0].props.onPress());
   expect(mockPush).toHaveBeenCalledWith({ pathname: "/token/[address]", params: { address: snapshot.address, roomId: mockRoom, parentId: signed.id } });
+  await act(async () => tree.root.findAllByProps({ testID: "open-token-card-safety" })[0].props.onPress());
+  expect(mockPush).toHaveBeenLastCalledWith({ pathname: "/token/[address]",
+    params: { address: snapshot.address, section: "safety", roomId: mockRoom, parentId: signed.id } });
 });
 
 it("shows the posted quote offline and computes the move when a live price returns", async () => {
@@ -189,6 +194,62 @@ it("keeps a draft when its send-time quote is stale and still lets the user send
   await act(async () => textOnly.props.onPress());
   await act(async () => { await sendButton().props.onPress(); });
   expect(await useBond.getState().storage!.nodesForRoom(mockRoom)).toMatchObject([{ type: "text", payload: { body } }]);
+});
+
+it("opens safety for a pasted mint before sending the composer draft", async () => {
+  fakeMarket();
+  await openRoom();
+  const input = tree.root.findByType(TextInput);
+  await act(async () => input.props.onChangeText(snapshot.address));
+  const check = tree.root.findAllByType(Text).find(({ props }) => props.children === "Check token safety");
+  expect(check).toBeDefined();
+  await act(async () => check!.props.onPress());
+  expect(mockPush).toHaveBeenCalledWith({ pathname: "/token/[address]", params: { address: snapshot.address, section: "safety" } });
+  expect(await useBond.getState().storage!.nodesForRoom(mockRoom)).toEqual([]);
+  expect(input.props.value).toBe(snapshot.address);
+});
+
+it("opens an editable safety question aimed at Scout and sends it without a market quote", async () => {
+  const fake = fakeMarket();
+  mockSafetyMint = safety.address;
+  const scout = { did: "did:bond:scout", kind: "agent", role: "agent", handle: "scout", bridgeId: "bond", displayName: "Scout", joinedAt: safety.asOf } as const;
+  const other = { ...scout, did: "did:bond:agent:@coach", handle: "coach", displayName: "SCOUT", bridgeId: "external" };
+  const runAgentTurn = jest.fn().mockResolvedValue(undefined);
+  useBond.setState({ members: { [mockRoom]: [scout, other] }, runAgentTurn });
+  await openRoom();
+  const input = tree.root.findByType(TextInput);
+  const draft = input.props.value;
+  expect(draft).toContain(safety.address);
+  expect(draft).toContain("warning signs");
+  expect(tree.root.findAllByProps({ accessibilityLabel: "Mention Scout" })[0].props.accessibilityState.selected).toBe(true);
+  expect(await useBond.getState().storage!.nodesForRoom(mockRoom)).toEqual([]);
+  expect(runAgentTurn).not.toHaveBeenCalled();
+  await act(async () => input.props.onChangeText(`${draft} Explain it simply.`));
+  expect(sendButton().props.accessibilityLabel).toBe("Send message");
+  await act(async () => { await sendButton().props.onPress(); });
+  const [node] = await useBond.getState().storage!.nodesForRoom(mockRoom);
+  expect(node).toMatchObject({ type: "text", payload: { body: `${draft} Explain it simply.`, mentions: [scout.did] } });
+  expect(runAgentTurn).toHaveBeenCalledTimes(1);
+  expect(runAgentTurn).toHaveBeenCalledWith(mockRoom, node.id, scout);
+  expect(fake.token).not.toHaveBeenCalled();
+  expect(input.props.value).toBe("");
+});
+
+it("keeps the room sync open when the top copy of the room closes", async () => {
+  fakeMarket();
+  const openRoomSync = jest.fn().mockResolvedValue(true);
+  const closeRoomSync = jest.fn();
+  useBond.setState({ openRoomSync, closeRoomSync });
+  function rooms(count: number) {
+    return <QueryClientProvider client={client}>{Array.from({ length: count }, (_, i) => <RoomScreen key={i} />)}</QueryClientProvider>;
+  }
+  await act(async () => { tree = create(rooms(2)); });
+  expect(openRoomSync).toHaveBeenCalledTimes(1);
+  await act(async () => tree.update(rooms(1)));
+  expect(closeRoomSync).not.toHaveBeenCalled();
+  await act(async () => tree.update(rooms(0)));
+  expect(closeRoomSync).toHaveBeenCalledTimes(1);
+  expect(closeRoomSync).toHaveBeenCalledWith(mockRoom);
 });
 
 it("keeps the reply parent and agent mention when the message carries a card", async () => {
