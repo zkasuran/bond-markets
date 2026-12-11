@@ -284,7 +284,8 @@ it("requires a matching PIN, arms the app lock and lets a device without biometr
   await render();
   await press("Continue");
   await press("Connect wallet");
-  expect(text()).toContain("skip to Protection to set a PIN");
+  expect(text()).toContain("Tap Skip wallet and set a PIN in Protection. Then tap Back twice to return here.");
+  expect(text()).not.toContain("Could not connect");
   expect(mockTransact).not.toHaveBeenCalled();
   await press("Skip wallet");
   await tap("PIN");
@@ -378,6 +379,7 @@ it("reopens a partially finished setup after restart without duplicating the sta
 it("adds a clearly labelled Scout demo from the empty Rooms tab", async () => {
   useBond.setState({ onboarded: true });
   await render(<RoomsScreen />);
+  expect(text()).toContain("Bond Markets");
   expect(text()).toContain("No rooms yet");
   expect(button("Create your first room")).toBeDefined();
   const open = button("Open demo room").props.onPress;

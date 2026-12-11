@@ -14,7 +14,7 @@ export default function TokenScreen() {
   const sourceRoom = roomId ?? room;
   const router = useRouter();
   const { space } = useTokens();
-  if (section === "safety") return <TokenSafety address={mint} />;
+  if (section === "safety") return <TokenSafety address={mint} roomId={typeof roomId === "string" ? roomId : undefined} />;
 
   return (
     <Screen>
