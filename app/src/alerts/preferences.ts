@@ -12,9 +12,10 @@ function key(kind: AlertKind): string {
 }
 
 function storage() {
+  type AsyncStorage = typeof import("@react-native-async-storage/async-storage").default;
   // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const module: typeof import("@react-native-async-storage/async-storage") = require("@react-native-async-storage/async-storage");
-  return module.default;
+  const loaded: AsyncStorage | { default: AsyncStorage } = require("@react-native-async-storage/async-storage");
+  return "default" in loaded ? loaded.default : loaded;
 }
 
 /** Read device persistence from both the live app and the headless inbox task. */
