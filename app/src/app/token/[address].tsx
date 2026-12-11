@@ -1,35 +1,30 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { View } from "react-native";
+import { ScrollView, View } from "react-native";
 import { Screen } from "@/components/ui/Screen";
 import { Button } from "@/components/ui/Button";
 import { Txt } from "@/components/ui/Text";
-import { formatPriceUsd } from "@/market/format";
-import { useMarketToken } from "@/market/hooks";
-import { PoweredByCoingecko } from "@/market/PoweredByCoingecko";
 import { isSolanaAddress } from "@/market/reference";
+import { TokenDetail } from "@/market/token-detail/TokenDetail";
 import { useTokens } from "@/theme";
 
 export default function TokenScreen() {
-  const { address } = useLocalSearchParams<{ address: string }>();
-  const mint = isSolanaAddress(address) ? address : null;
-  const quote = useMarketToken(mint);
+  const { address } = useLocalSearchParams();
   const router = useRouter();
-  const { c, space } = useTokens();
+  const { space } = useTokens();
   return (
-    <Screen padded>
-      <View style={{ gap: space[3] }}>
-        <Button title="Back" variant="secondary" onPress={() => router.canGoBack() ? router.back() : router.replace("/")} />
-        <Txt variant="label" muted>Solana token</Txt>
-        <Txt variant="title">{quote.data?.token.name || quote.data?.token.symbol || "Token details"}</Txt>
-        <Txt variant="mono" selectable>{mint || "Check the mint and try again."}</Txt>
-        {mint && quote.isPending ? <View accessibilityLabel="Loading token" style={{ width: "60%", height: 24, borderRadius: 4, backgroundColor: c.surfaceSunken }} /> : null}
-        {quote.data ? <>
-          <Txt variant="heading" style={{ fontVariant: ["tabular-nums"] }}>{formatPriceUsd(quote.data.token.priceUsd)}</Txt>
-          <Txt variant="caption" muted>{`Quote at ${quote.data.asOf}`}</Txt>
-          <PoweredByCoingecko />
-        </> : null}
-        {quote.error ? <Button title="Retry token lookup" onPress={() => void quote.refetch()} /> : null}
+    <Screen>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: space[2], paddingRight: space[4] }}>
+        <Button title="Back" variant="ghost" onPress={() => router.canGoBack() ? router.back() : router.replace("/")} />
+        <Txt variant="label" muted>Solana market</Txt>
       </View>
+      <ScrollView contentContainerStyle={{ padding: space[4], gap: space[3] }}>
+        {isSolanaAddress(address) ? <TokenDetail key={address} address={address} /> : (
+          <View style={{ gap: space[2] }}>
+            <Txt variant="title">Invalid token address</Txt>
+            <Txt variant="body" muted>Check the Solana mint and open the token again.</Txt>
+          </View>
+        )}
+      </ScrollView>
     </Screen>
   );
 }
