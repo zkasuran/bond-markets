@@ -6,6 +6,7 @@ import type { MarketService } from "./service.js";
 import { MarketPriceStream, MAX_STREAM_TOKENS, type MarketStreamOptions } from "./stream.js";
 
 const MAX_STREAMS_PER_DEVICE = 4;
+const MAX_STREAMS_PER_IP = 16;
 const MAX_OPEN_STREAMS = 128;
 const KEEP_ALIVE_MS = 15_000;
 const STREAM_BUFFER_BYTES = 16 * 1024;
@@ -19,6 +20,7 @@ export function registerMarketStream(
 ): void {
   const upstream = new MarketPriceStream(prices, options);
   const sessions = new Map<string, Set<() => void>>();
+  const byIp = new Map<string, number>();
   let openCount = 0;
 
   app.addHook("preClose", async () => {
@@ -33,8 +35,12 @@ export function registerMarketStream(
     const principal = authenticate(bearer);
     if (!principal) return reply.code(401).send({ error: "unauthorized" });
     const key = principal.kind === "device" ? principal.did : "operator";
+    const ip = request.ip;
     const streams = sessions.get(key) ?? new Set<() => void>();
-    if (streams.size >= MAX_STREAMS_PER_DEVICE || openCount >= MAX_OPEN_STREAMS) throw new MarketError("rate_limited");
+    const ipCount = byIp.get(ip) ?? 0;
+    if (streams.size >= MAX_STREAMS_PER_DEVICE || ipCount >= MAX_STREAMS_PER_IP || openCount >= MAX_OPEN_STREAMS) {
+      throw new MarketError("rate_limited");
+    }
 
     const { addresses } = request.query;
     if (typeof addresses !== "string") throw new MarketError("bad_request");
@@ -50,6 +56,9 @@ export function registerMarketStream(
       if (!streams.delete(close)) return;
       openCount -= 1;
       if (!streams.size) sessions.delete(key);
+      const remaining = byIp.get(ip)! - 1;
+      if (remaining) byIp.set(ip, remaining);
+      else byIp.delete(ip);
       clearInterval(keepAlive);
       unsubscribe();
       reply.raw.destroy();
@@ -62,6 +71,7 @@ export function registerMarketStream(
     }, options.keepAliveMs ?? KEEP_ALIVE_MS).unref();
     streams.add(close);
     sessions.set(key, streams);
+    byIp.set(ip, ipCount + 1);
     openCount += 1;
     reply.raw.once("close", close);
     write(": connected\n\n");

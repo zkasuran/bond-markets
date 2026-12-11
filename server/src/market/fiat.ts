@@ -15,14 +15,17 @@ export const FIAT_CURRENCIES = [
   "vnd", "xaf", "xof", "zar", "zmw",
 ] as const;
 const supported = new Set<string>(FIAT_CURRENCIES);
-const currencyMessage = `Supported fiat currencies: ${[...supported].join(", ")}.`;
+export class UnsupportedCurrencies extends MarketError {
+  static readonly hint = `Supported fiat currencies: ${FIAT_CURRENCIES.join(", ")}.`;
+  constructor() { super("bad_request", UnsupportedCurrencies.hint); }
+}
 
 function currencyList(input: unknown): string[] {
   if (typeof input !== "string" || input.length > MAX_CURRENCY_QUERY_LENGTH) {
-    throw new MarketError("bad_request", currencyMessage);
+    throw new UnsupportedCurrencies();
   }
   const codes = input.split(",").map((code) => code.trim().toLowerCase());
-  if (!codes.every((code) => supported.has(code))) throw new MarketError("bad_request", currencyMessage);
+  if (!codes.every((code) => supported.has(code))) throw new UnsupportedCurrencies();
   return [...new Set(codes)].sort();
 }
 
