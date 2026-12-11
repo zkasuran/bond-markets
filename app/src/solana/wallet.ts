@@ -10,7 +10,7 @@
 // per-message wallet signing is not viable.
 import { Platform } from "react-native";
 import { Buffer } from "buffer";
-import type { AuthorizationResult, AuthorizeAPI, SignInPayload } from "@solana-mobile/mobile-wallet-adapter-protocol";
+import type { AuthorizationResult, AuthorizeAPI, Chain, SignInPayload } from "@solana-mobile/mobile-wallet-adapter-protocol";
 import type { SeekerAccount } from "@solana-mobile/seeker-connect-react-native";
 import type { Transaction, VersionedTransaction } from "@solana/web3.js";
 import { publicKeyToSolanaAddress } from "../identity/keys";
@@ -118,8 +118,9 @@ export async function reauthorizeOrAuthorize(
   wallet: AuthorizeAPI,
   authToken: string,
   expectedAddress?: string,
+  chain: Chain = MWA_CHAIN,
 ): Promise<WalletConnection> {
-  const request = { chain: MWA_CHAIN, identity: APP_IDENTITY };
+  const request = { chain, identity: APP_IDENTITY };
   let result: AuthorizationResult;
   try {
     result = await wallet.authorize({ ...request, auth_token: authToken });
@@ -235,7 +236,7 @@ export async function signMessageWithSession(
  *  account against, the transaction is refused rather than sent unguarded. */
 export async function signAndSendTransaction(
   tx: Transaction | VersionedTransaction,
-  ctx: { authToken: string; minContextSlot?: number },
+  ctx: { authToken: string; minContextSlot?: number; chain?: Chain },
 ): Promise<string> {
   assertAndroid();
   const feePayer = transactionFeePayer(tx);
@@ -249,7 +250,7 @@ export async function signAndSendTransaction(
   }
   const transact = loadTransact();
   return transact(async (wallet) => {
-    await reauthorizeOrAuthorize(wallet, ctx.authToken, feePayer);
+    await reauthorizeOrAuthorize(wallet, ctx.authToken, feePayer, ctx.chain);
     const signatures = await wallet.signAndSendTransactions({
       transactions: [tx],
       minContextSlot: ctx.minContextSlot,

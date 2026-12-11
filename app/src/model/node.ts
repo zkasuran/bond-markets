@@ -14,6 +14,7 @@ export type MessageType =
   | "receipt"
   | "card"
   | "token_card"
+  | "call"
   | "handoff"
   | "status"
   | "payment"

@@ -1,0 +1,130 @@
+import { allowBearer, bondGatewayBaseUrl, getStreamingFetch, joinUrl } from "../bridge/net";
+import { invalidateSession, sessionToken, type SessionSigner } from "../bridge/session";
+import { MARKET_PRICE_AT_INTERVALS, MAX_UNIX_SECONDS, readMarketPriceAt, type MarketPriceAtResponse } from "../market/contracts";
+import { isCallPayload, type CallAnchor } from "../model/call";
+import { callHash, canonicalCall } from "./payload";
+
+const VERIFY_TIMEOUT_MS = 40_000;
+const MAX_VERIFY_RESPONSE_BYTES = 8 * 1024;
+const UNREACHABLE = "Could not check the call. Check your connection and retry.";
+
+export class CallPendingError extends Error {
+  constructor(message: string, readonly retryAfterMs = 0) {
+    super(message);
+  }
+}
+
+export type CallVerification =
+  | { status: "verified"; blockTime: number; entry: MarketPriceAtResponse }
+  | { status: "rejected"; message: string };
+
+async function readJson(response: Response, signal: AbortSignal): Promise<unknown> {
+  const body = response.body;
+  if (!body) return null;
+  const reader = body.getReader();
+  const cancel = () => void reader.cancel().catch(() => undefined);
+  signal.addEventListener("abort", cancel, { once: true });
+  const decoder = new TextDecoder();
+  let size = 0;
+  let text = "";
+  try {
+    for (;;) {
+      if (signal.aborted) throw new CallPendingError(UNREACHABLE);
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      size += chunk.value.byteLength;
+      if (size > MAX_VERIFY_RESPONSE_BYTES) throw new CallPendingError("Bond returned too much call data. Try checking again.");
+      text += decoder.decode(chunk.value, { stream: true });
+    }
+    return JSON.parse(text + decoder.decode()) as unknown;
+  } finally {
+    signal.removeEventListener("abort", cancel);
+    cancel();
+  }
+}
+
+const rejectionMessages: Readonly<Record<string, string | undefined>> = {
+  "400:bad_request": "Check the call details before signing again.",
+  "404:no_candle": "No entry price was found for the block time.",
+  "404:not_found": "No market was found for the token at the block time.",
+  "409:signature_conflict": "This signature belongs to a different call.",
+  "422:failed_transaction": "The Solana transaction failed. Check the Explorer receipt.",
+  "422:wrong_signer": "The transaction was signed by a different wallet.",
+  "422:wrong_memo": "The memo does not match this call.",
+  "422:wrong_time": "The block time is too far from the entry quote. Refresh the quote before signing again.",
+};
+
+function readVerification(value: unknown, response: Response, anchor: CallAnchor): CallVerification {
+  const data = value && typeof value === "object" ? value as Record<string, unknown> : {};
+  if (!response.ok) {
+    const code = typeof data.error === "string" ? `${response.status}:${data.error}` : "";
+    const message = rejectionMessages[code];
+    if (message) return { status: "rejected", message };
+    if (code === "409:not_finalized") throw new CallPendingError("Waiting for Solana finality.", 5_000);
+    if (code === "409:price_pending") throw new CallPendingError("Waiting for the entry price candle to close.", 15_000);
+    if (response.status === 429) throw new CallPendingError("Verification is busy. Retry shortly.");
+    throw new CallPendingError("Bond could not verify the call yet. Try checking again.");
+  }
+
+  const { call, signature, cluster, hash, blockTime } = data;
+  if (isCallPayload(call) && canonicalCall(call) === canonicalCall(anchor.call) && hash === callHash(anchor.call)
+    && signature === anchor.signature && cluster === anchor.cluster
+    && typeof blockTime === "number" && Number.isSafeInteger(blockTime) && blockTime >= 0 && blockTime <= MAX_UNIX_SECONDS
+    && Math.abs(blockTime * 1_000 - Date.parse(call.entryAt)) <= 10 * 60_000) {
+    const entry = readMarketPriceAt(data.entry);
+    const interval = MARKET_PRICE_AT_INTERVALS[entry.tf];
+    if (Date.parse(entry.at) === (blockTime - blockTime % interval) * 1_000) return { status: "verified", blockTime, entry };
+  }
+  throw new CallPendingError("Bond returned a different call receipt. Try checking again.");
+}
+
+/** POST is idempotent by anchor. Do not include the room-only note or symbol. */
+export async function verifyCall(
+  anchor: CallAnchor,
+  signer: SessionSigner | null,
+  signal?: AbortSignal,
+  gateway = bondGatewayBaseUrl(),
+): Promise<CallVerification> {
+  if (!/^https?:\/\/[^/\\@?#\s]+(?:\/[^\\@?#\s]*)?\/v1$/i.test(gateway) || !allowBearer(gateway)) {
+    throw new CallPendingError("Check the Bond server address before verifying this call.");
+  }
+  if (signal?.aborted) throw new CallPendingError(UNREACHABLE);
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  signal?.addEventListener("abort", abort, { once: true });
+  const { call, signature, cluster } = anchor;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  async function request() {
+    for (const retry of [false, true]) {
+      const token = await sessionToken(gateway, signer);
+      if (!token || controller.signal.aborted) throw new CallPendingError("Could not open a Bond session. Try checking again.");
+      const response = await getStreamingFetch()(joinUrl(gateway, "calls/verify"), {
+        method: "POST",
+        headers: { accept: "application/json", authorization: `Bearer ${token}`, "content-type": "application/json" },
+        body: JSON.stringify({ call, signature, cluster }),
+        signal: controller.signal,
+      });
+      if (response.status === 401) {
+        void response.body?.cancel().catch(() => undefined);
+        invalidateSession(token);
+        if (!retry) continue;
+        break;
+      }
+      return readVerification(await readJson(response, controller.signal), response, anchor);
+    }
+    throw new CallPendingError("Could not open a Bond session. Try checking again.");
+  }
+
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => { abort(); reject(new CallPendingError(UNREACHABLE)); }, VERIFY_TIMEOUT_MS);
+  });
+  try {
+    return await Promise.race([request(), timeout]);
+  } catch (error) {
+    throw error instanceof CallPendingError ? error : new CallPendingError(UNREACHABLE);
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", abort);
+  }
+}

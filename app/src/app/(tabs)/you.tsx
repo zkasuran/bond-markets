@@ -6,6 +6,7 @@ import { type ComponentProps } from "react";
 import { ScrollView, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
+import { CallNetworkSettings } from "@/calls/CallNetworkSettings";
 import { Screen } from "@/components/ui/Screen";
 import { Txt } from "@/components/ui/Text";
 import { Card } from "@/components/ui/Card";
@@ -160,6 +161,7 @@ export default function YouScreen() {
               last
             />
           </Card>
+          <CallNetworkSettings />
         </Reveal>
 
         <View style={{ alignItems: "center", gap: space[3], paddingTop: space[2] }}>
