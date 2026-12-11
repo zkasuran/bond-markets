@@ -5,6 +5,7 @@ import type { BondNode, MessageType } from "./node";
 import { isPnlCardPayload, type PnlCardPayload } from "./pnl-card";
 import { isSafetyCardPayload, type SafetyCardPayload } from "./safety-card";
 import { isTokenCardPayload, type TokenCardPayload } from "./token-card";
+import { isStockCardPayload, type StockCardPayload } from "./stock-card";
 import { isAlertPayload, type AlertPayload } from "./alert";
 import { isCallNodePayload, type CallNodePayload } from "./call";
 import { isWatchPayload, type WatchPayload } from "./watch";
@@ -150,6 +151,7 @@ export interface PayloadMap {
   card: CardPayload;
   token_card: TokenCardPayload;
   safety_card: SafetyCardPayload;
+  stock_card: StockCardPayload;
   call: CallNodePayload;
   alert: AlertPayload;
   handoff: HandoffPayload;
@@ -204,6 +206,8 @@ export function isValidPayload(type: MessageType, payload: unknown): boolean {
       return isTokenCardPayload(payload);
     case "safety_card":
       return isSafetyCardPayload(payload);
+    case "stock_card":
+      return isStockCardPayload(payload);
     case "call":
       return isCallNodePayload(payload);
     case "alert":

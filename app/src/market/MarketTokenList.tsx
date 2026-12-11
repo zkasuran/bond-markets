@@ -22,6 +22,8 @@ export interface MarketTokenSection {
   refetch?: (options?: RefetchOptions) => Promise<unknown>;
 }
 
+export type MarketSection = MarketTokenSection | { key: string; heading: ReactNode; content: ReactElement };
+
 function toListSection({ items, pending, skeletonCount = 3, paused, error, ...section }: MarketTokenSection) {
   const offline = paused || (error instanceof MarketClientError && error.code === "network");
   const loading = pending && !offline && !error;
@@ -87,7 +89,7 @@ export function InlineMarketTokenList({ section, renderRow }: {
 }
 
 export function MarketTokenList({ sections, header, footer, refreshing, onRefresh, renderToken }: {
-  sections: MarketTokenSection[];
+  sections: MarketSection[];
   header: ReactElement;
   footer: ReactElement;
   refreshing: boolean;
@@ -97,17 +99,17 @@ export function MarketTokenList({ sections, header, footer, refreshing, onRefres
   const { c, space } = useTokens();
   return (
     <SectionList
-      sections={sections.map(toListSection)}
+      sections={sections.map((section) => "content" in section ? { ...section, data: [] } : toListSection(section))}
       keyExtractor={(item) => item.key}
       renderItem={({ item, index }) => item.token ? renderToken(item.token) : <MarketTokenSkeleton announce={index === 0} />}
       renderSectionHeader={({ section }) => (
         <View style={{ gap: space[3], paddingBottom: section.heading ? space[2] : 0 }}>
           {section.heading}
-          <SectionStatus section={section} />
+          {"content" in section ? section.content : <SectionStatus section={section} />}
         </View>
       )}
-      renderSectionFooter={() => (
-        <View style={{ paddingTop: space[2], paddingBottom: space[6] }}><PoweredByCoingecko /></View>
+      renderSectionFooter={({ section }) => (
+        <View style={{ paddingTop: space[2], paddingBottom: space[6] }}>{"content" in section ? null : <PoweredByCoingecko />}</View>
       )}
       ListHeaderComponent={header}
       ListHeaderComponentStyle={{ paddingBottom: space[3] }}

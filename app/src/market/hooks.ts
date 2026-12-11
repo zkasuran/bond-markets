@@ -147,6 +147,6 @@ export function useMarketScreen(preset: MarketScreenPreset, enabled = true) {
   return useMarketQuery(["screen", preset], TOKEN_FRESH_MS, (client, signal) => client.screen(preset, signal), enabled);
 }
 
-export function useMarketStocks() {
-  return useMarketQuery(["stocks"], SAFETY_FRESH_MS, (client, signal) => client.stocks(signal));
+export function useMarketStocks(enabled = true) {
+  return useMarketQuery(["stocks"], SAFETY_FRESH_MS, (client, signal) => client.stocks(signal), enabled);
 }

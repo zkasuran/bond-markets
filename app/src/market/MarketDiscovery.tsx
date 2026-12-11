@@ -3,9 +3,9 @@ import { Pressable, View } from "react-native";
 import { Txt } from "@/components/ui/Text";
 import { useTokens } from "@/theme";
 import { type MarketScreenPreset } from "./contracts";
-import { useMarketNewPools, useMarketScreen, useMarketTrending } from "./hooks";
+import { useMarketNewPools, useMarketScreen, useMarketStocks, useMarketTrending } from "./hooks";
 
-const SECTIONS = { trending: "Trending", new: "New pools", screen: "Screener" } as const;
+const SECTIONS = { trending: "Trending", new: "New pools", screen: "Screener", stocks: "Stocks on Solana" } as const;
 const PRESETS = { liquid_movers: "Liquid movers", fresh_but_liquid: "Fresh with liquidity", big_volume: "High volume" } satisfies Record<MarketScreenPreset, string>;
 type DiscoverySection = keyof typeof SECTIONS;
 
@@ -30,12 +30,13 @@ export function useMarketDiscovery() {
   const trending = useMarketTrending(section === "trending");
   const recent = useMarketNewPools(section === "new");
   const screen = useMarketScreen(preset, section === "screen");
-  const query = { trending, new: recent, screen }[section];
-  const items = query.data?.pools.map((pool) => ({
+  const stocks = useMarketStocks(section === "stocks");
+  const pools = { trending, new: recent, screen, stocks: null }[section];
+  const items = pools?.data?.pools.map((pool) => ({
     key: pool.address,
     token: { ...pool.baseToken, poolName: pool.name, priceUsd: pool.priceUsd, change24hPct: pool.change24hPct },
   })) ?? [];
-  return { controls: { section, setSection, preset, setPreset }, query, items };
+  return { controls: { section, setSection, preset, setPreset }, query: pools ?? stocks, items, stockQuery: pools ? null : stocks };
 }
 
 export function MarketDiscovery({ section, setSection, preset, setPreset }: ReturnType<typeof useMarketDiscovery>["controls"]) {

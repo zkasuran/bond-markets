@@ -187,9 +187,13 @@ const readStockMarket = object({
   dex: text, dexName: nullableText, quoteCoingeckoId: nullableText, priceUsd: decimal,
   volumeUsd: nullableDecimal, tradedAt: nullable(timestamp),
 });
-const readStock = object({
-  id: text, name: text, symbol: text, assetType: literal("stock", "commodity"), imageUrl: nullableText,
-  referenceUnit: literal("share", "troy_ounce"), referencePriceUsd: nullableDecimal, markets: array(readStockMarket, 100),
+const stockFields = {
+  id: text, name: text, symbol: text, assetType: literal("stock", "commodity"),
+  referenceUnit: literal("share", "troy_ounce"), referencePriceUsd: nullableDecimal,
+};
+const readStock = object({ ...stockFields, imageUrl: nullableText, markets: array(readStockMarket, 100) });
+export const readStockQuote = object({
+  ...stockFields, market: readStockMarket, asOf: timestamp, stale: boolean, attribution: meta.attribution,
 });
 
 export const MAX_PRICE_ADDRESSES = 30;

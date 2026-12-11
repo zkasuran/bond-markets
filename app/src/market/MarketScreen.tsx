@@ -12,11 +12,12 @@ import { useBond } from "@/state/store";
 import { watchSymbol } from "@/model/watch";
 import { useTokens } from "@/theme";
 import { MarketSearchInput, useMarketTabSearch } from "./MarketSearch";
-import { MarketTokenList, type MarketTokenSection } from "./MarketTokenList";
+import { MarketTokenList, type MarketSection } from "./MarketTokenList";
 import { marketTokenLabel, MarketTokenRow, type MarketRowToken } from "./MarketTokenRow";
 import { MarketDiscovery, useMarketDiscovery } from "./MarketDiscovery";
 import { ShareTokenSheet } from "./ShareTokenSheet";
 import { SkrMarketCard } from "./SkrMarketCard";
+import { StocksOnSolana } from "./StocksOnSolana";
 import { useMarketToken } from "./hooks";
 import { useMarketReduceMotion } from "./use-market-reduce-motion";
 import { useWatchPrices } from "./use-watch-prices";
@@ -72,7 +73,8 @@ export default function MarketScreen() {
     );
   }
 
-  const sections: MarketTokenSection[] = search.section ? [search.section] : [];
+  const sections: MarketSection[] = search.section ? [search.section] : [];
+  const discoverHeading = <MarketDiscovery {...discovery.controls} />;
   sections.push({
     key: "watchlist",
     label: "watchlist quotes",
@@ -102,10 +104,14 @@ export default function MarketScreen() {
     stale: quotes.stale,
     refetch: quotes.refetch,
     empty: "Star a token from search or Discover to watch it here.",
-  }, {
+  }, discovery.stockQuery ? {
+    key: "discover",
+    heading: discoverHeading,
+    content: <StocksOnSolana query={discovery.stockQuery} />,
+  } : {
     key: "discover",
     label: "Discover",
-    heading: <MarketDiscovery {...discovery.controls} />,
+    heading: discoverHeading,
     items: discovery.items,
     pending: discovery.query.isPending,
     paused: discovery.query.isPaused,
