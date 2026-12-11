@@ -131,11 +131,11 @@ export default function RoomsScreen() {
           justifyContent: "space-between",
         }}
       >
-        <Animated.View entering={enter.hero(0)} style={{ flexDirection: "row", alignItems: "center", gap: space[3] }}>
+        <Animated.View entering={enter.hero(0)} style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: space[3] }}>
           <BondMark size={26} animate delay={120} />
-          <View>
-            <Txt variant="display">Bond</Txt>
-            <Txt variant="caption" muted>Humans and agents, together</Txt>
+          <View style={{ flexShrink: 1 }}>
+            <Txt variant="display" accessibilityRole="header">Bond Markets</Txt>
+            <Txt variant="caption" muted>Signed market chat</Txt>
           </View>
         </Animated.View>
         <NewRoomButton open={creating} onPress={() => setCreating((v) => !v)} />

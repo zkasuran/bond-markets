@@ -44,6 +44,7 @@ const recipient = publicKeyToSolanaAddress(owner.publicKey);
 const guestWallet = publicKeyToSolanaAddress(peer.publicKey);
 const hello = createSignedNode({ roomId: mockRoomId, parentId: null, author: guest, type: "text", payload: { body: "Here" }, lamport: 1 }, peer.secretKey);
 const query = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity, retry: false } } });
+const roomScreen = () => <QueryClientProvider client={query}><RoomScreen /></QueryClientProvider>;
 let tree: ReactTestRenderer;
 
 const choice = (title: string) => tree.root.findAllByType(Choice).find((n) => n.props.title === title)!;
@@ -70,7 +71,7 @@ beforeEach(async () => {
     members: { [mockRoomId]: [{ ...host, role: "owner", joinedAt: fixture.asOf }] },
     sendPayment: send, openRoomSync: async () => false });
   useWallet.setState({ connectedAddress: recipient });
-  await act(async () => { tree = create(<QueryClientProvider client={query}><RoomScreen /></QueryClientProvider>); });
+  await act(async () => { tree = create(roomScreen()); });
   await act(async () => { tree.root.findAllByProps({ testID: "composer-pay" })[0].props.onPress(); });
 });
 afterEach(async () => {
@@ -135,6 +136,32 @@ it("keeps a stale or missing rate out of the send path and supports a direct USD
   await input("Amount (USDC)", "0.000001");
   await tap("Send USDC");
   expect(send).toHaveBeenCalledWith(mockRoomId, null, guestWallet, "0.000001", undefined, undefined);
+});
+
+it("explains a paused fiat quote and unlocks payment when the rate returns", async () => {
+  const rate = { currency: "INR", rate: "92.42", asOf: fixture.asOf, stale: false };
+  mockRead.mockReturnValue({ isPaused: true, refetch: jest.fn() });
+  await tap("INR");
+  await input("Recipient address", guestWallet);
+  await input("Amount (INR)", "500");
+  expect(renderedText()).toContain("You're offline.");
+  expect(renderedText()).not.toContain("Getting the");
+  expect(button("Send USDC").props.disabled).toBe(true);
+
+  mockRead.mockReturnValue({ data: rate, isPaused: true, refetch: jest.fn() });
+  await act(async () => { tree.update(roomScreen()); });
+  expect(renderedText()).toContain("Cached as of 2026-12-11 12:10:45 UTC");
+  expect(button("Send USDC").props.disabled).toBe(true);
+  await tap("Send USDC");
+  expect(send).not.toHaveBeenCalled();
+
+  mockRead.mockReturnValue({ data: rate, isPaused: false, refetch: jest.fn() });
+  await act(async () => { tree.update(roomScreen()); });
+  expect(renderedText()).not.toContain("You're offline.");
+  expect(button("Send USDC").props.disabled).toBe(false);
+  await tap("Send USDC");
+  expect(send).toHaveBeenCalledWith(mockRoomId, null, guestWallet, "5.410084", undefined,
+    { fiat: { amount: "500", currency: "INR", rate: "92.42", asOf: fixture.asOf } });
 });
 
 it("keeps the fiat form open with recovery copy after a rate limit or a wallet cancellation", async () => {

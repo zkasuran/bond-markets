@@ -9,7 +9,7 @@ import { SafetyRoomActions } from "@/market/safety/SafetyRoomActions";
 import { AddressReport } from "@/scan/AddressReport";
 import { useTokens } from "@/theme";
 
-export function TokenSafety({ address }: { address: string | null }) {
+export function TokenSafety({ address, roomId }: { address: string | null; roomId?: string }) {
   const router = useRouter();
   const query = useMarketSafety(address);
   const { c, space } = useTokens();
@@ -25,7 +25,7 @@ export function TokenSafety({ address }: { address: string | null }) {
             <SafetyVerdict level={data.verdict} />
             {data.stale ? <Txt variant="caption" color={c.warning}>Showing a saved check.</Txt> : null}
           </Card>
-          <SafetyRoomActions key={data.address} report={data} />
+          <SafetyRoomActions key={data.address} report={data} sourceRoomId={roomId} />
           <Card style={{ gap: space[3] }}>
             <Txt variant="heading" accessibilityRole="header">What we checked</Txt>
             <SafetyReasons reasons={data.reasons} />

@@ -68,7 +68,7 @@ export default function RoomScreen() {
   const keyboardInset = useAndroidKeyboardInset();
   const largeText = useLargeText();
   const { c, space } = useTokens();
-  const { roomId, safetyMint } = useLocalSearchParams<{ roomId: string; safetyMint?: string }>();
+  const { roomId, safetyMint, safetyDraftId } = useLocalSearchParams<{ roomId: string; safetyMint?: string; safetyDraftId?: string }>();
   const rid = normalizeRoomId(roomId);
   const router = useRouter();
   const back = () => router.canGoBack() ? router.back() : router.replace("/");
@@ -209,7 +209,7 @@ export default function RoomScreen() {
         {room ? <SharePnlButton key={`share-pnl:${rid}`} roomId={rid} parentId={replyTo?.id ?? null}
           onShared={() => setReplyTo((current) => current === replyTo ? null : current)} /> : null}
         <RoomComposer
-          key={initialDraft ? `${rid}:scout:${initialDraft.textOnlyMint}` : rid}
+          key={initialDraft ? `${rid}:scout:${safetyDraftId ?? initialDraft.textOnlyMint}` : rid}
           roomId={rid}
           agents={agents}
           initialDraft={initialDraft}

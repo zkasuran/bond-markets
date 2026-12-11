@@ -16,14 +16,18 @@ import { requireAuth } from "../../protection/gate";
 
 jest.mock("../../protection/gate", () => ({ requireAuth: jest.fn(async () => ({ ok: true })) }));
 jest.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
-jest.mock("expo-router", () => ({ useRouter: () => mockRouter, useLocalSearchParams: () => ({ address: mockAddress, section: "safety" }) }));
+jest.mock("expo-router", () => ({
+  useRouter: () => mockRouter,
+  useLocalSearchParams: () => ({ address: mockAddress, section: "safety", roomId: mockRoomId }),
+}));
 jest.mock("../../market/hooks", () => ({
   useMarketSafety: (address: unknown) => mockSafety(address),
   useMarketWalletPnl: (address: unknown) => mockPnl(address),
 }));
 
 let mockAddress: unknown;
-const mockRouter = { replace: jest.fn(), setParams: jest.fn(), navigate: jest.fn(), push: jest.fn(), canGoBack: () => false };
+let mockRoomId: string | undefined;
+const mockRouter = { replace: jest.fn(), setParams: jest.fn(), navigate: jest.fn(), push: jest.fn(), dismissTo: jest.fn(), canGoBack: () => false };
 const mockSafety = jest.fn();
 const mockPnl = jest.fn();
 let tree: ReactTestRenderer;
@@ -37,6 +41,7 @@ const scout = {
 afterEach(() => {
   act(() => tree?.unmount());
   useBond.setState(originalBond, true);
+  mockRoomId = undefined;
   jest.clearAllMocks();
 });
 
@@ -149,6 +154,23 @@ it("opens the only room with Scout and does not send a message", async () => {
   renderSafety();
   await tap("Ask @scout");
   expect(mockRouter.push).toHaveBeenCalledWith({ pathname: "/room/[roomId]", params: { roomId: friends.id, safetyMint: safety.address } });
+  expect(await log.roomIds()).toEqual([]);
+});
+
+it("returns to the source room with a Scout draft even when another room has Scout", async () => {
+  const log = localRooms();
+  useBond.setState({ members: { [crew.id]: [scout], [friends.id]: [scout] } });
+  mockRoomId = crew.id;
+  renderSafety();
+  await tap("Ask @scout");
+  await tap("Ask @scout");
+  expect(mockRouter.dismissTo).toHaveBeenCalledTimes(2);
+  const [first, second] = mockRouter.dismissTo.mock.calls.map(([target]) => target);
+  for (const target of [first, second]) {
+    expect(target).toMatchObject({ pathname: "/room/[roomId]", params: { roomId: crew.id, safetyMint: safety.address, safetyDraftId: expect.any(String) } });
+  }
+  expect(first.params.safetyDraftId).not.toBe(second.params.safetyDraftId);
+  expect(mockRouter.push).not.toHaveBeenCalled();
   expect(await log.roomIds()).toEqual([]);
 });
 

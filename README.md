@@ -2,20 +2,22 @@
 
 **The Seeker group chat where every price, call and PnL comes with a receipt.**
 
-[Android release](https://github.com/zkasuran/bond-markets/releases/latest) · [Try it](#try-it-in-60-seconds) · [Receipts](#what-your-room-keeps) · [Run locally](#run-locally) · [Long Tail: Seeker Mobile Apps](https://earn.superteam.fun/listing/long-tail-seeker-mobile-apps-with-coingecko-data/)
+[Try it](#try-it-in-60-seconds) · [Build the APK](docs/DAPP-STORE.md) · [Receipts](#what-your-room-keeps) · [Run locally](#run-locally) · [Long Tail: Seeker Mobile Apps](https://earn.superteam.fun/listing/long-tail-seeker-mobile-apps-with-coingecko-data/)
 
 Drop `$JUP` in your crew's [room](app/src/app/room/%5BroomId%5D/index.tsx). When you come back tomorrow, the [card](app/src/components/thread/TokenCard.tsx) still has the price from your post and shows how far the latest quote moved. A [signed call](app/src/calls/CallReceipt.tsx) adds a Solana transaction you can open in the explorer.
 
-<!-- Hero screenshot slot: add a portrait Android capture of a room with a token card and call receipt once captured. -->
+<img src="docs/evidence/device-e2e/09-call-signed.png" width="320" alt="Android Market chat showing a JUP up call for 24 hours with a pending status and a Solana devnet explorer link">
+
+[Recorded Android run](docs/evidence/device-e2e/README.md): Fake Wallet signs the memo and simulates submission. The receipt shows **Call pending**.
 
 ## Try it in 60 seconds
 
 | Step | What to do |
 | --- | --- |
-| 1. Install | Install the `.apk` from the [Android release](https://github.com/zkasuran/bond-markets/releases/latest) or [run the app locally](#run-locally). Use Seed Vault Wallet on Seeker or install [Fake Wallet](https://docs.solanamobile.com/cli/device#device-install) on your Android emulator. |
-| 2. Connect and sign | In [onboarding](app/src/app/onboarding.tsx), tap **Connect wallet**, approve the connection and sign the [binding message](app/src/onboarding/WalletStep.tsx). If binding asks for a PIN, tap **Skip wallet** and set one in Protection. Tap **Open market chat** to enter your starter room with [@scout](app/src/rooms/scout.ts). You can finish binding from Wallet after setup. |
-| 3. Post a price | Type `$JUP` in the [composer](app/src/components/thread/RoomComposer.tsx), choose the match and send the card. Tap **Check token safety** for the [findings](app/src/scan/TokenSafety.tsx). |
-| 4. Sign a call | Keep **Devnet** selected in [Settings](app/src/calls/CallNetworkSettings.tsx) and use a wallet with devnet SOL for the network fee. On the card tap **Call it** → **Up** → **24h** → **Sign and post call**. Approve the transaction and open it from the [receipt](app/src/calls/CallReceipt.tsx). |
+| 1. Install | Open the submission APK on Android or [run the app locally](#run-locally). Use Seed Vault Wallet on Seeker or install [Fake Wallet](https://docs.solanamobile.com/cli/device#device-install) on your Android emulator. |
+| 2. Connect and sign | In [onboarding](app/src/app/onboarding.tsx), tap **Continue**. On a fresh emulator tap **Skip wallet**, choose **PIN** in Protection and save it. From the watchlist step tap **Back** twice. Tap **Connect wallet**, authorize the connection and sign the [binding message](app/src/onboarding/WalletStep.tsx). Continue to the watchlist and tap **Open market chat** to enter your room with [@scout](app/src/rooms/scout.ts). |
+| 3. Post a price | Type `$JUP` in the [composer](app/src/components/thread/RoomComposer.tsx) or paste its mint. Choose the match for a ticker search and tap **Send token card**. Tap **Check token safety** for the [findings](app/src/scan/TokenSafety.tsx) then **Ask @scout** to draft a question in your room. |
+| 4. Sign a call | Keep **Devnet** selected in [Settings](app/src/calls/CallNetworkSettings.tsx) and use a wallet with devnet SOL for the fee. On the card tap **Call it** → **Up** → **24h** → **Sign and post call**. Submit from the wallet. Once the [receipt](app/src/calls/CallReceipt.tsx) says **Call verified**, tap **Calls** in the room header to see it on the [leaderboard](app/src/calls/RoomLeaderboard.tsx). |
 
 ## What your room keeps
 
@@ -138,10 +140,12 @@ flowchart LR
 
 | Suite | Tests passed | Run from the repository root |
 | --- | ---: | --- |
-| [Android app](app/package.json) | **935** in 85 suites | `cd app && npx jest --ci --silent --maxWorkers=4` |
+| [Android app](app/package.json) | **947** in 89 suites | `cd app && npx jest --ci --silent --maxWorkers=4` |
 | [Fastify server](server/package.json) | **293** | `cd server && npm test` |
 
 The gate also runs app and server type checks, Expo lint, native Android prebuild and an Android bundle scan for credential markers.
+
+[14 of 14 Android device checks](docs/evidence/device-e2e/README.md) passed on Android 15 with recorded CoinGecko responses and Mobile Wallet Adapter through Fake Wallet. The [room story test](app/e2e/room-story.test.ts) uses a fixture gateway and simulated chain responses to verify call scoring, alerts, wallet PnL and a fiat payment receipt across two device identities.
 
 [Security model and tests](SECURITY.md) · [Three-minute demo script](docs/submission/DEMO.md)
 

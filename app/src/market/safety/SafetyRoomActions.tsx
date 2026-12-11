@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { Modal, ScrollView, View } from "react-native";
 import { useRouter } from "expo-router";
+import { ulid } from "ulidx";
 import { Button } from "@/components/ui/Button";
 import { Txt } from "@/components/ui/Text";
 import { safetyCardSnapshot, type SafetyCardPayload } from "@/model/safety-card";
@@ -11,7 +12,7 @@ import { addRoomScout, findRoomScout } from "./scout-draft";
 
 type Picker = { action: "share"; snapshot: SafetyCardPayload } | { action: "scout" };
 
-export function SafetyRoomActions({ report }: { report: MarketSafetyResponse }) {
+export function SafetyRoomActions({ report, sourceRoomId }: { report: MarketSafetyResponse; sourceRoomId?: string }) {
   const { c, radius, space } = useTokens();
   const router = useRouter();
   const rooms = useBond((bond) => bond.rooms);
@@ -22,7 +23,13 @@ export function SafetyRoomActions({ report }: { report: MarketSafetyResponse }) 
   const submitting = useRef(false);
 
   function openScoutDraft(roomId: string) {
-    router.push({ pathname: "/room/[roomId]", params: { roomId, safetyMint: report.address } });
+    const target = { pathname: "/room/[roomId]", params: { roomId, safetyMint: report.address } } as const;
+    if (roomId === sourceRoomId) {
+      // Reuse the existing room but start a fresh draft even on a second check of the same mint.
+      router.dismissTo({ ...target, params: { ...target.params, safetyDraftId: ulid() } });
+    } else {
+      router.push(target);
+    }
   }
 
   function askRoom() {
@@ -35,7 +42,9 @@ export function SafetyRoomActions({ report }: { report: MarketSafetyResponse }) 
   function askScout() {
     setError(undefined);
     const scoutRooms = rooms.filter(({ id }) => findRoomScout(members[id]));
-    if (scoutRooms.length === 1) openScoutDraft(scoutRooms[0].id);
+    const source = scoutRooms.find(({ id }) => id === sourceRoomId);
+    if (source) openScoutDraft(source.id);
+    else if (scoutRooms.length === 1) openScoutDraft(scoutRooms[0].id);
     else setPicker({ action: "scout" });
   }
 

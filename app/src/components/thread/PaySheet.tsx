@@ -17,6 +17,7 @@ import { fromBaseUnits, toBaseUnits } from "@/solana/usdc-amount";
 import { WalletConnectButton } from "@/solana/WalletConnectButton";
 import { useBond } from "@/state/store";
 import { touchTarget, useTokens } from "@/theme";
+import { OFFLINE_MESSAGE } from "@/utils/offline";
 import { shortMiddle } from "./receipt";
 
 interface PaySheetProps {
@@ -80,6 +81,7 @@ function PayForm({ visible, defaultRecipient, request, initialSplit, selfAddress
   const unsupported = !!request && requestedCluster !== cluster;
   const unit = request && !requestedCluster ? (request.splToken ? "requested token" : "SOL") : currency;
   const query = pricing?.query;
+  const ratePaused = query?.isPaused ?? false;
   const rate = query?.data?.currency === currency ? query.data : undefined;
   const selected = members.filter((m) => !excluded.includes(m.did));
   const suggestion = defaultRecipient.trim();
@@ -99,7 +101,7 @@ function PayForm({ visible, defaultRecipient, request, initialSplit, selfAddress
         const base = toBaseUnits(decimal(amount));
         if (base <= 0n) throw new Error("Enter an amount greater than zero.");
         uiAmount = fromBaseUnits(base);
-      } else if (rate && !rate.stale && !query?.isError) {
+      } else if (rate && !rate.stale && !query?.isError && !ratePaused) {
         fiat = { amount: decimal(amount), currency, rate: rate.rate, asOf: rate.asOf };
         uiAmount = quotedUsdc(fiat);
         if (split) bill = createBill(fiat, selfAddress ?? "", selected,
@@ -180,17 +182,18 @@ function PayForm({ visible, defaultRecipient, request, initialSplit, selfAddress
               placeholder="0" testID="pay-amount-input" />
             {!rawUsdc && query ? <View style={{ padding: space[3], borderRadius: radius.md, gap: space[1], backgroundColor: c.surfaceAlt }}>
               {uiAmount ? <Txt variant="heading" style={{ fontVariant: ["tabular-nums"] }}>{uiAmount} USDC</Txt> : null}
-              {rate ? <RateNote rate={rate} cached={rate.stale || query.isError} /> : null}
-              {query.error || rate?.stale ? <Txt variant="caption" color={c.warning} accessibilityLiveRegion="polite">
-                {query.error?.message ?? "Refresh the rate or choose another currency."}
+              {rate ? <RateNote rate={rate} cached={rate.stale || query.isError || ratePaused} /> : null}
+              {query.error || rate?.stale || ratePaused ? <Txt variant="caption" color={c.warning} accessibilityLiveRegion="polite">
+                {ratePaused ? OFFLINE_MESSAGE : query.error?.message ?? "Refresh the rate or choose another currency."}
               </Txt> : null}
-              {!rate && !query.isError ? <View accessible accessibilityLabel="Loading USDC rate" style={{ gap: 4 }}>
+              {!rate && !query.isError && !ratePaused ? <View accessible accessibilityLabel="Loading USDC rate" style={{ gap: 4 }}>
                 <View style={{ height: 12, width: "68%", backgroundColor: c.border, borderRadius: 4 }} />
                 <Txt variant="caption" faint>Getting the {currency} rate…</Txt>
               </View> : null}
               <Pressable testID="pay-refresh-rate" accessibilityRole="button" accessibilityLabel="Refresh rate"
+                disabled={ratePaused} accessibilityState={{ disabled: ratePaused }}
                 style={{ ...touchTarget, justifyContent: "center" }} onPress={() => void query.refetch()}>
-                <Txt variant="caption" color={c.brand}>Refresh rate</Txt>
+                <Txt variant="caption" color={ratePaused ? c.textMuted : c.brand}>Refresh rate</Txt>
               </Pressable>
             </View> : null}
             {split ? <View style={{ gap: space[2] }}>

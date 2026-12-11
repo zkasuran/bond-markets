@@ -4,6 +4,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Txt } from "@/components/ui/Text";
+import { SIGNING_PIN_REQUIRED } from "@/protection/signing";
 import { useWallet } from "@/solana/store";
 import { useTokens } from "@/theme";
 import { StepPanel, type StepActionProps } from "./StepPanel";
@@ -32,10 +33,13 @@ export function WalletStep({ did, onNext, busy, error, run }: StepActionProps & 
     return run(async () => {
       const wallet = useWallet.getState();
       if (!(await wallet.bindIdentity(did))) {
-        const retry = useWallet.getState().connectedAddress
-          ? "Wallet binding did not finish. Sign the message to retry"
-          : "Could not connect. Open your Android wallet and try again";
-        return `${retry} or skip to Protection to set a PIN. You can bind from Wallet later.`;
+        const { connectedAddress, error: walletError } = useWallet.getState();
+        if (walletError === SIGNING_PIN_REQUIRED) {
+          return "Tap Skip wallet and set a PIN in Protection. Then tap Back twice to return here.";
+        }
+        return connectedAddress
+          ? "Wallet binding did not finish. Tap Sign wallet binding to retry or skip this step."
+          : "Could not connect. Open your Android wallet and try again.";
       }
     }, "Could not set up your wallet. Try again or skip this step.");
   }
