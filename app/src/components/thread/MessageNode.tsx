@@ -83,7 +83,8 @@ export const MessageNode = memo(function MessageNode({
   const author = node?.author ?? UNKNOWN_AUTHOR;
   const isAgent = author.kind === "agent";
   const verify = verifyNode(node);
-  const railDepth = node?.type === "token_card" ? Math.min(row.depth, 3) : row.depth;
+  const compactCard = node?.type === "token_card" || node?.type === "pnl_card";
+  const railDepth = compactCard ? Math.min(row.depth, 3) : row.depth;
   const indent = railDepth * 16;
 
   const isPayment = node?.type === "payment";

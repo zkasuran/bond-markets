@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { TextInput } from "react-native";
-import { act, create, type ReactTestRenderer } from "react-test-renderer";
+import { act, create, type ReactTestRenderer, type ReactTestRendererJSON } from "react-test-renderer";
 import { notifyManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { base64urlnopad } from "@scure/base";
 import * as SecureStore from "expo-secure-store";
@@ -28,6 +28,7 @@ jest.mock("expo-localization", () => ({ getLocales: () => [{ languageTag: "en-US
 jest.mock("expo-secure-store", () => ({ getItemAsync: jest.fn(), setItemAsync: jest.fn() }));
 jest.mock("@/components/ui/Screen", () => ({ Screen: require("react-native").View }));
 jest.mock("expo-router", () => ({
+  useIsFocused: () => true,
   useLocalSearchParams: () => mockParams,
   useRouter: () => mockRouter,
 }));
@@ -105,7 +106,15 @@ function button(title: string) {
   return result;
 }
 
-const display = () => JSON.stringify(tree.toJSON());
+function textOf(node: ReactTestRendererJSON | string | null): string {
+  if (typeof node === "string") return node;
+  return node?.children?.map(textOf).join("\n") ?? "";
+}
+
+function display() {
+  const rendered = tree.toJSON();
+  return (Array.isArray(rendered) ? rendered : [rendered]).map(textOf).join("\n");
+}
 
 beforeAll(() => notifyManager.setScheduler(queueMicrotask));
 afterAll(() => notifyManager.setScheduler((notify) => { setTimeout(notify, 0); }));
