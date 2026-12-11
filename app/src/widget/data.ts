@@ -43,6 +43,15 @@ export interface WidgetData {
 }
 
 /** Join by mint: the price response can arrive sorted or omit an unpriced token. */
+export function widgetQuoteData(tokens: readonly WidgetToken[], quotes: MarketPricesResponse): WidgetData {
+  const prices = new Map(quotes.prices.map((price) => [price.address, price]));
+  return {
+    rows: tokens.map((token) => rowFor(token, prices.get(token.address))),
+    asOf: quotes.asOf,
+    status: quotes.stale ? "stale" : "ready",
+  };
+}
+
 export async function loadWidgetData(read: () => Promise<WidgetWatchlist | null>, signal: AbortSignal): Promise<WidgetData> {
   let tokens: WidgetToken[] = [];
   try {
@@ -51,12 +60,7 @@ export async function loadWidgetData(read: () => Promise<WidgetWatchlist | null>
     tokens = selectWidgetTokens(source.tokens);
     if (!tokens.length) return { rows: [], asOf: null, status: "empty" };
     const quotes = await source.prices(tokens.map(({ address }) => address), signal);
-    const prices = new Map(quotes.prices.map((price) => [price.address, price]));
-    return {
-      rows: tokens.map((token) => rowFor(token, prices.get(token.address))),
-      asOf: quotes.asOf,
-      status: quotes.stale ? "stale" : "ready",
-    };
+    return widgetQuoteData(tokens, quotes);
   } catch {
     return { rows: tokens.map((token) => rowFor(token)), asOf: null, status: "error" };
   }

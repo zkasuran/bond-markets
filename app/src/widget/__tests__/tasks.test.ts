@@ -78,7 +78,7 @@ it("redraws each pinned size after an app edit and discards a slower pre-edit re
   const oneLeft = [tokens[1]];
   const source = jest.fn(async () => ({ tokens: oneLeft, prices: async () => quotes }))
     .mockResolvedValueOnce({ tokens, prices: () => { started.resolve(); return slow.promise; } });
-  const { widgetTaskHandler, watchlistChanged } = createWidgetTasks(source, {
+  const { widgetTaskHandler, refreshPinned } = createWidgetTasks(source, {
     getWidgetInfo: async (name) => widgets.filter((w) => w.widgetName === name),
     requestWidgetUpdateById: async ({ renderWidget, widgetId }) => {
       frames.push(await renderWidget(widgets.find((w) => w.widgetId === widgetId)!));
@@ -87,7 +87,7 @@ it("redraws each pinned size after an app edit and discards a slower pre-edit re
   const beforeEdit = event("WIDGET_UPDATE");
   const pending = widgetTaskHandler(beforeEdit);
   await started.promise;
-  await watchlistChanged();
+  await refreshPinned();
   slow.resolve(quotes);
   await pending;
   expect(beforeEdit.renderWidget).not.toHaveBeenCalled();
@@ -98,6 +98,6 @@ it("redraws each pinned size after an app edit and discards a slower pre-edit re
     expect(view.some((p) => p.text === "JUP")).toBe(false);
   }
   widgets.length = 0;
-  await watchlistChanged();
+  await refreshPinned();
   expect(source).toHaveBeenCalledTimes(2);
 });

@@ -18,6 +18,7 @@ import { Txt } from "@/components/ui/Text";
 import { Button } from "@/components/ui/Button";
 import { useWallet } from "@/solana/store";
 import { AppProviders } from "@/components/app-providers";
+import { useQueryClient } from "@tanstack/react-query";
 import { inviteParams } from "@/rooms/invite-links";
 import { observeWatchlistWidgets } from "@/widget/register";
 
@@ -69,6 +70,7 @@ function BondNavigator() {
   const onboarded = useBond((s) => s.onboarded);
   const init = useBond((s) => s.init);
   const router = useRouter();
+  const queries = useQueryClient();
   const [section] = useSegments();
   const { room, t } = useGlobalSearchParams();
   // Geist, one family per weight (see theme). A font error never blocks the app: text
@@ -84,7 +86,7 @@ function BondNavigator() {
   });
   const fontsSettled = fontsLoaded || !!fontError;
 
-  useEffect(() => observeWatchlistWidgets(useBond), []);
+  useEffect(() => observeWatchlistWidgets(useBond, queries), [queries]);
 
   useEffect(() => {
     void init();

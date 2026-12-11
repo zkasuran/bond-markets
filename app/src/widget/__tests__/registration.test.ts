@@ -1,9 +1,10 @@
 import * as SecureStore from "expo-secure-store";
 import { AppState } from "react-native";
+import { QueryClient } from "@tanstack/react-query";
 import * as launcher from "react-native-android-widget";
 import { buildWidgetTree, type WidgetTree } from "react-native-android-widget/src/api/build-widget-tree";
 import contract from "../../../../server/test/contracts/market-prices.json";
-import { setFetchImpl } from "../../bridge/net";
+import { bondGatewayBaseUrl, setFetchImpl } from "../../bridge/net";
 import { loadOrCreateIdentity } from "../../identity/storage";
 import { useBond } from "../../state/store";
 import { createStorage, MemoryStorage } from "../../store";
@@ -42,6 +43,7 @@ it("registers a cold worker and redraws the launcher's own list after a committe
   setFetchImpl(noNetwork);
 
   const previous = useBond.getState();
+  const queries = new QueryClient();
   const { observeWatchlistWidgets } = jest.requireActual<typeof import("../register.android")>("../register.android");
   expect(launcher.registerWidgetTaskHandler).toHaveBeenCalledTimes(1);
   const [[handler]] = jest.mocked(launcher.registerWidgetTaskHandler).mock.calls;
@@ -63,7 +65,7 @@ it("registers a cold worker and redraws the launcher's own list after a committe
       nextFrame.resolve(await draw.renderWidget(info));
     });
     const lifecycle = jest.spyOn(AppState, "addEventListener");
-    unsubscribe = observeWatchlistWidgets(useBond);
+    unsubscribe = observeWatchlistWidgets(useBond, queries);
     expect(shown(await nextFrame.promise)).toContain("Add tokens to your watchlist");
     expect(noNetwork).not.toHaveBeenCalled();
 
@@ -91,14 +93,28 @@ it("registers a cold worker and redraws the launcher's own list after a committe
     expect(shown(await nextFrame.promise)).toContain("-4.67%");
     expect(requests).toHaveLength(5);
 
+    const updated = { ...contract, asOf: "2026-12-11T12:45:00.000Z", prices: [{ ...jup, change24hPct: "1.23" }] };
+    const key = ["market", bondGatewayBaseUrl(), identity.did, "prices", [jup.address]];
+    const draws = jest.mocked(launcher.requestWidgetUpdateById).mock.calls.length;
+    queries.setQueryData(["market", bondGatewayBaseUrl(), "another-device", "prices", [jup.address]], updated);
+    queries.setQueryData(["market", bondGatewayBaseUrl(), identity.did, "prices", [contract.prices[0].address]], updated);
+    queries.setQueryData(key, { prices: "corrupt" });
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(launcher.requestWidgetUpdateById).toHaveBeenCalledTimes(draws);
+    nextFrame = Promise.withResolvers();
+    queries.setQueryData(key, updated);
+    expect(shown(await nextFrame.promise)).toContain("+1.23%");
+    expect(requests).toHaveLength(5);
+
     setFetchImpl(async () => { throw new Error("offline"); });
     await update();
-    expect(shown(renderWidget.mock.lastCall![0])).toContain("Saved 2026-12-11 12:30Z");
+    expect(shown(renderWidget.mock.lastCall![0])).toContain("Saved 2026-12-11 12:45Z");
     nextFrame = Promise.withResolvers();
     await useBond.getState().setPersonalWatch({ action: "remove", address: jup.address });
     expect(shown(await nextFrame.promise)).toContain("Add tokens to your watchlist");
   } finally {
     unsubscribe?.();
+    queries.clear();
     jest.restoreAllMocks();
     useBond.setState(previous);
     setFetchImpl(null);

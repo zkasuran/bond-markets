@@ -1,4 +1,4 @@
-import { readMarketPrices } from "../market/contracts";
+import { readMarketPrices, type MarketPricesResponse } from "../market/contracts";
 import type { MarketClient } from "../market/client";
 import type { Storage } from "../store/types";
 
@@ -6,6 +6,7 @@ import type { Storage } from "../store/types";
 const PRICE_BUDGET_MS = 18_000;
 
 async function fetchInBudget(fetchPrices: MarketClient["prices"], addresses: readonly string[], signal?: AbortSignal) {
+  if (signal?.aborted) throw new Error("Widget price read interrupted");
   const controller = new AbortController();
   const abort = () => controller.abort();
   const stopped = new Promise<never>((_, reject) => {
@@ -14,12 +15,15 @@ async function fetchInBudget(fetchPrices: MarketClient["prices"], addresses: rea
   const timer = setTimeout(abort, PRICE_BUDGET_MS);
   signal?.addEventListener("abort", abort, { once: true });
   try {
-    if (signal?.aborted) abort();
     return await Promise.race([stopped, fetchPrices(addresses, controller.signal)]);
   } finally {
     clearTimeout(timer);
     signal?.removeEventListener("abort", abort);
   }
+}
+
+export function rememberWidgetPrices(storage: Pick<Storage, "setItem">, did: string, baseUrl: string, quotes: MarketPricesResponse) {
+  return storage.setItem(`bond.widget.prices.${did}`, { baseUrl, quotes }).catch(() => undefined);
 }
 
 /** One last good batch per identity. Removed tokens never reappear in the widget. */
@@ -30,7 +34,7 @@ export function widgetPrices(
   return async (addresses, signal) => {
     try {
       const quotes = await fetchInBudget(fetchPrices, addresses, signal);
-      if (!signal?.aborted) await storage.setItem(key, { baseUrl, quotes }).catch(() => undefined);
+      if (!signal?.aborted) await rememberWidgetPrices(storage, did, baseUrl, quotes);
       return quotes;
     } catch (error) {
       if (signal?.aborted) throw error;

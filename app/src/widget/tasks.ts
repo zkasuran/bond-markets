@@ -49,7 +49,7 @@ export function createWidgetTasks(
     }
   }
 
-  function watchlistChanged(): Promise<void> {
+  function refreshPinned(fromApp?: () => Promise<WidgetData>): Promise<void> {
     const edit = ++revision;
     reading?.controller.abort();
     reading = undefined;
@@ -58,7 +58,7 @@ export function createWidgetTasks(
       if (edit !== revision) return;
       const widgets = (await Promise.all(WATCHLIST_WIDGETS.map((name) => launcher.getWidgetInfo(name)))).flat();
       if (edit !== revision || !widgets.length) return;
-      const data = await snapshot().data;
+      const data = await (fromApp ? fromApp() : snapshot().data);
       if (edit !== revision) return;
       await Promise.all(widgets.map(({ widgetName, widgetId }) => launcher.requestWidgetUpdateById({
         widgetName, widgetId, renderWidget: (info) => renderWatchlistWidget(data, info),
@@ -68,5 +68,5 @@ export function createWidgetTasks(
     return lastPush;
   }
 
-  return { widgetTaskHandler, watchlistChanged };
+  return { widgetTaskHandler, refreshPinned };
 }
