@@ -388,8 +388,8 @@ export function mountSync(server: Server, hooks?: SyncHooks, invites?: RoomInvit
         if (m.type === "node") {
           const node = m.node as SyncNode | undefined;
           if (!node || typeof node.id !== "string") return;
-          // Only the alert engine may publish receipts that can interrupt a phone.
-          if (node.type === "alert") return;
+          // Phone alerts and Scout announcements come from the server evaluator. Replay uses its signed originals.
+          if (node.type === "alert" || (node.payload && typeof node.payload === "object" && "scoutEvent" in node.payload)) return;
           if (typeof node.lamport !== "number") node.lamport = 0;
 
           relayNode(room, node, ws);

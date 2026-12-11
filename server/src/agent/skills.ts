@@ -20,6 +20,7 @@ import { createHmac, createPublicKey, timingSafeEqual, verify as nodeCryptoVerif
 import { config } from "../config.js";
 import { errText } from "./events.js";
 import { serverSecret } from "../secret.js";
+import { KNOWN_MINTS } from "../market/token-label.js";
 
 const JUPITER = "https://lite-api.jup.ag";
 const USDC_DECIMALS = 6;
@@ -487,13 +488,7 @@ export function skillTools(ids: string[], connection: Connection): ToolSet {
       description: "Paid skill (USDC Price Watcher): current USDC price of a token, by symbol (SOL, JUP, BONK, SKR) or mint address.",
       inputSchema: z.object({ symbol: z.string().describe("token symbol or mint address") }),
       execute: async ({ symbol }) => {
-        const known: Record<string, string> = {
-          SOL: "So11111111111111111111111111111111111111112",
-          JUP: "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN",
-          BONK: "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
-          SKR: "SKRbvo6Gf7GondiT3BbTfuRDPqLWei4j2Qy2NPGZhW3",
-        };
-        const mint = known[symbol.trim().toUpperCase()] ?? symbol.trim();
+        const mint = KNOWN_MINTS[symbol.trim().toUpperCase()] ?? symbol.trim();
         try {
           const res = await fetch(`${JUPITER}/price/v3?ids=${encodeURIComponent(mint)}`);
           if (!res.ok) return { ok: false, error: `price HTTP ${res.status}` };

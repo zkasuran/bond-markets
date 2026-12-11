@@ -1,5 +1,6 @@
 import { tool, type ToolSet } from "ai";
 import { z } from "zod";
+import type { AlertEngine, RoomMoveInput } from "../alerts/engine.js";
 import { MAX_WINDOW_MINUTES, type AlertRule } from "../alerts/rules.js";
 import type { MarketPoolListResponse } from "../market/discover-types.js";
 import { FIAT_CURRENCIES } from "../market/fiat.js";
@@ -21,12 +22,13 @@ const searchQuery = z.string().min(1).max(100).refine(
 const fiatAmount = z.string().regex(/^(?:0|[1-9]\d{0,14})(?:\.\d{1,6})?$/).refine(
   (value) => value === value.trim() && /[1-9]/.test(value), "Expected a positive fiat amount as a decimal string",
 );
+const threshold = z.string().max(MAX_DECIMAL_LENGTH).refine((value) => decimal(value) !== null && compareDecimals(value, "0") > 0,
+  "Expected a positive decimal string");
+const windowMinutes = z.number().int().min(1).max(MAX_WINDOW_MINUTES).optional();
 const alertInput = z.object({
   token: address,
   kind: z.enum(["price_above", "price_below", "move_pct", "liquidity_drop_pct"]),
-  threshold: z.string().max(MAX_DECIMAL_LENGTH).refine((value) => decimal(value) !== null && compareDecimals(value, "0") > 0,
-    "Expected a positive decimal string"),
-  windowMinutes: z.number().int().min(1).max(MAX_WINDOW_MINUTES).optional(),
+  threshold, windowMinutes,
 }).strict().superRefine(({ kind, windowMinutes, threshold }, ctx) => {
   if (kind === "move_pct" && windowMinutes === undefined) {
     ctx.addIssue({ code: "custom", path: ["windowMinutes"], message: "A price move requires a window in minutes" });
@@ -40,6 +42,7 @@ const alertInput = z.object({
 });
 
 export type CreateScoutAlert = (rule: z.infer<typeof alertInput>) => Promise<AlertRule>;
+export type SetScoutMove = (setting: RoomMoveInput) => ReturnType<AlertEngine["setRoomMove"]>;
 
 function decimalParts(value: string) {
   const [whole, fraction = ""] = value.split(".");
@@ -68,7 +71,7 @@ function poolCard<T extends MarketPoolListResponse>(list: T) {
   return { card: { kind: "pools" as const, ...list, pools } };
 }
 
-export function marketTools(market: MarketService, createAlert?: CreateScoutAlert): ToolSet {
+export function marketTools(market: MarketService, createAlert?: CreateScoutAlert, setRoomMove?: SetScoutMove): ToolSet {
   return {
     token_lookup: tool({
       description: "Find candidate Solana mints by cashtag, token name or mint address. Use the chosen mint with another tool to show its card.",
@@ -147,6 +150,16 @@ export function marketTools(market: MarketService, createAlert?: CreateScoutAler
           abortSignal?.throwIfAborted();
           const { room: _room, ...alert } = await createAlert(rule);
           return { card: null, alert };
+        },
+      }),
+    }),
+    ...(setRoomMove && {
+      set_room_move: tool({
+        description: "Set this room's shared Scout chart note when a mint moves more than a percentage in either direction. The window defaults to 15 minutes. Set threshold to null to stop its notes.",
+        inputSchema: z.object({ token: address, threshold: threshold.nullable(), windowMinutes }).strict(),
+        execute: async (setting, { abortSignal }) => {
+          abortSignal?.throwIfAborted();
+          return { card: null, roomMove: await setRoomMove(setting) };
         },
       }),
     }),

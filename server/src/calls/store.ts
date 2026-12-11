@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { MAX_UNIX_SECONDS } from "../market/candles.js";
 import type { PriceAt } from "../market/history.js";
@@ -10,6 +11,7 @@ import { callSchema, canonicalCall, clusterSchema, signatureSchema } from "./spe
 export const MAX_CALLS_PER_ROOM = 100;
 export const MAX_TOTAL_CALLS = 2_000;
 const MAX_RECORD_BYTES = 8 * 1024;
+export const callDataDir = () => process.env.DATA_DIR || fileURLToPath(new URL("../../data/", import.meta.url));
 const mint = z.string().refine(isSolanaMint);
 const quote = z.object({
   priceUsd: z.string().refine((s) => decimal(s) !== null && /[1-9]/.test(s)),
@@ -36,7 +38,7 @@ export class CallStore {
   private readonly counts = new Map<string, number>();
   private cursor = 0;
 
-  constructor(dataDir: string) {
+  constructor(dataDir = callDataDir()) {
     this.dir = join(dataDir, "calls");
   }
 

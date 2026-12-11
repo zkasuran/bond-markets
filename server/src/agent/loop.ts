@@ -12,7 +12,7 @@ import { type AdapterEvent, errText } from "./events.js";
 import { buildTools } from "./tools.js";
 import { skillInstructions, skillTools, verifyClaims, type SkillClaim } from "./skills.js";
 import { getMarketService } from "../market/service.js";
-import { marketTools, type CreateScoutAlert } from "./market-tools.js";
+import { marketTools, type CreateScoutAlert, type SetScoutMove } from "./market-tools.js";
 import { SCOUT_HANDLE, SCOUT_SYSTEM_PROMPT } from "./scout.js";
 import { Connection } from "@solana/web3.js";
 
@@ -230,6 +230,7 @@ export interface RunAgentTurnInput {
   agentHandle?: string;
   /** A writer bound to the originating room and authenticated device by the route. */
   createScoutAlert?: CreateScoutAlert;
+  setScoutMove?: SetScoutMove;
 }
 
 /** System-prompt lines for which agent this is in the room and the persona its owner gave it.
@@ -287,7 +288,7 @@ export async function* runAgentTurn(input: RunAgentTurnInput): AsyncGenerator<Ad
     const job = jobInstruction(input.job).join(" ");
     yield* streamAgent({
       model,
-      tools: marketTools(getMarketService(), input.createScoutAlert),
+      tools: marketTools(getMarketService(), input.createScoutAlert, input.setScoutMove),
       messages: job ? [{ role: "user", content: job }, ...input.messages] : input.messages,
       system: `${BOND_SYSTEM_PROMPT} ${SCOUT_SYSTEM_PROMPT}`,
       maxSteps: input.maxSteps,

@@ -5,12 +5,11 @@
 import { parseClaims, issueSkillChallenge } from "./skills.js";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { ModelMessage } from "ai";
-import { runAgentTurn } from "./loop.js";
+import { runAgentTurn, type RunAgentTurnInput } from "./loop.js";
 import { sseFor, errText } from "./events.js";
 import { MAX_AGENT_STEPS } from "../limits.js";
 import type { AlertEngine } from "../alerts/engine.js";
 import { AlertError, validRoom } from "../alerts/rules.js";
-import type { CreateScoutAlert } from "./market-tools.js";
 import { SCOUT_HANDLE } from "./scout.js";
 
 interface RawMessage {
@@ -80,24 +79,28 @@ export function sanitizeHandle(raw: unknown): string | undefined {
 }
 
 interface AgentRouteOptions {
-  alerts?: Pick<AlertEngine, "create">;
+  alerts?: Pick<AlertEngine, "create" | "setRoomMove">;
 }
 
-function scoutAlertCreator(
+function scoutRoomWriters(
   request: FastifyRequest,
   room: string | undefined,
-  alerts: Pick<AlertEngine, "create">,
-): CreateScoutAlert | undefined {
+  alerts: NonNullable<AgentRouteOptions["alerts"]>,
+): Pick<RunAgentTurnInput, "createScoutAlert" | "setScoutMove"> {
   const { principal } = request;
-  if (!validRoom(room) || principal?.kind !== "device") return undefined;
-  return async (rule) => {
+  if (!validRoom(room) || principal?.kind !== "device") return {};
+  async function write<T>(save: () => Promise<T>): Promise<T> {
     try {
-      return await alerts.create(principal.did, { ...rule, room });
+      return await save();
     } catch (error) {
       if (error instanceof AlertError) throw error;
       request.log.error({ err: error }, "Scout alert storage failed");
       throw new Error("Alert storage is unavailable. Try again shortly.");
     }
+  }
+  return {
+    createScoutAlert: (rule) => write(() => alerts.create(principal.did, { ...rule, room })),
+    setScoutMove: (setting) => write(() => alerts.setRoomMove(principal.did, room, setting)),
   };
 }
 
@@ -132,9 +135,7 @@ export async function agentRoutes(app: FastifyInstance, options: AgentRouteOptio
     const agentName = sanitizeAgentName(body.agentName);
     const agentHandle = sanitizeHandle(body.agentHandle);
     // Bond sends the open room as runId. Never take a room or owner from model arguments.
-    const createScoutAlert = agentHandle === SCOUT_HANDLE && options.alerts
-      ? scoutAlertCreator(request, runId, options.alerts)
-      : undefined;
+    const writers = agentHandle === SCOUT_HANDLE && options.alerts ? scoutRoomWriters(request, runId, options.alerts) : {};
     // The step count is clamped to the hard ceiling. A client that asks for more
     // (or a non-number) gets MAX_AGENT_STEPS, never an unbounded loop. The system
     // prompt is fixed on the server and is not read from the body.
@@ -180,7 +181,7 @@ export async function agentRoutes(app: FastifyInstance, options: AgentRouteOptio
         persona,
         agentName,
         agentHandle,
-        createScoutAlert,
+        ...writers,
       })) {
         reply.raw.write(sseFor(event));
       }

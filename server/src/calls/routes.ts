@@ -1,4 +1,3 @@
-import { fileURLToPath } from "node:url";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { MarketError } from "../market/client.js";
@@ -10,7 +9,7 @@ import { callReturn, maturity, percent, rankCallers } from "./score.js";
 import { settleDueCalls } from "./settlement.js";
 import { seekerVerifier } from "./seeker.js";
 import { callHash, callSchema, clusterSchema, roomId, signatureSchema } from "./spec.js";
-import { CallStore, type StoredCall } from "./store.js";
+import { callDataDir, CallStore, type StoredCall } from "./store.js";
 
 const MAX_PENDING_ANCHORS = 16;
 const MAX_VERIFY_BODY = 8 * 1024;
@@ -38,7 +37,7 @@ function requestedRoom(query: unknown): string {
 }
 
 export async function callsRoutes(app: FastifyInstance, options: CallsOptions): Promise<void> {
-  const dataDir = options.dataDir ?? (process.env.DATA_DIR || fileURLToPath(new URL("../../data/", import.meta.url)));
+  const dataDir = options.dataDir ?? callDataDir();
   const store = new CallStore(dataDir);
   const attestedMint = seekerVerifier(dataDir);
   const market = options.market ?? getMarketService();
