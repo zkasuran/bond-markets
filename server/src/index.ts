@@ -9,7 +9,8 @@ import { authenticate, issueSession, issueSessionChallenge } from "./session.js"
 import { gatewayRoutes } from "./gateway.js";
 import { agentRoutes } from "./agent/route.js";
 import { marketRoutes } from "./market/routes.js";
-import { mountSync } from "./sync.js";
+import { AlertEngine } from "./alerts/engine.js";
+import { alertRoutes, attachAlertDelivery } from "./alerts/routes.js";
 import { buildCsp, hashesForDist } from "./csp.js";
 import { androidAssetLinks } from "./assetlinks.js";
 import { spaFileFor, spaRoutes } from "./spa.js";
@@ -87,7 +88,7 @@ const deviceLimiter = new KeyedRateLimiter(DEVICE_RATE_BURST, DEVICE_RATE_PER_SE
 
 // Build the configured Fastify app without listening, so a test can drive it with
 // inject and the process entry can listen on it.
-export async function buildApp(): Promise<FastifyInstance> {
+export async function buildApp({ alerts = new AlertEngine() }: { alerts?: AlertEngine } = {}): Promise<FastifyInstance> {
   const app = Fastify({
     logger: true,
     // Chat context can be large, so lift the body limit well above the 1 MB
@@ -133,6 +134,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   });
 
   await app.register(async (secured) => {
+    secured.decorateRequest("principal", null);
     secured.addHook("onRequest", async (request, reply) => {
       if (!httpLimiter.allow(request.ip)) {
         return reply.code(429).send({ error: "rate limit exceeded" });
@@ -148,11 +150,14 @@ export async function buildApp(): Promise<FastifyInstance> {
       if (principal.kind === "device" && !deviceLimiter.allow(principal.did)) {
         return reply.code(429).send({ error: "rate limit exceeded" });
       }
+      request.principal = principal;
     });
     await secured.register(gatewayRoutes);
     await secured.register(agentRoutes);
     await secured.register(marketRoutes);
+    await secured.register(alertRoutes, { engine: alerts });
   });
+  attachAlertDelivery(app, alerts);
 
   app.get("/health", async () => ({ ok: true }));
   await app.register(healthRoutes);
@@ -212,9 +217,6 @@ async function main(): Promise<void> {
   installCrashHandlers();
 
   const app = await buildApp();
-
-  // The sync WebSocket server shares the same HTTP server.
-  mountSync(app.server);
 
   // HOST defaults to 127.0.0.1, which keeps the plaintext port private behind a
   // TLS reverse proxy. An operator opens it on every interface deliberately with
