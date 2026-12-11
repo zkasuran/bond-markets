@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import Fastify from "fastify";
@@ -12,6 +12,9 @@ import { marketRoutes, type MarketRoutesOptions } from "./market/routes.js";
 import { seekerRoutes } from "./seeker/route.js";
 import { AlertEngine } from "./alerts/engine.js";
 import { alertRoutes, attachAlertDelivery } from "./alerts/routes.js";
+import { refreshRoomMembers } from "./sync.js";
+import { RoomInvites } from "./rooms/invites.js";
+import { inviteLinkRoute, inviteRoutes } from "./rooms/routes.js";
 import { buildCsp, hashesForDist } from "./csp.js";
 import { androidAssetLinks } from "./assetlinks.js";
 import { spaFileFor, spaRoutes } from "./spa.js";
@@ -84,9 +87,10 @@ const deviceLimiter = new KeyedRateLimiter(DEVICE_RATE_BURST, DEVICE_RATE_PER_SE
 // Build the configured Fastify app without listening, so a test can drive it with
 // inject and the process entry can listen on it.
 export async function buildApp(
-  options: { market?: MarketRoutesOptions; alerts?: AlertEngine } = {},
+  options: { market?: MarketRoutesOptions; alerts?: AlertEngine; invites?: RoomInvites } = {},
 ): Promise<FastifyInstance> {
   const alerts = options.alerts ?? new AlertEngine();
+  const invites = options.invites ?? new RoomInvites();
   const app = Fastify({
     logger: true,
     // Chat context can be large, so lift the body limit well above the 1 MB
@@ -98,6 +102,7 @@ export async function buildApp(
     // TRUST_PROXY is set, because the forwarded header is otherwise spoofable.
     trustProxy: config.trustProxy,
   });
+  app.addHook("onClose", async () => { invites.close(); });
 
   // API and health responses are JSON, never a page, but they still carry the baseline headers
   // so a sniffing or framing client cannot treat them as one. Web-build responses get the full
@@ -155,9 +160,11 @@ export async function buildApp(
     await secured.register(marketRoutes, options.market ?? {});
     await secured.register(seekerRoutes);
     await secured.register(alertRoutes, { engine: alerts });
+    await secured.register(inviteRoutes, { invites, refreshMembers: (id) => refreshRoomMembers(id, invites) });
   });
-  attachAlertDelivery(app, alerts);
+  attachAlertDelivery(app, alerts, invites);
 
+  await app.register(inviteLinkRoute);
   app.get("/health", async () => ({ ok: true }));
   await app.register(healthRoutes);
 
@@ -215,7 +222,9 @@ async function main(): Promise<void> {
   assertStartupConfig();
   installCrashHandlers();
 
-  const app = await buildApp();
+  const stateDir = process.env.DATA_DIR || process.env.STATE_DIRECTORY || path.resolve(here, "../.bond-state");
+  mkdirSync(stateDir, { recursive: true, mode: 0o700 });
+  const app = await buildApp({ invites: new RoomInvites(path.join(stateDir, "room-invites.sqlite")) });
 
   // HOST defaults to 127.0.0.1, which keeps the plaintext port private behind a
   // TLS reverse proxy. An operator opens it on every interface deliberately with

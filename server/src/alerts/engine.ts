@@ -28,6 +28,7 @@ export class AlertEngine {
   private readonly now: () => number;
   private readonly prices: MarketService["prices"];
   private readonly report: (error: unknown) => void;
+  private canAccessRoom: (room: string, did: string) => boolean = () => true;
   private tick?: Promise<void>;
   private timer?: NodeJS.Timeout;
 
@@ -40,6 +41,10 @@ export class AlertEngine {
     this.now = options.now ?? Date.now;
     this.prices = options.prices ?? ((addresses) => getMarketService().prices(addresses));
     this.report = options.onError ?? ((error) => console.error("Alert evaluator:", error instanceof Error ? error.message : "read failed"));
+  }
+
+  setRoomAccess(check: (room: string, did: string) => boolean): void {
+    this.canAccessRoom = check;
   }
 
   start(): void {
@@ -62,6 +67,7 @@ export class AlertEngine {
   async create(did: string, input: unknown): Promise<AlertRule> {
     const rule = { ...parseRule(input), id: (this.options.newRuleId ?? randomUUID)(), createdAt: new Date(this.now()).toISOString() };
     await this.store.update((state) => {
+      if (!this.canAccessRoom(rule.room, did)) throw new AlertError(403, "Join this room before adding alerts.");
       if (state.rules.length >= MAX_RULES || state.rules.filter((r) => r.owner === did).length >= MAX_DEVICE_RULES) {
         throw new AlertError(429, "Alert rule capacity reached. Remove a rule before adding another.");
       }
@@ -89,7 +95,7 @@ export class AlertEngine {
 
   inbox(did: string, since: number) {
     const state = this.store.current;
-    const rooms = new Map(state.members.filter((m) => m.did === did).map((m) => [m.room, m.after]));
+    const rooms = new Map(state.members.filter((m) => m.did === did && this.canAccessRoom(m.room, did)).map((m) => [m.room, m.after]));
     const entries: AlertEntry[] = [];
     for (const entry of state.entries) {
       const after = rooms.get(entry.node.roomId);
@@ -143,6 +149,7 @@ export class AlertEngine {
       const { rule, active, lastFiredAt } = stored;
       const sample = samples.get(rule.token);
       if (!sample || sample.at < Date.parse(rule.createdAt)) return stored;
+      if (!this.canAccessRoom(rule.room, stored.owner)) return stored;
       const history = state.history[rule.token] ?? [];
       if (sample.at <= (history.at(-1)?.at ?? -1)) return stored;
       windows.set(rule.token, Math.max(windows.get(rule.token) ?? 0, rule.windowMinutes ?? 0));

@@ -2,7 +2,8 @@ import type { IncomingMessage, Server } from "node:http";
 import type { Duplex } from "node:stream";
 import { WebSocketServer, WebSocket } from "ws";
 import { config } from "./config.js";
-import { authenticate } from "./session.js";
+import { authenticate, type Principal } from "./session.js";
+import type { RoomInvites } from "./rooms/invites.js";
 import {
   MAX_NODE_BYTES,
   MAX_ROOMS,
@@ -38,6 +39,20 @@ export interface SyncNode {
 // room holds no memory.
 const store = new Map<string, Map<string, SyncNode>>();
 const members = new Map<string, Set<WebSocket>>();
+const identities = new WeakMap<WebSocket, Principal>();
+/** Apply the new roster to sockets opened before the first invite and notify the room. */
+export function refreshRoomMembers(room: string, invites: RoomInvites): void {
+  const sockets = members.get(room);
+  if (!sockets?.size) return;
+  const roster = invites.roster(room);
+  if (!roster) return;
+  const allowed = new Set([roster.ownerDid, ...roster.people.map((m) => m.did)]);
+  for (const socket of sockets) {
+    const principal = identities.get(socket);
+    if (!principal || (principal.kind === "device" && !allowed.has(principal.did))) socket.terminate();
+  }
+  broadcastFrame(room, null, JSON.stringify(roster));
+}
 
 // Total bytes retained across every room's store, plus the count of live
 // sockets. Both are tracked so a global ceiling can be enforced that the
@@ -147,10 +162,10 @@ export async function replaySince(ws: WebSocket, nodes: readonly SyncNode[]): Pr
   }
 }
 
-// Fan a node out to every other live member of a room, with the same outbound cap
+// Fan a frame out to every other live member of a room, with the same outbound cap
 // as the replay. A member whose buffer is already past the ceiling is dropped
 // rather than fed, so a single slow reader in a busy room cannot grow memory.
-function broadcastNode(room: string, from: WebSocket | null, payload: string): void {
+function broadcastFrame(room: string, from: WebSocket | null, payload: string): void {
   for (const client of roomMembers(room)) {
     if (client === from || client.readyState !== WebSocket.OPEN) continue;
     if (client.bufferedAmount > MAX_SOCKET_BUFFER_BYTES) {
@@ -176,7 +191,7 @@ function relayNode(room: string, node: SyncNode, from: WebSocket | null): void {
   // Reconnect echoes are common. A different node under the same ID still goes out for client verification.
   if (existing && JSON.stringify(existing) === nodeJson) return;
   if (!existing) storeNode(nodes, node, nodeJson);
-  broadcastNode(room, from, JSON.stringify({ type: "node", node }));
+  broadcastFrame(room, from, JSON.stringify({ type: "node", node }));
 }
 
 /** Server authors use the same replay store, duplicate checks and backpressure as a peer. */
@@ -237,7 +252,7 @@ function originAllowed(req: IncomingMessage): boolean {
 // Mount the sync WebSocket server on an existing HTTP server. Auth, the origin,
 // a rate limit and the room parameter are all checked during the upgrade so a
 // bad client never gets an open socket.
-export function mountSync(server: Server, hooks?: SyncHooks): WebSocketServer {
+export function mountSync(server: Server, hooks?: SyncHooks, invites?: RoomInvites): WebSocketServer {
   // maxPayload closes an oversized frame at the library boundary rather than
   // buffering it, so one hostile frame cannot exhaust memory.
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_NODE_BYTES });
@@ -292,6 +307,10 @@ export function mountSync(server: Server, hooks?: SyncHooks): WebSocketServer {
         reject(socket, 400, "Bad Request");
         return;
       }
+      if (invites && principal.kind === "device" && !invites.canSync(room, principal.did)) {
+        reject(socket, 403, "Forbidden");
+        return;
+      }
 
       // Refuse a brand-new room once the room ceiling is reached. A reconnect to
       // a room that already has members is always allowed.
@@ -310,6 +329,7 @@ export function mountSync(server: Server, hooks?: SyncHooks): WebSocketServer {
       }
 
       wss.handleUpgrade(req, socket, head, (ws) => {
+        identities.set(ws, principal);
         if (hooks && principal.kind === "device") {
           void hooks.deviceJoined(room, principal.did).catch(() => ws.close(1013, "Room registration unavailable"));
         }
@@ -323,6 +343,8 @@ export function mountSync(server: Server, hooks?: SyncHooks): WebSocketServer {
     (ws: WebSocket, _req: IncomingMessage, room: string) => {
       liveSockets += 1;
       roomMembers(room).add(ws);
+      const roster = invites?.roster(room);
+      if (roster) ws.send(JSON.stringify(roster));
 
       // Per-socket token buckets. A socket over either budget has the offending
       // frame dropped rather than being allowed to flood the room.
