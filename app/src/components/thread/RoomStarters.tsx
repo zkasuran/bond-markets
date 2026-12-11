@@ -53,7 +53,7 @@ export function RoomStarters({ agents, onSend }: {
         <View style={{ gap: space[2], alignSelf: "stretch" }}>
           {prompts.map((prompt, index) => (
             <Animated.View key={prompt} entering={enter.row(index + 3)}>
-              <PressableScale onPress={() => send(prompt)} disabled={busy} accessibilityRole="button"
+              <PressableScale onPress={() => send(prompt)} disabled={busy} accessibilityRole="button" accessibilityLabel={prompt}
                 accessibilityState={{ disabled: busy }}
                 style={{
                   minHeight: 44, flexDirection: "row", alignItems: "center", gap: space[2],

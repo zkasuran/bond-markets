@@ -197,7 +197,8 @@ export interface Room {
   id: string;
   title: string;
   createdAt: string;
-  marketPreset?: MarketRoomPreset;
+  /** The original owner lets a preset rebuild its initial roster without inheriting a new device key. */
+  marketPreset?: { kind: MarketRoomPreset; owner: Identity };
 }
 
 export interface Bridge {
@@ -402,7 +403,7 @@ export const useBond = create<BondState>((set, get) => ({
     const personalWatchlist = await readPersonalWatchlist(storage);
     const nodes: Record<string, BondNode[]> = {};
     for (const room of rooms) {
-      if (room.marketPreset && !members[room.id]) members[room.id] = initialRoomMembers(stored.identity, room);
+      if (room.marketPreset && !members[room.id]) members[room.id] = initialRoomMembers(room.marketPreset.owner, room);
       nodes[room.id] = await storage.nodesForRoom(room.id);
     }
 
@@ -455,13 +456,14 @@ export const useBond = create<BondState>((set, get) => ({
   createRoom: (title, marketPreset) => queueRoomWrite(async () => {
     const { identity, storage, rooms } = get();
     if (!identity || !storage) throw new Error("Bond is not ready");
-    const existing = marketPreset && rooms.find((room) => room.marketPreset === marketPreset);
+    const existing = marketPreset && rooms.find((room) =>
+      room.marketPreset?.kind === marketPreset && room.marketPreset.owner.did === identity.did);
     if (existing) return existing;
     const room: Room = {
       id: ulid(),
       title: title.trim() || "New room",
       createdAt: new Date().toISOString(),
-      ...(marketPreset ? { marketPreset } : {}),
+      ...(marketPreset ? { marketPreset: { kind: marketPreset, owner: identity } } : {}),
     };
     // The preset reconstructs its initial roster on launch. One write commits the room
     // and its Scout membership together before either is exposed to the UI.
