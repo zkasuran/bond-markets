@@ -11,6 +11,7 @@ import { ThreadPrices, ThreadQuoteContext } from "./ThreadPrices";
 import { createThreadQuoteStore, setVisibleCards } from "./thread-quotes";
 
 const VIEWABILITY = { itemVisiblePercentThreshold: 1, minimumViewTime: 150 };
+const KEEP_VISIBLE_POSITION = { minIndexForVisible: 0 };
 const MESSAGE_ENTER = enter.message();
 const keyExtractor = ({ node }: RenderRow) => node.id;
 
@@ -47,8 +48,9 @@ export function ThreadList({ rows, initialIds, streaming, onReply, onToggleColla
   const onViewable = useCallback<NonNullable<FlatListProps<RenderRow>["onViewableItemsChanged"]>>(({ viewableItems }) => {
     const visible = new Map<string, string>();
     for (const { item, isViewable } of viewableItems) {
+      if (!isViewable) continue;
       const { node } = item as RenderRow;
-      if (isViewable && isType(node, "token_card")) visible.set(node.id, node.payload.address);
+      if (isType(node, "token_card")) visible.set(node.id, node.payload.address);
     }
     setVisibleCards(store, visible);
   }, [store]);
@@ -69,10 +71,11 @@ export function ThreadList({ rows, initialIds, streaming, onReply, onToggleColla
         data={newestFirst}
         inverted
         windowSize={9}
+        maintainVisibleContentPosition={KEEP_VISIBLE_POSITION}
         keyExtractor={keyExtractor}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={contentStyle}
-        ListEmptyComponent={<View style={{ flex: 1 }}>{children}</View>}
+        ListEmptyComponent={latest === undefined ? <View style={{ flex: 1 }}>{children}</View> : undefined}
         onViewableItemsChanged={onViewable}
         viewabilityConfig={VIEWABILITY}
         onContentSizeChange={onContentSizeChange}

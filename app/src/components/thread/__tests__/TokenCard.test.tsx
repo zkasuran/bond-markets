@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { environmentManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { FlatList, StyleSheet, Text, TextInput } from "react-native";
 import { Image } from "expo-image";
@@ -161,17 +161,41 @@ it("prices 20 visible cards in one request and changes the batch when the viewpo
   expect(fake.prices.mock.calls.map(([batch]) => batch)).toEqual([[...mints].sort(), [mints[1], mints[19]].sort()]);
 });
 
+it("polls the current batch and stops querying when no cards are visible", async () => {
+  const wasServer = environmentManager.isServer();
+  environmentManager.setIsServer(() => false);
+  jest.useFakeTimers();
+  try {
+    const fake = fakeMarket();
+    const mints = [snapshot.address, publicKeyToSolanaAddress(new Uint8Array(32).fill(3))];
+    await openRoom(mints.map(card));
+    await showRows([0, 1]);
+    await act(async () => { await jest.advanceTimersByTimeAsync(15_000); });
+    await showRows([1]);
+    await act(async () => { await jest.advanceTimersByTimeAsync(15_000); });
+    await showRows([]);
+    await act(async () => { await jest.advanceTimersByTimeAsync(30_000); });
+    const initialBatch = [...mints].sort();
+    expect(fake.prices.mock.calls.map(([batch]) => batch)).toEqual([initialBatch, initialBatch, [mints[0]], [mints[0]]]);
+  } finally {
+    jest.useRealTimers();
+    environmentManager.setIsServer(() => wasServer);
+  }
+});
+
 it("updates only visible cards in a 500-node busy room", async () => {
   const fake = fakeMarket();
   const sharedMint = snapshot.address;
-  const nodes = Array.from({ length: 500 }, (_, index): BondNode => {
+  const { identity, secretKey } = useBond.getState();
+  const nodes = Array.from({ length: 500 }, (_, index) => {
     const slot = index % 55;
     const id = `message-${index}`;
-    if (slot >= 5) {
-      return { ...card(sharedMint, index), id, type: "text", payload: { body: "Market chat" } };
-    }
     const mint = slot === 2 ? publicKeyToSolanaAddress(new Uint8Array(32).fill(3)) : sharedMint;
-    return { ...card(mint, index), id, payload: { ...snapshot, address: mint, snapshotPriceUsd: String(index + 1) } };
+    const common = { ...card(mint, index), author: identity!, id };
+    const node: BondNode = slot >= 5
+      ? { ...common, type: "text", payload: { body: "Market chat" } }
+      : { ...common, payload: { ...snapshot, address: mint, snapshotPriceUsd: String(index + 1) } };
+    return { ...node, sig: signNode(node, secretKey!) };
   });
   const formats = jest.spyOn(marketFormat, "formatPriceUsd");
   const verifies = jest.spyOn(signing, "verifyNode");
