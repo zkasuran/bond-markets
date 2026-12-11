@@ -4,6 +4,8 @@
 import type { BondNode, MessageType } from "./node";
 import { isTokenCardPayload, type TokenCardPayload } from "./token-card";
 import { isWatchPayload, type WatchPayload } from "./watch";
+import { isSettlePayload, type SettlePayload } from "./settle";
+import type { FiatAmount } from "../settle/fiat";
 
 /** Prose from a human or agent. Markdown allowed. */
 export interface TextPayload {
@@ -128,6 +130,10 @@ export interface PaymentPayload {
   status: "proposed" | "pending" | "confirmed" | "failed";
   /** What the payment is for, e.g. a tip note or a skill id. */
   memo?: string;
+  /** The fiat amount and rate approved before the wallet prompt. Older receipts omit it. */
+  fiat?: FiatAmount;
+  /** For bill repayments the signed parent and this id both identify the request. */
+  settleId?: string;
 }
 
 /** MessageType -> payload shape. The one place the mapping lives. */
@@ -143,6 +149,7 @@ export interface PayloadMap {
   status: StatusPayload;
   payment: PaymentPayload;
   watch: WatchPayload;
+  settle: SettlePayload;
 }
 
 /** A node narrowed to a single message type, so payload is precisely typed. */
@@ -201,6 +208,8 @@ export function isValidPayload(type: MessageType, payload: unknown): boolean {
         typeof p.from === "string" &&
         typeof p.to === "string"
       );
+    case "settle":
+      return isSettlePayload(payload);
     default:
       return false;
   }

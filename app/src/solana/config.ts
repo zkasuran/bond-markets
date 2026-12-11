@@ -13,10 +13,9 @@ export const DEVNET_RPC = "https://api.devnet.solana.com";
 export const MAINNET_RPC = "https://api.mainnet-beta.solana.com";
 
 /** Devnet USDC. 6 decimals, the standard for USDC on every cluster. */
-export const USDC_DEVNET_MINT = "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU";
+export { USDC_DEVNET_MINT, USDC_DECIMALS } from "./usdc-amount";
 /** Mainnet USDC, used only to price and label Jupiter quotes. */
 export const USDC_MAINNET_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
-export const USDC_DECIMALS = 6;
 
 /** SKR, Seeker's token on Solana. A classic SPL Token (owner TokenkegQfe...), 6 decimals,
  *  mainnet only: it does not exist on devnet. Bond reads it live from mainnet for a holder

@@ -26,6 +26,9 @@ import { TypingDots } from "@/components/motion/Ambient";
 import { ellipsify } from "@/utils/ellipsify";
 import { parseMarkdownLite } from "./markdown";
 import { TokenCard } from "./TokenCard";
+import { SettleCard } from "@/settle/SettleCard";
+import { RateNote } from "@/settle/fields";
+import { isFiatAmount } from "@/settle/fiat";
 import {
   paymentView,
   toolCallView,
@@ -135,6 +138,8 @@ export const MessageNode = memo(function MessageNode({
           </Txt>
         ) : isType(node, "token_card") ? (
           <TokenCard payload={node.payload} quote={tokenQuote} />
+        ) : node.type === "settle" ? (
+          <SettleCard request={node} />
         ) : isPayment ? (
           <PaymentReceipt node={node} />
         ) : isTool ? (
@@ -283,6 +288,10 @@ function PaymentReceipt({ node }: { node: BondNode }) {
         </View>
 
         <View style={{ gap: 3, paddingTop: space[1], borderTopWidth: 1, borderTopColor: c.border }}>
+          {isFiatAmount(node.payload.fiat) ? <View style={{ gap: space[1] }}>
+            <Txt variant="callout">{node.payload.fiat.amount} {node.payload.fiat.currency}</Txt>
+            <RateNote rate={node.payload.fiat} />
+          </View> : null}
           <PartyRow label="From" value={v.fromShort} />
           <PartyRow label="To" value={v.toShort} />
           {v.memo ? <PartyRow label="Memo" value={v.memo} /> : null}

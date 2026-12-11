@@ -18,6 +18,8 @@ import { PresenceDot } from "@/components/ui/PresenceDot";
 import { ThreadList } from "@/components/thread/ThreadList";
 import { Composer } from "@/components/thread/Composer";
 import { PaySheet } from "@/components/thread/PaySheet";
+import type { FiatAmount } from "@/settle/fiat";
+import { billMembers } from "@/settle/ledger";
 import { lastPaymentCounterparty } from "@/components/thread/receipt";
 import { BondMark } from "@/components/motion/BondMark";
 import { PressableScale } from "@/components/motion/PressableScale";
@@ -76,10 +78,12 @@ export default function RoomScreen() {
   const members = useBond((s) => s.members[rid]) ?? EMPTY;
   const streaming = useBond((s) => s.streaming);
   const walletAddress = useWallet((s) => s.connectedAddress);
+  const selfDid = useBond((s) => s.identity?.did);
 
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [replyTo, setReplyTo] = useState<BondNode | null>(null);
   const [payOpen, setPayOpen] = useState(false);
+  const people = useMemo(() => payOpen ? billMembers(members, nodes) : [], [payOpen, members, nodes]);
   // Nodes already in the room when it opened render in place; only new ones animate in,
   // so opening a long thread is instant and a fresh message still lands with life.
   const [initialIds] = useState(() => new Set(nodes.map((n) => n.id)));
@@ -114,9 +118,9 @@ export default function RoomScreen() {
     setReplyTo((current) => current?.id === parentId ? null : current);
   };
 
-  const sendPayment = async (toAddress: string, uiAmount: string, memo?: string) => {
+  const sendPayment = async (toAddress: string, uiAmount: string, memo?: string, fiat?: FiatAmount) => {
     const parentId = replyTo?.id ?? null;
-    await useBond.getState().sendPayment(rid, parentId, toAddress, uiAmount, memo);
+    await useBond.getState().sendPayment(rid, parentId, toAddress, uiAmount, memo, fiat ? { fiat } : undefined);
     setReplyTo(null);
   };
 
@@ -266,14 +270,19 @@ export default function RoomScreen() {
         />
       </KeyboardAvoidingView>
 
-      <PaySheet
-        key={payOpen ? "pay-open" : "pay-closed"}
-        visible={payOpen}
+      {payOpen ? <PaySheet
+        visible
         defaultRecipient={defaultRecipient}
         selfAddress={walletAddress}
+        members={people}
+        selfDid={selfDid}
+        onSplit={async (bill) => {
+          await useBond.getState().postSettle(rid, replyTo?.id ?? null, bill);
+          setReplyTo(null);
+        }}
         onSubmit={sendPayment}
         onClose={() => setPayOpen(false)}
-      />
+      /> : null}
     </Screen>
   );
 }
