@@ -7,6 +7,11 @@ export const MARKET_ATTRIBUTION = {
 
 export const MARKET_SCREEN_PRESETS = ["liquid_movers", "fresh_but_liquid", "big_volume"] as const;
 export type MarketScreenPreset = (typeof MARKET_SCREEN_PRESETS)[number];
+export const MARKET_CHART_TIMEFRAMES = ["15m", "1h", "4h", "1d"] as const;
+export type MarketChartTimeframe = (typeof MARKET_CHART_TIMEFRAMES)[number];
+export const MAX_MARKET_CANDLES = 1_000;
+export const MARKET_SPARK_POINTS = 48;
+export const MAX_UNIX_SECONDS = 253_402_300_799;
 
 export class InvalidMarketResponse extends Error {
   constructor() {
@@ -113,7 +118,18 @@ const readToken = object({
   marketCapUsd: nullableDecimal,
   topPool: nullable(object(poolFields)),
   gtScore: nullableNumber,
+  spark: array(decimal, MARKET_SPARK_POINTS),
 });
+
+export type MarketCandle = [time: number, open: string, high: string, low: string, close: string, volume: string];
+
+function readCandle(value: unknown): MarketCandle {
+  if (!Array.isArray(value) || value.length !== 6) throw new InvalidMarketResponse();
+  const [time, open, high, low, close, volume] = value;
+  if (!Number.isSafeInteger(time) || time < 0 || time > MAX_UNIX_SECONDS) throw new InvalidMarketResponse();
+  return [time, decimal(open), decimal(high), decimal(low), decimal(close), decimal(volume)];
+}
+
 const readSearchResult = object({
   ...tokenFields, priceUsd: nullableDecimal, liquidityUsd: nullableDecimal, poolAddress: nullable(address),
 });
@@ -167,6 +183,13 @@ const readStock = object({
 export const MAX_PRICE_ADDRESSES = 30;
 export const readMarketPrices = object({ ...meta, prices: array(readPrice, MAX_PRICE_ADDRESSES) });
 export const readMarketToken = object({ ...meta, token: readToken });
+export const readMarketOhlcv = object({
+  ...meta, address, tf: literal(...MARKET_CHART_TIMEFRAMES), candles: array(readCandle, MAX_MARKET_CANDLES),
+});
+export const MARKET_PRICE_AT_INTERVALS = { "1m": 60, "5m": 300, "15m": 900 } as const;
+export const readMarketPriceAt = object({
+  priceUsd: decimal, at: timestamp, tf: literal("1m", "5m", "15m"), poolAddress: address,
+});
 export const readMarketSearch = object({ ...meta, results: array(readSearchResult, 21) });
 export const readMarketSafety = object({
   ...meta, address, symbol: nullableText, verdict: safetyLevel, reasons: array(readSafetyReason, 32), facts: readSafetyFacts,
@@ -177,6 +200,8 @@ export const readMarketStocks = object({ ...meta, stocks: array(readStock, 100) 
 
 export type MarketPricesResponse = ReturnType<typeof readMarketPrices>;
 export type MarketTokenResponse = ReturnType<typeof readMarketToken>;
+export type MarketOhlcvResponse = ReturnType<typeof readMarketOhlcv>;
+export type MarketPriceAtResponse = ReturnType<typeof readMarketPriceAt>;
 export type MarketSearchResponse = ReturnType<typeof readMarketSearch>;
 export type MarketSafetyResponse = ReturnType<typeof readMarketSafety>;
 export type MarketPoolListResponse = ReturnType<typeof readMarketPools>;

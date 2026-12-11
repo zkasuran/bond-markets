@@ -1,6 +1,8 @@
 import prices from "../../../../server/test/contracts/market-prices.json";
 import token from "../../../../server/test/contracts/market-token.json";
 import search from "../../../../server/test/contracts/market-search.json";
+import ohlcv from "../../../../server/test/contracts/market-ohlcv.json";
+import priceAt from "../../../../server/test/contracts/market-price-at.json";
 import safety from "../../../../server/test/contracts/market-safety.json";
 import trending from "../../../../server/test/contracts/market-trending.json";
 import newPools from "../../../../server/test/contracts/market-new.json";
@@ -16,6 +18,7 @@ const mint = token.token.address;
 const pool = token.token.topPool.address;
 const otherMint = safety.address;
 const priceMints = prices.prices.map(({ address }) => address);
+const quoteTime = 1796970507;
 
 function fakeGateway(serveMarket: (path: string, init: RequestInit) => Response | Promise<Response>) {
   const calls: { path: string; auth: string | null }[] = [];
@@ -44,6 +47,8 @@ it("requests every market route with a shared device session and preserves every
   const responses = {
     [`market/prices?addresses=${priceMints.join(",")}`]: prices,
     [`market/token/${mint}`]: token,
+    [`market/token/${mint}/ohlcv?tf=1h&limit=3`]: ohlcv,
+    [`market/price-at?address=${mint}&ts=${quoteTime}`]: priceAt,
     "market/search?q=JUP": search,
     [`market/token/${otherMint}/safety`]: safety,
     "market/trending": trending,
@@ -58,13 +63,21 @@ it("requests every market route with a shared device session and preserves every
     return Response.json(responses[path]);
   });
   const received = await Promise.all([
-    client.prices([mint, ...[...priceMints].reverse()]), client.token(mint), client.search(" $JUP "),
+    client.prices([mint, ...[...priceMints].reverse()]), client.token(mint),
+    client.ohlcv(mint, "1h", 3), client.priceAt(mint, new Date(quoteTime * 1_000).toISOString()), client.search(" $JUP "),
     client.safety(otherMint), client.trending(), client.newPools(), client.screen("big_volume"), client.stocks(),
   ]);
   expect(received).toStrictEqual(Object.values(responses));
   expect(calls.map(({ path }) => path).sort()).toEqual(Object.keys(responses).sort());
   expect(new Set(calls.map(({ auth }) => auth))).toEqual(new Set(["Bearer test-session-1"]));
   expect(minted()).toBe(1);
+});
+
+it("rejects a history response outside the requested candle or chart window", async () => {
+  const { client } = fakeGateway((path) => Response.json(path.startsWith("market/price-at") ? priceAt : ohlcv));
+  await expect(client.priceAt(mint, quoteTime + 60)).rejects.toMatchObject({ code: "bad_response" });
+  await expect(client.ohlcv(mint, "15m", 3)).rejects.toMatchObject({ code: "bad_response" });
+  await expect(client.ohlcv(mint, "1h", 2)).rejects.toMatchObject({ code: "bad_response" });
 });
 
 it("resolves a pool by its address without accepting an unrelated search result", async () => {
@@ -126,7 +139,7 @@ it("rejects a non-JSON response and caps JSON streamed without a length header",
   await expect(nonJson.client.token(mint)).rejects.toMatchObject({ code: "bad_response" });
   const cancel = jest.fn();
   const large = fakeGateway(() => new Response(new ReadableStream<Uint8Array>({
-    start: (controller) => controller.enqueue(new Uint8Array((1 << 20) + 1)),
+    start: (controller) => controller.enqueue(new Uint8Array((2 << 20) + 1)),
     cancel,
   }), { headers: { "content-type": "application/json" } }));
   await expect(large.client.token(mint)).rejects.toMatchObject({ code: "bad_response" });

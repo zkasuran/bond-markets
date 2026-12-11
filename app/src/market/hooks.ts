@@ -2,8 +2,10 @@ import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { bondGatewayBaseUrl } from "../bridge/net";
 import { useBond } from "../state/store";
-import { createMarketClient, MarketClientError, normalizePriceAddresses, normalizeSearchTerm, type MarketClient } from "./client";
-import { MAX_PRICE_ADDRESSES, type MarketScreenPreset } from "./contracts";
+import {
+  createMarketClient, MarketClientError, marketUnixSeconds, normalizePriceAddresses, normalizeSearchTerm, type MarketClient,
+} from "./client";
+import { MARKET_SPARK_POINTS, MAX_PRICE_ADDRESSES, type MarketChartTimeframe, type MarketScreenPreset } from "./contracts";
 import { isSolanaAddress } from "./reference";
 
 const PRICE_FRESH_MS = 15_000;
@@ -42,6 +44,19 @@ export function useMarketPrices(addresses: readonly string[]) {
 export function useMarketToken(address?: string | null) {
   const mint = address ?? "";
   return useMarketQuery(["token", mint], TOKEN_FRESH_MS, (client, signal) => client.token(mint, signal), isSolanaAddress(mint));
+}
+
+export function useMarketOhlcv(address: string | null, timeframe: MarketChartTimeframe, limit = MARKET_SPARK_POINTS) {
+  const mint = address ?? "";
+  return useMarketQuery(["ohlcv", mint, timeframe, limit], TOKEN_FRESH_MS,
+    (client, signal) => client.ohlcv(mint, timeframe, limit, signal), isSolanaAddress(mint));
+}
+
+export function useMarketPriceAt(address: string | null, timestamp: number | string) {
+  const mint = address ?? "";
+  const seconds = marketUnixSeconds(timestamp);
+  return useMarketQuery(["price-at", mint, seconds], SAFETY_FRESH_MS,
+    (client, signal) => client.priceAt(mint, timestamp, signal), seconds !== null && isSolanaAddress(mint));
 }
 
 export function useMarketSafety(address?: string | null) {

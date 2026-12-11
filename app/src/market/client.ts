@@ -2,27 +2,36 @@ import { allowBearer, bondGatewayBaseUrl, getStreamingFetch, joinUrl } from "../
 import { invalidateSession, sessionToken, type SessionSigner } from "../bridge/session";
 import {
   InvalidMarketResponse,
+  MARKET_CHART_TIMEFRAMES,
+  MARKET_PRICE_AT_INTERVALS,
   MARKET_SCREEN_PRESETS,
+  MARKET_SPARK_POINTS,
+  MAX_MARKET_CANDLES,
   MAX_PRICE_ADDRESSES,
+  MAX_UNIX_SECONDS,
+  readMarketOhlcv,
   readMarketPools,
+  readMarketPriceAt,
   readMarketPrices,
   readMarketSafety,
   readMarketScreen,
   readMarketSearch,
   readMarketStocks,
   readMarketToken,
+  type MarketChartTimeframe,
   type MarketScreenPreset,
 } from "./contracts";
 import { isSolanaAddress } from "./reference";
 
 const REQUEST_TIMEOUT_MS = 25_000;
-const MAX_RESPONSE_BYTES = 1 << 20;
+const MAX_RESPONSE_BYTES = 2 << 20;
 const MAX_SEARCH_LENGTH = 100;
 const ERROR_MESSAGES = {
   configuration: "Check the Bond server address and try again.",
   session: "Could not open a Bond session. Try again once Bond is ready.",
   bad_request: "Check the market request and try again.",
   not_found: "Market data was not found. Check the token and try again.",
+  no_candle: "No price was found at that time. Try another time.",
   rate_limited: "Market data is rate limited. Try again shortly.",
   upstream: "Market data is temporarily unavailable. Try again shortly.",
   timeout: "Market data took too long. Try again shortly.",
@@ -53,7 +62,8 @@ function cancelBody(body: ReadableStream<Uint8Array> | ReadableStreamDefaultRead
 
 async function readJson(response: Response, signal: AbortSignal): Promise<unknown> {
   const { body } = response;
-  if (!body || !response.headers.get("content-type")?.toLowerCase().startsWith("application/json")) {
+  const type = response.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase();
+  if (!body || type !== "application/json") {
     cancelBody(body);
     throw new InvalidMarketResponse();
   }
@@ -90,6 +100,17 @@ export function normalizePriceAddresses(addresses: readonly string[]): string[] 
 
 export function normalizeSearchTerm(query: string): string {
   return query.trim().replace(/^\$/, "").trim().replace(/\s+/gu, " ");
+}
+
+/** As on the server, historical lookups are keyed on an integer Unix second. */
+export function marketUnixSeconds(value: string | number): number | null {
+  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/.test(value)) {
+    const ms = Date.parse(value);
+    if (ms >= 0 && new Date(ms).toISOString().slice(0, 19) === value.slice(0, 19)) return Math.floor(ms / 1_000);
+  }
+  const seconds = typeof value === "string" && /^\d{1,12}$/.test(value) && value === value.trim() ? Number(value) : value;
+  return typeof seconds === "number" && Number.isSafeInteger(seconds) && seconds >= 0 && seconds <= MAX_UNIX_SECONDS
+    ? seconds : null;
 }
 
 function checkedAddress(address: string): string {
@@ -179,6 +200,30 @@ export function createMarketClient({ signer, baseUrl = bondGatewayBaseUrl() }: M
     async token(address: string, signal?: AbortSignal) {
       const result = await get(`token/${checkedAddress(address)}`, readMarketToken, signal);
       if (result.token.address !== address) throw new MarketClientError("bad_response");
+      return result;
+    },
+
+    async ohlcv(address: string, timeframe: MarketChartTimeframe = "1h", limit = MARKET_SPARK_POINTS, signal?: AbortSignal) {
+      if (!MARKET_CHART_TIMEFRAMES.includes(timeframe) || !Number.isInteger(limit) || limit < 1 || limit > MAX_MARKET_CANDLES) {
+        throw new MarketClientError("bad_request");
+      }
+      const result = await get(`token/${checkedAddress(address)}/ohlcv?tf=${timeframe}&limit=${limit}`, readMarketOhlcv, signal);
+      if (result.address !== address || result.tf !== timeframe || result.candles.length > limit) {
+        throw new MarketClientError("bad_response");
+      }
+      return result;
+    },
+
+    async priceAt(address: string, timestamp: number | string, signal?: AbortSignal) {
+      const seconds = marketUnixSeconds(timestamp);
+      if (seconds === null) throw new MarketClientError("bad_request");
+      const result = await get(`price-at?address=${checkedAddress(address)}&ts=${seconds}`, readMarketPriceAt, signal)
+        .catch((error: unknown) => {
+          if (error instanceof MarketClientError && error.code === "not_found") throw new MarketClientError("no_candle");
+          throw error;
+        });
+      const interval = MARKET_PRICE_AT_INTERVALS[result.tf];
+      if (Date.parse(result.at) !== (seconds - seconds % interval) * 1_000) throw new MarketClientError("bad_response");
       return result;
     },
 
