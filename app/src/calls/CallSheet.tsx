@@ -87,7 +87,7 @@ export function CallSheet({ token, symbol, roomId, parentId, onPosted, initialDi
       // A token detail can post to a room that has no screen or socket open yet.
       if (onPosted && await bond.openRoomSync(payload.call.room).catch(() => false)) openedRoom = payload.call.room;
       const node = await bond.postCall(payload, payload.call.room === roomId ? parentId : undefined);
-      void client.prefetchQuery(callVerificationOptions(node.payload, { did: identity.did, secretKey }));
+      void client.prefetchQuery(callVerificationOptions(node.payload, { did: identity.did, secretKey }, node.author.seekerAttestation));
       onClose();
       onPosted?.(node.roomId);
     } catch (cause) {

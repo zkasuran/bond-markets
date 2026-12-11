@@ -5,6 +5,9 @@ import { Txt } from "@/components/ui/Text";
 import { formatMarketTime, formatPriceUsd } from "@/market/format";
 import { PoweredByCoingecko } from "@/market/PoweredByCoingecko";
 import { callClusterLabel, type CallAnchor, type CallNodePayload } from "@/model/call";
+import type { Identity } from "@/model/node";
+import { SeekerStanding } from "@/seeker/SeekerStanding";
+import { useBond } from "@/state/store";
 import { explorerTxUrl } from "@/solana/explorer";
 import { useTokens } from "@/theme";
 import { useCallVerification } from "./verification";
@@ -21,10 +24,12 @@ export function CallExplorerLink({ signature, cluster }: Pick<CallAnchor, "signa
   );
 }
 
-export function CallReceipt({ payload }: { payload: CallNodePayload }) {
+export function CallReceipt({ payload, author }: { payload: CallNodePayload; author?: Identity }) {
   const { c, space } = useTokens();
   const { call, symbol, note } = payload;
-  const result = useCallVerification(payload);
+  const self = useBond((s) => s.identity?.did === call.did ? s.identity : null);
+  const member = self?.seekerAttestation ? self : author;
+  const result = useCallVerification(payload, author?.seekerAttestation);
   const verified = result.data?.status === "verified" ? result.data : undefined;
   const rejected = result.data?.status === "rejected" ? result.data : undefined;
   const direction = call.direction === "up" ? "Up" : "Down";
@@ -62,6 +67,7 @@ export function CallReceipt({ payload }: { payload: CallNodePayload }) {
         ) : null}
       </> : null}
       <CallExplorerLink signature={payload.signature} cluster={payload.cluster} />
+      {verified && member?.seekerAttestation && <SeekerStanding call={call} author={member} />}
     </Card>
   );
 }
