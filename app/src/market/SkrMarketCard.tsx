@@ -8,11 +8,12 @@ import { useTokens } from "@/theme";
 import { formatCompactUsd, formatPriceUsd, formatSignedPercent } from "./format";
 import { useMarketToken } from "./hooks";
 import { PoweredByCoingecko } from "./PoweredByCoingecko";
+import { MarketAsOf } from "./MarketAsOf";
 
 export function SkrMarketCard({ focused }: { focused: boolean }) {
   const router = useRouter();
   const { c, space, radius } = useTokens();
-  const { data, isPending, isError, refetch } = useMarketToken(SKR_MINT, focused);
+  const { data, isPending, error, isFetching, refetch } = useMarketToken(SKR_MINT, focused);
   const token = data?.token;
   const change = token?.change24hPct;
   const changeColor = change == null || Number(change) === 0 ? c.text : Number(change) > 0 ? c.verified : c.tampered;
@@ -43,11 +44,11 @@ export function SkrMarketCard({ focused }: { focused: boolean }) {
           ))}
         </View>
       ) : null}
-      {data?.stale || (token && isError) ? <Txt variant="caption" color={c.warning}>Showing the last available SKR quote.</Txt> : null}
-      {isError ? (
+      {data && (data.stale || error) ? <MarketAsOf asOf={data.asOf} cached /> : null}
+      {error || data?.stale ? (
         <View style={{ gap: space[1] }}>
-          <Txt variant="caption" color={c.tampered} accessibilityRole="alert">Could not refresh the SKR quote. Try again.</Txt>
-          <Button title="Retry SKR quote" variant="ghost" onPress={() => void refetch()} />
+          {error ? <Txt variant="caption" color={c.tampered} accessibilityRole="alert">{error.message}</Txt> : null}
+          <Button title="Retry SKR quote" variant="ghost" loading={isFetching} onPress={() => void refetch()} />
         </View>
       ) : null}
       <PoweredByCoingecko />

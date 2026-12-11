@@ -50,7 +50,8 @@ export function MarketDiscovery({ renderRow }: { renderRow: (token: MarketRowTok
           ))}
         </View>
       ) : null}
-      <MarketTokenList pending={query.isPending} error={query.error} retry={() => void query.refetch()} empty="No pools to show. Try another list.">
+      <MarketTokenList pending={query.isPending} error={query.error} snapshot={query.data}
+        retry={() => void query.refetch()} empty="No pools to show. Try another list.">
         {query.data?.pools.map((pool) => renderRow({
           ...pool.baseToken, poolName: pool.name, priceUsd: pool.priceUsd, change24hPct: pool.change24hPct,
         }, pool.address))}

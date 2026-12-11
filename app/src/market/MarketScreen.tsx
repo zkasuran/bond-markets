@@ -28,11 +28,11 @@ export default function MarketScreen() {
   const mints = watched.map(({ address }) => address);
   const quotes = useWatchPrices(mints, focused);
 
-  function renderRow(token: MarketRowToken, key: string) {
+  function renderRow(token: MarketRowToken, key: string, cachedAsOf?: string) {
     const saved = mints.includes(token.address);
     const label = marketTokenLabel(token);
     return (
-      <MarketTokenRow key={key} token={token} onShare={setShared} action={{
+      <MarketTokenRow key={key} token={token} cachedAsOf={cachedAsOf} onShare={setShared} action={{
         icon: saved ? "star" : "star-outline",
         label: saved ? `Remove ${label} from your watchlist` : `Add ${label} to your watchlist`,
         onPress: () => {
@@ -65,7 +65,6 @@ export default function MarketScreen() {
         <View style={{ gap: space[3] }}>
           <Txt variant="title" accessibilityRole="header">Your watchlist</Txt>
           {watchError ? <Txt variant="caption" color={c.tampered} accessibilityRole="alert">{watchError}</Txt> : null}
-          {quotes.stale ? <Txt variant="caption" color={c.warning}>Showing the last available quotes.</Txt> : null}
           <MarketTokenList
             empty="Star a token from search or Discover to watch it here."
             pending={focused && watched.length > 0 && quotes.pending && quotes.prices.size === 0}
@@ -74,7 +73,7 @@ export default function MarketScreen() {
           >
             {watched.map((token) => {
               const quote = quotes.prices.get(token.address);
-              return renderRow({ ...token, priceUsd: quote?.priceUsd ?? null, change24hPct: quote?.change24hPct }, token.address);
+              return renderRow({ ...token, priceUsd: quote?.priceUsd ?? null, change24hPct: quote?.change24hPct }, token.address, quote?.cachedAsOf);
             })}
           </MarketTokenList>
         </View>

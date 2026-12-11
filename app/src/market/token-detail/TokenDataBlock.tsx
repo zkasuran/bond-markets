@@ -7,6 +7,7 @@ import { Txt } from "@/components/ui/Text";
 import { useTokens } from "@/theme";
 import { PoweredByCoingecko } from "../PoweredByCoingecko";
 import { MarketClientError } from "../client";
+import { MarketAsOf } from "../MarketAsOf";
 import type { MarketMeta } from "../contracts";
 
 export const figures: TextStyle = { fontVariant: ["tabular-nums"] };
@@ -41,9 +42,7 @@ export function TokenDataBlock<T extends MarketMeta>({ label, skeletonHeight, qu
       <Txt variant="heading" accessibilityRole="header">{label}</Txt>
       {controls}
       {data ? children(data) : !error ? <TokenSkeleton label={`Loading ${label.toLowerCase()}`} height={skeletonHeight} /> : null}
-      {data && (data.stale || error) ? (
-        <Txt variant="caption" color={c.warning}>{`Last update: ${quoteTime(data.asOf)}`}</Txt>
-      ) : null}
+      {data && (data.stale || error) ? <MarketAsOf asOf={data.asOf} cached /> : null}
       {error ? (
         <Txt variant="caption" color={c.tampered} accessibilityLiveRegion="polite">
           {error instanceof MarketClientError ? error.message : "Could not load this data. Try again."}

@@ -5,6 +5,7 @@ import { CallAction } from "@/calls/CallSheet";
 import { Txt } from "@/components/ui/Text";
 import { formatCompactUsd, formatMarketTime, formatPriceUsd, priceChangePercent } from "@/market/format";
 import { useMarketSafety, useMarketToken, type VisibleMarketQuote } from "@/market/hooks";
+import { MarketAsOf } from "@/market/MarketAsOf";
 import { PoweredByCoingecko } from "@/market/PoweredByCoingecko";
 import { PercentChange, Sparkline } from "@/market/PriceFigures";
 import { tokenSafetyRoute } from "@/market/safety/route";
@@ -32,7 +33,8 @@ export function TokenCard({ payload, quote, roomId, nodeId }: {
   const pool = token?.topPool;
   const verdict = safety.data?.verdict;
   const pending = !quote || quote.pending;
-  const needsRetry = quote && ((!pending && !price) || quote.stale || details.isError || details.data?.stale || safety.isError);
+  const error = quote?.error ?? details.error ?? safety.error;
+  const needsRetry = quote && ((!pending && !price) || error || quote.stale || details.data?.stale || safety.data?.stale);
   const change = quote?.asOf && quote.asOf >= payload.snapshotAt ? priceChangePercent(price?.priceUsd, payload.snapshotPriceUsd) : null;
   const stats = [
     ["Liquidity", formatCompactUsd(price?.liquidityUsd ?? token?.liquidityUsd)],
@@ -62,10 +64,10 @@ export function TokenCard({ payload, quote, roomId, nodeId }: {
             ) : null}
           </View>
           <View>
-            <Txt variant="label" muted>{quote?.stale ? "Last quote" : "Live price"}</Txt>
+            <Txt variant="label" muted>{quote?.stale ? (price ? "Last quote" : "Price unavailable") : "Live price"}</Txt>
             {pending ? <View accessibilityLabel="Loading price" style={{ width: "58%", height: 26, borderRadius: 4, backgroundColor: c.surfaceSunken }} />
               : <Txt variant="title" style={figures}>{formatPriceUsd(price?.priceUsd)}</Txt>}
-            {quote?.asOf && price ? <Txt variant="caption" muted>{formatMarketTime(quote.asOf)}</Txt> : null}
+            {quote?.asOf && price ? <MarketAsOf asOf={quote.asOf} cached={quote.stale} /> : null}
           </View>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[2] }}>
             <PercentChange label="Since posted" value={change} />
@@ -84,6 +86,8 @@ export function TokenCard({ payload, quote, roomId, nodeId }: {
           <Txt variant="caption" muted numberOfLines={2}>
             {`Top pool: ${pool ? [pool.name || shortMiddle(pool.address), pool.dex].filter(Boolean).join(" · ") : "N/A"}`}
           </Txt>
+          {details.data && (details.data.stale || details.error) ? <MarketAsOf asOf={details.data.asOf} cached /> : null}
+          {safety.data && (safety.data.stale || safety.error) ? <MarketAsOf asOf={safety.data.asOf} cached /> : null}
           <View style={{ paddingTop: space[2], borderTopWidth: 1, borderTopColor: c.border }}>
             <Txt variant="caption" style={figures}>{`Posted price ${formatPriceUsd(payload.snapshotPriceUsd)}`}</Txt>
             <Txt variant="caption" muted>{formatMarketTime(payload.snapshotAt)}</Txt>
@@ -91,6 +95,7 @@ export function TokenCard({ payload, quote, roomId, nodeId }: {
         </Pressable>
         <Txt variant="caption" color={c.brand} accessibilityRole="link" testID="open-token-card-safety"
           onPress={() => router.push(tokenSafetyRoute(payload.address, { roomId, parentId: nodeId }))}>Check token safety</Txt>
+        {error ? <Txt variant="caption" color={c.warning} accessibilityLiveRegion="polite">{error.message}</Txt> : null}
         {needsRetry ? (
           <Txt accessibilityRole="button" variant="caption" color={c.brand} onPress={() => {
             quote.retry(); void details.refetch(); void safety.refetch();

@@ -17,7 +17,7 @@ import { generateKeypair } from "../../identity/keys";
 import { verifyNode } from "../../identity/sign";
 import { useBond } from "../../state/store";
 import { MemoryStorage } from "../../store/memory";
-import { formatCompactUsd, formatPriceUsd, formatSignedPercent } from "../format";
+import { formatCompactUsd, formatMarketTime, formatPriceUsd, formatSignedPercent } from "../format";
 import { readPersonalWatchlist } from "../personal-watchlist";
 import { RoomWatchlist } from "../RoomWatchlist";
 import { roomWatchlist } from "../room-watchlist";
@@ -44,6 +44,8 @@ let streamSignal: AbortSignal | undefined;
 let cancelled: jest.Mock;
 let requests: string[];
 let streamAvailable: boolean;
+let cachedQuotes: boolean;
+let trendingFailure: number | undefined;
 
 beforeEach(() => {
   jest.useFakeTimers();
@@ -52,6 +54,8 @@ beforeEach(() => {
   mockNavigate.mockClear();
   requests = [];
   streamAvailable = false;
+  cachedQuotes = false;
+  trendingFailure = undefined;
   cancelled = jest.fn();
   storage = new MemoryStorage();
   queryClient = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity } } });
@@ -66,9 +70,10 @@ beforeEach(() => {
     if (path === "/session") return Response.json({ token: "test-session", expiresAt: Date.now() + 3_600_000 });
     if (init?.headers?.authorization !== "Bearer test-session") throw new Error(`Missing a Bond session for ${path}`);
     requests.push(path);
+    if (path === "/market/trending" && trendingFailure) return Response.json({ error: "upstream" }, { status: trendingFailure });
     if (path.startsWith("/market/prices?addresses=")) {
       const mints = path.split("=")[1].split(",");
-      return Response.json({ ...prices, prices: prices.prices.filter(({ address }) => mints.includes(address)) });
+      return Response.json({ ...prices, stale: cachedQuotes, prices: prices.prices.filter(({ address }) => mints.includes(address)) });
     }
     if (path.startsWith("/market/stream?addresses=")) {
       if (!streamAvailable) return new Response(null, { status: 503 });
@@ -81,13 +86,13 @@ beforeEach(() => {
       return streamResponse;
     }
     if (path.startsWith("/market/screen?preset=")) return Response.json({ ...screener, preset: path.split("=")[1] });
-    const responses = new Map<string, unknown>([
+    const responses = new Map<string, object>([
       ["/market/trending", trending], ["/market/new", fresh], ["/market/search?q=JUP", search], [`/market/token/${jup}`, token],
       [`/market/token/${skr.token.address}`, skr],
     ]);
     const response = responses.get(path);
     if (!response) throw new Error(`Unexpected request: ${path}`);
-    return Response.json(response);
+    return Response.json({ ...response, stale: cachedQuotes });
   });
 });
 
@@ -179,6 +184,35 @@ it("renders the watchlist and each discover view from contracts with signed chan
   ]);
   expect(text()).toContain(screener.pools[0].name);
   expect(text().match(/Powered by Coingecko API/g)).toHaveLength(3);
+});
+
+it("shows original cache times with the watchlist and discovery quotes", async () => {
+  cachedQuotes = true;
+  useBond.setState({ personalWatchlist: [{ address: bonk, symbol: "BONK" }] });
+  await render();
+  expect(text()).toContain(formatPriceUsd(prices.prices[0].priceUsd));
+  expect(text()).toContain(`Cached as of ${formatMarketTime(prices.asOf)}`);
+  expect(text()).toContain(trending.pools[0].name);
+  expect(text()).toContain(`Cached as of ${formatMarketTime(trending.asOf)}`);
+});
+
+it("backs off a transient GET and keeps its last values when a refresh is rate limited", async () => {
+  trendingFailure = 502;
+  await render();
+  await advance(500);
+  const attempts = () => requests.filter((path) => path === "/market/trending");
+  expect(attempts()).toHaveLength(1);
+  trendingFailure = undefined;
+  await advance(1_000);
+  expect(attempts()).toHaveLength(2);
+  expect(text()).toContain(trending.pools[0].name);
+  trendingFailure = 429;
+  await act(async () => { void queryClient.invalidateQueries({ queryKey: ["market", bondGatewayBaseUrl(), useBond.getState().identity?.did, "trending"] }); });
+  await advance(2_000);
+  expect(attempts()).toHaveLength(3);
+  expect(text()).toContain("Market data is rate limited");
+  expect(text()).toContain(`Cached as of ${formatMarketTime(trending.asOf)}`);
+  expect(text()).toContain(trending.pools[0].name);
 });
 
 it("autocompletes a cashtag, opens the selected mint and persists its personal watch toggle", async () => {

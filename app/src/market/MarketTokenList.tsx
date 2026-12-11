@@ -3,21 +3,26 @@ import { Pressable, View } from "react-native";
 import { Txt } from "@/components/ui/Text";
 import { useTokens } from "@/theme";
 import { PoweredByCoingecko } from "./PoweredByCoingecko";
+import { MarketAsOf } from "./MarketAsOf";
+import type { MarketMeta } from "./contracts";
 
-export function MarketTokenList({ pending, error, retry, empty, children }: {
+export function MarketTokenList({ pending, error, snapshot, retry, empty, children }: {
   pending?: boolean;
   error?: Error | null;
+  snapshot?: Pick<MarketMeta, "asOf" | "stale">;
   retry: () => void;
   empty: string;
   children?: ReactNode[];
 }) {
   const { c, space, radius } = useTokens();
+  const cachedAsOf = snapshot && (snapshot.stale || error) ? snapshot.asOf : undefined;
 
   return (
     <View style={{ gap: space[2] }}>
-      {error ? (
+      {cachedAsOf ? <MarketAsOf asOf={cachedAsOf} cached /> : null}
+      {error || cachedAsOf ? (
         <View style={{ gap: space[1] }}>
-          <Txt variant="caption" accessibilityRole="alert" color={c.tampered}>{error.message}</Txt>
+          {error ? <Txt variant="caption" accessibilityRole="alert" color={c.tampered}>{error.message}</Txt> : null}
           <Pressable accessibilityRole="button" onPress={retry} style={{ alignSelf: "flex-start", paddingVertical: space[2] }}>
             <Txt variant="callout" color={c.brand}>Try again</Txt>
           </Pressable>

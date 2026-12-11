@@ -5,6 +5,7 @@ import { Txt } from "@/components/ui/Text";
 import { useTokens } from "@/theme";
 import { ellipsify } from "@/utils/ellipsify";
 import { formatPriceUsd, formatSignedPercent } from "./format";
+import { MarketAsOf } from "./MarketAsOf";
 
 export interface MarketRowToken {
   address: string;
@@ -25,8 +26,9 @@ export function marketTokenLabel(token: MarketRowToken): string {
   return token.symbol?.trim() || token.name?.trim() || ellipsify(token.address, 5);
 }
 
-export function MarketTokenRow({ token, onShare, action }: {
+export function MarketTokenRow({ token, cachedAsOf, onShare, action }: {
   token: MarketRowToken;
+  cachedAsOf?: string;
   onShare: (token: MarketRowToken) => void;
   action: RowAction;
 }) {
@@ -49,6 +51,7 @@ export function MarketTokenRow({ token, onShare, action }: {
         <View style={{ flex: 1, minWidth: 0 }}>
           <Txt variant="callout" numberOfLines={1}>{label}</Txt>
           <Txt variant="caption" muted numberOfLines={1}>{detail}</Txt>
+          {cachedAsOf ? <MarketAsOf asOf={cachedAsOf} cached /> : null}
         </View>
         {token.priceUsd !== undefined ? (
           <View style={{ alignItems: "flex-end", maxWidth: "55%" }}>

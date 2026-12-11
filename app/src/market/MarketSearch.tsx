@@ -51,6 +51,7 @@ export function MarketSearch({ renderRow }: { renderRow: (token: MarketRowToken,
         <MarketTokenList
           pending={term !== settled || search.isPending}
           error={search.error}
+          snapshot={search.data}
           retry={() => void search.refetch()}
           empty="No tokens match. Try a different symbol or paste a mint."
         >

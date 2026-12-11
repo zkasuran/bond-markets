@@ -1,10 +1,12 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { AppState } from "react-native";
+import { isOffline, onNetworkChange } from "@/utils/network-state";
 import { normalizePriceAddresses, type MarketClient } from "./client";
 import type { MarketPriceEvent } from "./contracts";
 import { useMarketPrices, useMarketSession } from "./hooks";
 
 const STREAM_RETRY_MS = 30_000;
+const MAX_STREAM_RETRY_MS = 120_000;
 const QUOTE_SILENCE_MS = 45_000;
 
 interface Tick {
@@ -25,6 +27,7 @@ export function useWatchPrices(addresses: readonly string[], visible: boolean) {
   const [feed, setFeed] = useState<Feed>();
   const key = normalizePriceAddresses(addresses).join(",");
   const active = visible && foreground && ready && key.length > 0;
+  const offline = useSyncExternalStore(onNetworkChange, isOffline, () => false);
 
   useEffect(() => {
     const listener = AppState.addEventListener("change", (state) => setForeground(state === "active"));
@@ -32,13 +35,18 @@ export function useWatchPrices(addresses: readonly string[], visible: boolean) {
   }, []);
 
   useEffect(() => {
-    if (!active) return;
+    if (!active || offline) return;
     const controller = new AbortController();
     const mints = key.split(",");
     const ticks = new Map<string, Tick>();
     let retry: ReturnType<typeof setTimeout> | undefined;
+    let retryDelay = STREAM_RETRY_MS;
     let freshness: ReturnType<typeof setTimeout> | undefined;
-    const publish = (current: boolean) => setFeed({ client, key, ticks: new Map(ticks), current });
+    const publish = (current: boolean) => {
+      const snapshot = new Map(ticks);
+      setFeed((previous) => ({ client, key, current,
+        ticks: snapshot.size === 0 && previous?.client === client && previous.key === key ? previous.ticks : snapshot }));
+    };
 
     function markFreshness() {
       clearTimeout(freshness);
@@ -53,6 +61,7 @@ export function useWatchPrices(addresses: readonly string[], visible: boolean) {
         await client.streamPrices(mints, controller.signal, (event) => {
           const previous = ticks.get(event.address);
           if (previous && (event.at < previous.event.at || (event.at === previous.event.at && event.priceUsd === previous.event.priceUsd))) return;
+          retryDelay = STREAM_RETRY_MS;
           ticks.set(event.address, { event, receivedAt: Date.now() });
           markFreshness();
         });
@@ -62,7 +71,8 @@ export function useWatchPrices(addresses: readonly string[], visible: boolean) {
       if (controller.signal.aborted) return;
       clearTimeout(freshness);
       publish(false);
-      retry = setTimeout(() => void connect(), STREAM_RETRY_MS);
+      retry = setTimeout(() => void connect(), retryDelay);
+      retryDelay = Math.min(retryDelay * 2, MAX_STREAM_RETRY_MS);
     }
 
     publish(false);
@@ -72,23 +82,28 @@ export function useWatchPrices(addresses: readonly string[], visible: boolean) {
       clearTimeout(retry);
       clearTimeout(freshness);
     };
-  }, [active, client, key]);
+  }, [active, client, key, offline]);
 
   const live = active && feed?.client === client && feed.key === key ? feed : undefined;
-  const quote = useMarketPrices(active ? addresses : [], !live?.current);
-  const prices = new Map<string, { priceUsd: string; change24hPct: string | null }>();
-  for (const price of quote.data?.prices ?? []) prices.set(price.address, price);
+  const streaming = !offline && !!live?.current;
+  const quote = useMarketPrices(active ? addresses : [], !streaming);
+  const prices = new Map<string, { priceUsd: string; change24hPct: string | null; cachedAsOf?: string }>();
+  const batch = quote.data;
+  if (batch) {
+    const cachedAsOf = batch.stale || quote.error || offline ? batch.asOf : undefined;
+    for (const price of batch.prices) prices.set(price.address, { ...price, cachedAsOf });
+  }
   for (const { event } of live?.ticks.values() ?? []) {
     const snapshot = prices.get(event.address);
     if (!snapshot || !quote.data || event.at >= quote.data.asOf) {
-      prices.set(event.address, { priceUsd: event.priceUsd, change24hPct: snapshot?.change24hPct ?? null });
+      prices.set(event.address, { priceUsd: event.priceUsd, change24hPct: snapshot?.change24hPct ?? null,
+        cachedAsOf: streaming ? undefined : event.at });
     }
   }
   return {
     prices,
     pending: quote.isPending,
-    error: live?.current ? null : quote.error,
-    stale: !live?.current && !!quote.data && (quote.data.stale || quote.isError),
+    error: streaming ? null : quote.error,
     refetch: quote.refetch,
   };
 }

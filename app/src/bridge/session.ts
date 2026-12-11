@@ -27,6 +27,20 @@ export interface DeviceSession {
   expiresAt: number;
 }
 
+export class DeviceSessionHttpError extends Error {
+  constructor(readonly status: number) {
+    super(`Bond session request failed (${status})`);
+  }
+}
+
+async function sessionJson(response: Response): Promise<unknown> {
+  if (!response.ok) {
+    void response.body?.cancel().catch(() => undefined);
+    throw new DeviceSessionHttpError(response.status);
+  }
+  return response.json();
+}
+
 async function mint(baseUrl: string, signer: SessionSigner): Promise<DeviceSession | undefined> {
   const f = getStreamingFetch();
   const controller = new AbortController();
@@ -34,8 +48,7 @@ async function mint(baseUrl: string, signer: SessionSigner): Promise<DeviceSessi
   const timer = setTimeout(() => controller.abort(), MINT_TIMEOUT_MS);
   try {
     const ch = await f(joinUrl(baseUrl, "session/challenge"), { method: "GET", signal });
-    if (!ch.ok) return undefined;
-    const { challenge } = (await ch.json()) as { challenge?: unknown };
+    const challenge = ((await sessionJson(ch)) as { challenge?: unknown } | null)?.challenge;
     if (signal.aborted || typeof challenge !== "string") return undefined;
     const signature = base64urlnopad.encode(signBytes(sessionMessage(signer.did, challenge), signer.secretKey));
     const res = await f(joinUrl(baseUrl, "session"), {
@@ -44,9 +57,8 @@ async function mint(baseUrl: string, signer: SessionSigner): Promise<DeviceSessi
       body: JSON.stringify({ did: signer.did, challenge, signature }),
       signal,
     });
-    if (!res.ok) return undefined;
-    const body = (await res.json()) as { token?: unknown; expiresAt?: unknown };
-    if (signal.aborted || typeof body.token !== "string" || typeof body.expiresAt !== "number") return undefined;
+    const body = (await sessionJson(res)) as { token?: unknown; expiresAt?: unknown } | null;
+    if (signal.aborted || typeof body?.token !== "string" || typeof body.expiresAt !== "number") return undefined;
     return { baseUrl, did: signer.did, token: body.token, expiresAt: body.expiresAt };
   } finally {
     clearTimeout(timer);
@@ -68,7 +80,7 @@ export function createDeviceSessions(
     }
   }
 
-  async function sessionToken(baseUrl: string, signer: SessionSigner | null, now = Date.now()) {
+  async function sessionTokenOrThrow(baseUrl: string, signer: SessionSigner | null, now = Date.now()) {
     if (!signer) return undefined;
     if (cached?.baseUrl === baseUrl && cached.did === signer.did && cached.expiresAt - REFRESH_MARGIN_MS > now) {
       return cached.token;
@@ -84,14 +96,18 @@ export function createDeviceSessions(
         }
         return session?.token;
       })
-      .catch(() => undefined)
       .finally(() => { inflight.delete(key); });
     inflight.set(key, next);
     return next;
   }
 
-  return { sessionToken, invalidateSession };
+  // Background callers can skip work on failure. Interactive reads also need the reason.
+  function sessionToken(...args: Parameters<typeof sessionTokenOrThrow>) {
+    return sessionTokenOrThrow(...args).catch(() => undefined);
+  }
+
+  return { sessionToken, sessionTokenOrThrow, invalidateSession };
 }
 
 export const deviceSessions = createDeviceSessions();
-export const { sessionToken, invalidateSession } = deviceSessions;
+export const { sessionToken, sessionTokenOrThrow, invalidateSession } = deviceSessions;

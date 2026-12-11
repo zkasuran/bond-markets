@@ -16,7 +16,8 @@ export function TokenSafety({ address }: { address: string | null }) {
   const report = query.data?.address === address ? query.data : undefined;
   const data = report && query.error ? { ...report, stale: true } : report;
   return (
-    <AddressReport title="Token safety" address={address} query={{ data, error: query.error, refetch: query.refetch }}>
+    <AddressReport title="Token safety" address={address} refreshTitle="Refresh safety check"
+      query={{ data, error: query.error, refetch: query.refetch, isFetching: query.isFetching }}>
       {data ? (
         <>
           <Card style={{ gap: space[2] }}>
@@ -30,9 +31,6 @@ export function TokenSafety({ address }: { address: string | null }) {
             <SafetyReasons reasons={data.reasons} />
           </Card>
           <SafetyNumbers facts={data.facts} />
-          {data.stale && !query.error ? (
-            <Button title="Refresh safety check" variant="secondary" onPress={() => void query.refetch()} loading={query.isFetching} />
-          ) : null}
         </>
       ) : null}
       {address ? <Button title="View token details" variant="secondary" onPress={() => router.setParams({ section: "details" })} /> : null}

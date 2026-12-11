@@ -5,16 +5,18 @@ import { Button } from "../components/ui/Button";
 import { Screen } from "../components/ui/Screen";
 import { Txt } from "../components/ui/Text";
 import { PoweredByCoingecko } from "../market/PoweredByCoingecko";
+import { MarketAsOf } from "../market/MarketAsOf";
 import { useTokens } from "../theme";
 
 interface ReportQuery {
   data?: { asOf: string; stale: boolean };
   error: Error | null;
+  isFetching?: boolean;
   refetch: () => Promise<unknown>;
 }
 
-export function AddressReport({ title, address, query, children }: {
-  title: string; address: string | null; query: ReportQuery; children: ReactNode;
+export function AddressReport({ title, address, query, refreshTitle = "Refresh report", children }: {
+  title: string; address: string | null; query: ReportQuery; refreshTitle?: string; children: ReactNode;
 }) {
   const router = useRouter();
   const { c, radius, space } = useTokens();
@@ -34,17 +36,18 @@ export function AddressReport({ title, address, query, children }: {
           </View>
         ) : null}
         {address && query.error ? (
-          <>
-            <Txt accessibilityLiveRegion="polite">{query.error.message}</Txt>
-            <Button title="Retry report" variant="secondary" onPress={() => void query.refetch()} />
-          </>
+          <Txt accessibilityLiveRegion="polite">{query.error.message}</Txt>
         ) : null}
         {address ? children : null}
         {address && query.data ? (
           <View style={{ gap: space[1] }}>
-            <Txt variant="caption" muted>{query.data.stale ? "Cached as of" : "As of"} {new Date(query.data.asOf).toLocaleString()}</Txt>
+            <MarketAsOf asOf={query.data.asOf} cached={query.data.stale || !!query.error} />
             <PoweredByCoingecko />
           </View>
+        ) : null}
+        {address && (query.error || query.data?.stale) ? (
+          <Button title={query.error ? "Retry report" : refreshTitle} variant="secondary"
+            loading={query.isFetching} onPress={() => void query.refetch()} />
         ) : null}
       </ScrollView>
     </Screen>
