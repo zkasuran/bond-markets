@@ -4,6 +4,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import Animated from "react-native-reanimated";
 import type { BondNode } from "@/model/node";
+import type { TokenCardSnapshot } from "@/model/token-card";
 import { buildForest, flattenForRender } from "@/model/thread";
 import { useBond } from "@/state/store";
 import { useWallet } from "@/solana/store";
@@ -107,8 +108,13 @@ export default function RoomScreen() {
     [nodes, walletAddress],
   );
 
-  const send = (body: string, mentions: string[]) => {
+  const send = (body: string, mentions: string[], tokenCard?: TokenCardSnapshot) => {
     const parentId = replyTo?.id ?? null;
+    if (tokenCard) {
+      return useBond.getState().postText(rid, parentId, body, mentions, tokenCard).then(() => {
+        setReplyTo((current) => current?.id === parentId ? null : current);
+      });
+    }
     setReplyTo(null);
     void useBond.getState().postText(rid, parentId, body, mentions);
   };
@@ -266,6 +272,7 @@ export default function RoomScreen() {
         </ScrollView>
 
         <Composer
+          key={rid}
           agents={agents}
           replyingTo={replyTo}
           onCancelReply={() => setReplyTo(null)}
