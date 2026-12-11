@@ -111,6 +111,22 @@ describe("buildUsdcTransfer", () => {
       buildUsdcTransfer(connection as never, new PublicKey("FROM"), new PublicKey("TO"), "0"),
     ).rejects.toThrow();
   });
+
+  it("backs off before fetching a new blockhash for the unsigned USDC transfer", async () => {
+    jest.useFakeTimers();
+    try {
+      connection.getLatestBlockhash.mockRejectedValueOnce(new Error("RPC unavailable"));
+      const transfer = buildUsdcTransfer(connection as never, new PublicKey("FROM"), new PublicKey("TO"), "2.5");
+      const success = expect(transfer).resolves.toMatchObject({ transaction: { recentBlockhash: "HASH" } });
+      await jest.advanceTimersByTimeAsync(500);
+      expect(connection.getLatestBlockhash).toHaveBeenCalledTimes(1);
+      await jest.advanceTimersByTimeAsync(500);
+      await success;
+      expect(connection.getLatestBlockhash).toHaveBeenCalledTimes(2);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
 });
 
 describe("toBaseUnits bounds (F10)", () => {
