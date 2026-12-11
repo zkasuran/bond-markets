@@ -1,0 +1,38 @@
+# NOTICE
+
+Bond Markets is licensed under the Source-Available No-Derivatives Licence 1.0
+(`LicenseRef-zkasuran-SAND-1.0`), see `LICENSE`.
+
+## Starting point
+
+`app/` was generated on 11 December 2026 with the Solana Mobile CLI
+(`npx solana-mobile@0.6.0 create app --template expo-web3js-minimal`). The template is
+published by Solana Mobile under the Apache License, Version 2.0, whose text is kept in
+`app/LICENSE`. Files that came from the template keep that licence; the changes made
+since then are covered by the root `LICENSE`.
+
+`server/` and `vendor/` started from Bond (github.com/zkasuran/bond), the earlier project
+by the same author, under the same licence.
+
+## Third-party components
+
+Each dependency keeps the licence its own authors granted it. Bond Markets' licence does
+not change their terms, and these components are not part of "the software" as `LICENSE`
+defines it. The full list with licences is produced by `npm ls --all` in `app/` and
+`server/`; the main ones are listed below.
+
+Apache License 2.0: `@solana/web3.js`, `@solana/spl-token`, `@solana/spl-memo` (Solana
+Labs and Anza); `@solana-mobile/mobile-wallet-adapter-protocol`,
+`@solana-mobile/mobile-wallet-adapter-protocol-web3js`,
+`@solana-mobile/seeker-connect-react-native` (Solana Mobile); `ai`, `@ai-sdk/openai`,
+`@ai-sdk/anthropic` (Vercel); `typescript` (Microsoft).
+
+MIT License: `expo` and the `expo-*` modules, `react`, `react-native`, `expo-router`,
+`@wallet-ui/react-native-web3js`, `@tanstack/react-query`, `fastify`, `ws`, `zod`,
+`zustand`, `@noble/ed25519`, `@noble/hashes`, `@scure/base`, `ulidx`,
+`react-native-svg`, `react-native-android-widget` and the other packages in the lock files.
+
+Fonts: Geist and Geist Mono (SIL Open Font License 1.1), when bundled.
+
+Market data: CoinGecko API. Every screen that shows its data credits it with
+"Powered by CoinGecko API" as the CoinGecko attribution guide asks.
