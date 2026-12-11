@@ -1,6 +1,8 @@
-import { QueryClient, QueryClientProvider, environmentManager } from "@tanstack/react-query";
-import { Text, TextInput } from "react-native";
-import { act, create, type ReactTestRenderer } from "react-test-renderer";
+import { base58 } from "@scure/base";
+import { QueryClient, QueryClientProvider, environmentManager, onlineManager } from "@tanstack/react-query";
+import { AccessibilityInfo, RefreshControl, SectionList, StyleSheet, Text, TextInput, View } from "react-native";
+import * as Reanimated from "react-native-reanimated";
+import { act, create, type ReactTestInstance, type ReactTestRenderer } from "react-test-renderer";
 import fresh from "../../../../server/test/contracts/market-new.json";
 import prices from "../../../../server/test/contracts/market-prices.json";
 import screener from "../../../../server/test/contracts/market-screen.json";
@@ -16,7 +18,9 @@ import { generateKeypair } from "../../identity/keys";
 import { verifyNode } from "../../identity/sign";
 import { useBond } from "../../state/store";
 import { MemoryStorage } from "../../store/memory";
+import { duration } from "../../theme/motion";
 import { formatPriceUsd, formatSignedPercent } from "../format";
+import { MarketTokenRow, MarketTokenSkeleton } from "../MarketTokenRow";
 import { readPersonalWatchlist } from "../personal-watchlist";
 import { RoomWatchlist } from "../RoomWatchlist";
 import { roomWatchlist } from "../room-watchlist";
@@ -43,14 +47,19 @@ let streamSignal: AbortSignal | undefined;
 let cancelled: jest.Mock;
 let requests: string[];
 let streamAvailable: boolean;
+let gatewayReachable: boolean;
+let responseOverrides: Map<string, () => Response | Promise<Response>>;
 
 beforeEach(() => {
   jest.useFakeTimers();
   environmentManager.setIsServer(() => false);
+  onlineManager.setOnline(true);
   mockPush.mockClear();
   mockNavigate.mockClear();
   requests = [];
   streamAvailable = false;
+  gatewayReachable = true;
+  responseOverrides = new Map();
   cancelled = jest.fn();
   storage = new MemoryStorage();
   queryClient = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity } } });
@@ -61,10 +70,13 @@ beforeEach(() => {
   });
   setFetchImpl(async (url, init) => {
     const path = url.slice(bondGatewayBaseUrl().length);
+    if (!gatewayReachable) throw new TypeError("Network request failed");
     if (path === "/session/challenge") return Response.json({ challenge: "market-ui-test" });
     if (path === "/session") return Response.json({ token: "test-session", expiresAt: Date.now() + 3_600_000 });
     if (init?.headers?.authorization !== "Bearer test-session") throw new Error(`Missing a Bond session for ${path}`);
     requests.push(path);
+    const override = responseOverrides.get(path);
+    if (override) return override();
     if (path.startsWith("/market/prices?addresses=")) {
       const mints = path.split("=")[1].split(",");
       return Response.json({ ...prices, prices: prices.prices.filter(({ address }) => mints.includes(address)) });
@@ -96,6 +108,8 @@ afterEach(async () => {
   invalidateSession();
   useBond.setState(saved);
   environmentManager.setIsServer(() => typeof window === "undefined");
+  onlineManager.setOnline(true);
+  jest.restoreAllMocks();
   jest.useRealTimers();
 });
 
@@ -112,14 +126,36 @@ function text() {
   return tree.root.findAllByType(Text).flatMap(({ props }) => props.children).join(" ");
 }
 
-function actions() {
-  return tree.root.findAll(({ props }) => typeof props.onPress === "function" && typeof props.accessibilityLabel === "string");
+function actions(root = tree.root) {
+  return root.findAll(({ props }) => typeof props.onPress === "function" && typeof props.accessibilityLabel === "string");
 }
 
 function pressable(label: string) {
   const button = actions().find(({ props }) => props.accessibilityLabel === label);
   if (!button) throw new Error(`Missing control: ${label}`);
   return button;
+}
+
+function holdResponse(path: string) {
+  let respond!: (response: Response) => void;
+  const pending = new Promise<Response>((resolve) => { respond = resolve; });
+  responseOverrides.set(path, () => pending);
+  return respond;
+}
+
+function rowSizes(row: ReactTestInstance, skeleton: boolean) {
+  const [outer, ...views] = row.findAllByType(View);
+  const [open, ...buttons] = actions(row);
+  const frame = StyleSheet.flatten(outer.props.style);
+  const body = StyleSheet.flatten((skeleton ? views[0] : open).props.style);
+  const actionStyles = (skeleton ? views.slice(-4).filter((_, i) => i % 2 === 0) : buttons)
+    .map(({ props }) => StyleSheet.flatten(props.style));
+  return {
+    frame: [frame.minHeight, frame.borderBottomWidth],
+    body: [body.paddingVertical, body.gap],
+    lineHeights: row.findAllByType(Text).map(({ props }) => StyleSheet.flatten(props.style).lineHeight),
+    actions: actionStyles.map(({ width, minHeight }) => [width, minHeight]),
+  };
 }
 
 async function tap(label: string) {
@@ -163,6 +199,168 @@ it("renders the watchlist and each discover view from contracts with signed chan
   ]);
   expect(text()).toContain(screener.pools[0].name);
   expect(text().match(/Powered by Coingecko API/g)).toHaveLength(2);
+});
+
+it("reserves the same row sizes in the watchlist skeleton and the loaded quote", async () => {
+  const pricePath = `/market/prices?addresses=${bonk}`;
+  const respond = holdResponse(pricePath);
+  useBond.setState({ personalWatchlist: [{ address: bonk, symbol: "BONK" }] });
+  await render();
+  const skeleton = tree.root.findByType(MarketTokenSkeleton);
+  const loadingView = skeleton.findAllByType(View)[0];
+  expect(loadingView.props.accessibilityLabel).toBe("Loading market quotes");
+  expect(loadingView.props.accessibilityState).toEqual({ busy: true });
+  expect(actions().some(({ props }) => props.accessibilityLabel === "Remove BONK from your watchlist")).toBe(false);
+  const loadingSizes = rowSizes(skeleton, true);
+  expect(loadingSizes).toMatchInlineSnapshot(`
+{
+  "actions": [
+    [
+      44,
+      44,
+    ],
+    [
+      44,
+      44,
+    ],
+  ],
+  "body": [
+    8,
+    8,
+  ],
+  "frame": [
+    56,
+    1,
+  ],
+  "lineHeights": [
+    20,
+    17,
+    18,
+    17,
+  ],
+}
+`);
+  respond(Response.json({ ...prices, prices: [prices.prices[0]] }));
+  await advance(20);
+  expect(tree.root.findAllByType(MarketTokenSkeleton)).toHaveLength(0);
+  const row = tree.root.findAllByType(MarketTokenRow).find(({ props }) => props.token.address === bonk && !props.token.poolName);
+  expect(row).toBeDefined();
+  expect(rowSizes(row!, false)).toEqual(loadingSizes);
+  const [, , price, change] = row!.findAllByType(Text);
+  expect(StyleSheet.flatten(price.props.style).fontVariant).toEqual(["tabular-nums"]);
+  expect(StyleSheet.flatten(change.props.style).fontVariant).toEqual(["tabular-nums"]);
+  expect(pressable("Open BONK").props.accessibilityValue.text).toContain(formatPriceUsd(prices.prices[0].priceUsd));
+});
+
+it("gives the empty watchlist, search and Discover a next action", async () => {
+  responseOverrides.set("/market/trending", () => Response.json({ ...trending, pools: [] }));
+  responseOverrides.set("/market/search?q=JUP", () => Response.json({ ...search, results: [] }));
+  await render();
+  await enterCashtag();
+  expect(text()).toContain("Star a token from search or Discover to watch it here.");
+  expect(text()).toContain("No pools to show. Try another list.");
+  expect(text()).toContain("No tokens match. Try a different symbol or paste a mint.");
+  expect(tree.root.findAllByType(MarketTokenSkeleton)).toHaveLength(0);
+});
+
+it("distinguishes a service error from a connection failure and retries that section", async () => {
+  responseOverrides.set("/market/trending", () => new Response(null, { status: 429 }));
+  await render();
+  expect(text()).toContain("Could not load market data");
+  expect(text()).toContain("Market data is rate limited. Try again shortly.");
+  expect(text()).not.toContain("Market connection unavailable");
+  expect(text()).not.toContain("No pools to show.");
+  responseOverrides.delete("/market/trending");
+  await tap("Retry Discover");
+  expect(text()).toContain(trending.pools[0].name);
+  expect(text()).not.toContain("Could not load market data");
+});
+
+it("keeps saved tokens accessible when the first connection fails and recovers on retry", async () => {
+  gatewayReachable = false;
+  useBond.setState({ personalWatchlist: [{ address: bonk, symbol: "BONK" }] });
+  await render();
+  await advance(2_000);
+  expect(text()).toContain("Market connection unavailable");
+  expect(text()).toContain("Check your connection then try again.");
+  expect(text()).not.toContain("Showing the last available quotes.");
+  expect(pressable("Open BONK")).toBeDefined();
+  expect(requests).toEqual([]);
+  gatewayReachable = true;
+  await tap("Retry watchlist quotes");
+  await tap("Retry Discover");
+  expect(text()).not.toContain("Market connection unavailable");
+  expect(text()).toContain(formatPriceUsd(prices.prices[0].priceUsd));
+  expect(text()).toContain(trending.pools[0].name);
+});
+
+it("shows the offline state immediately for a paused query and resumes when connected", async () => {
+  onlineManager.setOnline(false);
+  await render();
+  expect(text()).toContain("Market connection unavailable");
+  expect(tree.root.findAllByType(MarketTokenSkeleton)).toHaveLength(0);
+  expect(requests).toEqual([]);
+  await act(async () => tree.root.findByType(RefreshControl).props.onRefresh());
+  expect(tree.root.findByType(RefreshControl).props.refreshing).toBe(false);
+  await act(async () => onlineManager.setOnline(true));
+  await advance(20);
+  expect(text()).toContain(trending.pools[0].name);
+  expect(text()).not.toContain("Market connection unavailable");
+});
+
+it("refreshes only active queries, keeps rows visible and joins repeat pulls", async () => {
+  useBond.setState({ personalWatchlist: [{ address: bonk, symbol: "BONK" }] });
+  await render();
+  await tap("New pools");
+  await enterCashtag();
+  const respond = holdResponse("/market/new");
+  const firstRefresh = requests.length;
+  await act(async () => {
+    const { onRefresh } = tree.root.findByType(RefreshControl).props;
+    onRefresh();
+    onRefresh();
+  });
+  await advance(20);
+  expect(requests.slice(firstRefresh).sort()).toEqual([
+    "/market/new", `/market/prices?addresses=${bonk}`, "/market/search?q=JUP",
+  ]);
+  expect(tree.root.findByType(RefreshControl).props.refreshing).toBe(true);
+  expect(text()).toContain(fresh.pools[0].name);
+  expect(tree.root.findAllByType(MarketTokenSkeleton)).toHaveLength(0);
+
+  const updated = { ...fresh, pools: [{ ...fresh.pools[0], name: "Refreshed pool" }] };
+  respond(Response.json(updated));
+  await advance(20);
+  expect(text()).toContain("Refreshed pool");
+  expect(tree.root.findByType(RefreshControl).props.refreshing).toBe(false);
+});
+
+it("keeps cached quotes and labels them after a connection drops", async () => {
+  useBond.setState({ personalWatchlist: [{ address: bonk, symbol: "BONK" }] });
+  await render();
+  gatewayReachable = false;
+  await act(async () => tree.root.findByType(RefreshControl).props.onRefresh());
+  await advance(2_000);
+  expect(text()).toContain("Market connection unavailable");
+  expect(text()).toContain("Showing the last available quotes.");
+  expect(text()).toContain(formatPriceUsd(prices.prices[0].priceUsd));
+  expect(text()).toContain(trending.pools[0].name);
+  expect(tree.root.findByType(RefreshControl).props.refreshing).toBe(false);
+});
+
+it("windows long Discover lists instead of mounting every token row", async () => {
+  const pools = Array.from({ length: 20 }, (_, index) => ({
+    ...trending.pools[0],
+    address: base58.encode(new Uint8Array(32).fill(index + 1)),
+    name: `Pool ${index + 1}`,
+  }));
+  responseOverrides.set("/market/trending", () => Response.json({ ...trending, pools }));
+  await render();
+  const list = tree.root.findByType(SectionList);
+  expect(list.props.sections.find(({ key }: { key: string }) => key === "discover").data).toHaveLength(pools.length);
+  expect(text()).toContain(pools[0].name);
+  expect(text()).not.toContain(pools.at(-1)?.name);
+  expect(tree.root.findAllByType(MarketTokenRow).length).toBeLessThan(pools.length);
 });
 
 it("autocompletes a cashtag, opens the selected mint and persists its personal watch toggle", async () => {
@@ -219,6 +417,47 @@ it("renders the shared watchlist and signs removal from it", async () => {
   expect(verifyNode(nodes[1])).toBe("verified");
   expect(roomWatchlist(room.id, nodes)).toEqual([]);
   expect(text()).toContain("Use Share in Market to add a token here.");
+});
+
+it("flashes live price changes according to the current reduce-motion setting", async () => {
+  const timing = jest.spyOn(Reanimated, "withTiming");
+  jest.spyOn(AccessibilityInfo, "isReduceMotionEnabled").mockResolvedValue(false);
+  let notifyMotion: ((enabled: boolean) => void) | undefined;
+  const removeListener = jest.fn(() => { notifyMotion = undefined; });
+  jest.spyOn(AccessibilityInfo, "addEventListener").mockImplementation((name, callback) => {
+    expect(name).toBe("reduceMotionChanged");
+    notifyMotion = callback as (enabled: boolean) => void;
+    return { remove: removeListener };
+  });
+  const flashes = () => timing.mock.calls.filter(([, config]) => config?.duration === duration.slow && config?.reduceMotion === Reanimated.ReduceMotion.Never);
+  streamAvailable = true;
+  useBond.setState({ personalWatchlist: [{ address: jup, symbol: "JUP" }] });
+  await render();
+  expect(flashes()).toHaveLength(0);
+  const watchRow = () => tree.root.findAllByType(MarketTokenRow).find(({ props }) => props.token.address === jup && !props.token.poolName);
+
+  async function publish(priceUsd: string, minute: number) {
+    const at = new Date(Date.parse(stream.at) + minute * 60_000).toISOString();
+    streamBody.enqueue(new TextEncoder().encode(`event: price\ndata: ${JSON.stringify({ ...stream, priceUsd, at })}\n\n`));
+    await advance(20);
+    expect(text()).toContain(formatPriceUsd(priceUsd));
+  }
+
+  await publish("0.45", 1);
+  expect(flashes()).toHaveLength(1);
+  await publish("0.4500", 2);
+  expect(flashes()).toHaveLength(1);
+  expect(notifyMotion).toBeDefined();
+  await act(async () => notifyMotion?.(true));
+  expect(watchRow()?.props.reducedMotion).toBe(true);
+  await publish("0.46", 3);
+  expect(flashes()).toHaveLength(1);
+  await act(async () => notifyMotion?.(false));
+  expect(flashes()).toHaveLength(1);
+  await publish("0.44", 4);
+  expect(flashes()).toHaveLength(2);
+  await act(async () => tree.unmount());
+  expect(removeListener).toHaveBeenCalledTimes(1);
 });
 
 it("shows live stream prices, polls on disconnect and aborts a retried connection on exit", async () => {
