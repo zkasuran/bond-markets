@@ -7,7 +7,7 @@ import { useMarketWalletPnl } from "@/market/hooks";
 import { PnlMovers } from "@/market/pnl/PnlFigures";
 import { isSolanaAddress } from "@/market/reference";
 import { AddressReport } from "@/scan/AddressReport";
-import { tokenSafetyRoute } from "@/scan/TokenSafety";
+import { tokenSafetyRoute } from "@/market/safety/route";
 import { useTokens } from "@/theme";
 
 export default function WalletPnl() {

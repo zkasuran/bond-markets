@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
-import { AppState, Linking, type AppStateStatus } from "react-native";
+import { AppState, Linking, TextInput, type AppStateStatus } from "react-native";
 import { CameraView } from "expo-camera";
 import ScanScreen from "../../app/scan";
 import MarketsTab from "../../app/(tabs)/markets";
@@ -173,6 +173,20 @@ it("routes a listed bare mint to safety", () => {
   scan(mint);
   expect(mockToken).toHaveBeenCalledWith(mint);
   expect(mockRouter.replace).toHaveBeenCalledWith({ pathname: "/token/[address]", params: { address: mint, section: "safety" } });
+});
+
+it("checks a pasted mint without camera permission and rejects invalid input", () => {
+  mockPermission = { granted: false, canAskAgain: true };
+  render();
+  const input = tree.root.findByType(TextInput);
+  act(() => input.props.onChangeText("not a mint"));
+  press("Check pasted token");
+  expect(screenText()).toContain("Paste a valid Solana token address");
+  expect(mockRouter.replace).not.toHaveBeenCalled();
+  act(() => input.props.onChangeText(` ${mint}\n`));
+  press("Check pasted token");
+  expect(mockRouter.replace).toHaveBeenCalledWith({ pathname: "/token/[address]", params: { address: mint, section: "safety" } });
+  expect(mockRequest).not.toHaveBeenCalled();
 });
 
 it("opens PnL on a token miss but keeps both choices on a network error", () => {
