@@ -92,8 +92,11 @@ export default function MarketScreen() {
     ),
     items: watched.map((token) => {
       const quote = quotes.prices.get(token.address);
-      return { key: token.address, token: { ...token, priceUsd: quote?.priceUsd ?? null, change24hPct: quote?.change24hPct } };
+      return { key: token.address, token: { ...token, ...quote, priceUsd: quote?.priceUsd ?? null } };
     }),
+    asOf: quotes.changeAsOf,
+    timeLabel: "24h change as of",
+    reservePriceTime: true,
     pending: watched.length > 0 && quotes.pending && quotes.prices.size === 0,
     skeletonCount: watched.length,
     paused: quotes.paused,
@@ -107,6 +110,7 @@ export default function MarketScreen() {
     label: "Discover",
     heading: <MarketDiscovery {...discovery.controls} />,
     items: discovery.items,
+    asOf: discovery.query.data?.asOf,
     pending: discovery.query.isPending,
     paused: discovery.query.isPaused,
     error: discovery.query.error,

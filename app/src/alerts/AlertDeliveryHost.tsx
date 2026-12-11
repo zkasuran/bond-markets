@@ -6,7 +6,7 @@ import { Ionicons } from "@expo/vector-icons";
 import * as Notifications from "expo-notifications";
 import { Txt } from "@/components/ui/Text";
 import { PoweredByCoingecko } from "@/market/PoweredByCoingecko";
-import { formatPriceUsd } from "@/market/format";
+import { formatMarketTime, formatPriceUsd } from "@/market/format";
 import { useBond } from "@/state/store";
 import { useTokens } from "@/theme";
 import { alertConditionText } from "./description";
@@ -48,7 +48,7 @@ function AlertBanner() {
   }, [notice]);
   if (!notice) return null;
   const dismiss = () => useAlertBanner.setState({ notice: null });
-  const { token, priceUsd } = notice.payload;
+  const { token, priceUsd, asOf } = notice.payload;
   return (
     <View style={{ position: "absolute", top: insets.top + space[2], left: space[3], right: space[3], zIndex: 10,
       elevation: 5, backgroundColor: c.surface, borderColor: c.brand, borderWidth: 1, borderRadius: radius.lg, padding: space[3], gap: space[1] }}>
@@ -60,6 +60,7 @@ function AlertBanner() {
           <Txt variant="label" color={c.brand} accessibilityLiveRegion="polite">Room alert</Txt>
           <Txt variant="callout" numberOfLines={2}>{alertConditionText(notice.payload)}</Txt>
           <Txt variant="mono" muted>{`${token.slice(0, 6)}…${token.slice(-4)} · ${formatPriceUsd(priceUsd)}`}</Txt>
+          <Txt variant="caption" muted>{`As of ${formatMarketTime(asOf)}`}</Txt>
         </Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel="Dismiss price alert" hitSlop={12} onPress={dismiss}>
           <Ionicons name="close" size={24} color={c.textMuted} />

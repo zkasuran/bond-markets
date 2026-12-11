@@ -27,18 +27,36 @@ export function TokenCard({ payload, quote, roomId, nodeId }: {
   const address = quote ? payload.address : null;
   const details = useMarketToken(address, !!quote);
   const safety = useMarketSafety(address, !!quote);
-  const token = details.data?.token;
+  const detail = details.data;
+  const report = safety.data;
+  const token = detail?.token;
   const price = quote?.price;
   const pool = token?.topPool;
-  const verdict = safety.data?.verdict;
+  const verdict = report?.verdict;
   const pending = !quote || quote.pending;
-  const needsRetry = quote && ((!pending && !price) || quote.stale || details.isError || details.data?.stale || safety.isError);
+  const needsRetry = quote && ((!pending && !price) || quote.stale || details.isError || detail?.stale || safety.isError || report?.stale);
   const change = quote?.asOf && quote.asOf >= payload.snapshotAt ? priceChangePercent(price?.priceUsd, payload.snapshotPriceUsd) : null;
+  const detailChange = price?.change24hPct == null ? token?.change24hPct : null;
   const stats = [
-    ["Liquidity", formatCompactUsd(price?.liquidityUsd ?? token?.liquidityUsd)],
-    ["FDV", formatCompactUsd(token?.fdvUsd)],
-    ["24h volume", formatCompactUsd(price?.volume24hUsd ?? token?.volume24hUsd)],
-  ];
+    ["Liquidity", price?.liquidityUsd, token?.liquidityUsd],
+    ["FDV", null, token?.fdvUsd],
+    ["24h volume", price?.volume24hUsd, token?.volume24hUsd],
+  ] as const;
+
+  function renderStats(fromQuote: boolean) {
+    const rows = stats.filter(([, value]) => (value != null) === fromQuote);
+    return rows.length ? (
+      <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: space[3], rowGap: space[1] }}>
+        {rows.map(([label, value, fallback]) => (
+          <View key={label}>
+            <Txt variant="caption" muted>{label}</Txt>
+            <Txt variant="mono" style={figures}>{formatCompactUsd(value ?? fallback)}</Txt>
+          </View>
+        ))}
+      </View>
+    ) : null;
+  }
+
   return (
     <View style={{ gap: space[1] }}>
       {payload.body ? <Txt variant="body">{payload.body.length > MAX_BODY_CHARS ? `${payload.body.slice(0, MAX_BODY_CHARS)}…` : payload.body}</Txt> : null}
@@ -53,11 +71,12 @@ export function TokenCard({ payload, quote, roomId, nodeId }: {
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[2], alignItems: "center" }}>
             <Txt variant="heading" numberOfLines={1} style={{ flexShrink: 1 }}>{payload.symbol}</Txt>
             <Txt variant="mono" muted>{shortMiddle(payload.address)}</Txt>
-            {verdict && verdict !== "unknown" ? (
+            {report && verdict && verdict !== "unknown" ? (
               <View style={{ paddingHorizontal: 6, borderRadius: radius.pill, backgroundColor: c.surfaceAlt }}>
                 <Txt variant="caption" color={verdict === "danger" ? c.tampered : verdict === "caution" ? c.warning : c.verified}>
-                  {`${safety.data?.stale || safety.isError ? "Last safety" : "Safety"}: ${verdict}`}
+                  {`${report.stale || safety.isError ? "Last safety" : "Safety"}: ${verdict}`}
                 </Txt>
+                <Txt variant="caption" muted>{`Safety as of ${formatMarketTime(report.asOf)}`}</Txt>
               </View>
             ) : null}
           </View>
@@ -65,30 +84,27 @@ export function TokenCard({ payload, quote, roomId, nodeId }: {
             <Txt variant="label" muted>{quote?.stale ? "Last quote" : "Live price"}</Txt>
             {pending ? <View accessibilityLabel="Loading price" style={{ width: "58%", height: 26, borderRadius: 4, backgroundColor: c.surfaceSunken }} />
               : <Txt variant="title" style={figures}>{formatPriceUsd(price?.priceUsd)}</Txt>}
-            {quote?.asOf && price ? <Txt variant="caption" muted>{formatMarketTime(quote.asOf)}</Txt> : null}
           </View>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[2] }}>
             <PercentChange label="Since posted" value={change} />
-            <PercentChange label="24h" value={price?.change24hPct ?? token?.change24hPct ?? null} />
+            {detailChange == null ? <PercentChange label="24h" value={price?.change24hPct ?? null} /> : null}
           </View>
+          {renderStats(true)}
+          {quote?.asOf && price ? <Txt variant="caption" muted>{`Quote as of ${formatMarketTime(quote.asOf)}`}</Txt> : null}
+          {detailChange != null ? <PercentChange label="24h" value={detailChange} /> : null}
           {details.isPending ? <View accessibilityLabel="Loading price history" style={{ height: 32, borderRadius: 4, backgroundColor: c.surfaceAlt }} />
             : <Sparkline values={token?.spark ?? []} />}
-          <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: space[3], rowGap: space[1] }}>
-            {stats.map(([label, value]) => (
-              <View key={label}>
-                <Txt variant="caption" muted>{label}</Txt>
-                <Txt variant="mono" style={figures}>{value}</Txt>
-              </View>
-            ))}
-          </View>
+          {renderStats(false)}
           <Txt variant="caption" muted numberOfLines={2}>
             {`Top pool: ${pool ? [pool.name || shortMiddle(pool.address), pool.dex].filter(Boolean).join(" · ") : "N/A"}`}
           </Txt>
+          {detail ? <Txt variant="caption" muted>{`Token details as of ${formatMarketTime(detail.asOf)}`}</Txt> : null}
           <View style={{ paddingTop: space[2], borderTopWidth: 1, borderTopColor: c.border }}>
             <Txt variant="caption" style={figures}>{`Posted price ${formatPriceUsd(payload.snapshotPriceUsd)}`}</Txt>
             <Txt variant="caption" muted>{formatMarketTime(payload.snapshotAt)}</Txt>
           </View>
         </Pressable>
+        <PoweredByCoingecko />
         <Txt variant="caption" color={c.brand} accessibilityRole="link" testID="open-token-card-safety"
           onPress={() => router.push(tokenSafetyRoute(payload.address, { roomId, parentId: nodeId }))}>Check token safety</Txt>
         {needsRetry ? (
@@ -97,7 +113,6 @@ export function TokenCard({ payload, quote, roomId, nodeId }: {
           }}>Refresh market data</Txt>
         ) : null}
         <CallAction token={payload.address} symbol={payload.symbol} roomId={roomId} parentId={nodeId} />
-        <PoweredByCoingecko />
         <TokenAlertButton address={payload.address} roomId={roomId} name={payload.symbol} />
       </View>
     </View>

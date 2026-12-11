@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Keyboard, Pressable, View } from "react-native";
 import { useRouter } from "expo-router";
 import { Txt } from "@/components/ui/Text";
-import { formatPriceUsd } from "@/market/format";
+import { formatMarketTime, formatPriceUsd } from "@/market/format";
 import { useMarketPoolToken, useMarketSearch, useMarketToken } from "@/market/hooks";
 import { PoweredByCoingecko } from "@/market/PoweredByCoingecko";
 import { parseTokenReferences } from "@/market/reference";
@@ -78,6 +78,7 @@ export function TokenCardOffer({ offer, sending, error }: {
           <Txt variant="mono" numberOfLines={2} style={{ fontVariant: ["tabular-nums"] }}>
             {`${snapshot.symbol} · ${formatPriceUsd(snapshot.snapshotPriceUsd)} · ${shortMiddle(snapshot.address)}`}
           </Txt>
+          <Txt variant="caption" muted>{`Quote as of ${formatMarketTime(snapshot.snapshotAt)}`}</Txt>
           <PoweredByCoingecko />
         </>
       ) : hint ? null : (

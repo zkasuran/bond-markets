@@ -34,6 +34,7 @@ export function useMarketTabSearch() {
     key: "search",
     label: "token search",
     items: ordered.map((token) => ({ key: token.address, token })),
+    asOf: search.data?.asOf,
     pending: !ready || search.isPending,
     paused: search.isPaused,
     error: search.error,

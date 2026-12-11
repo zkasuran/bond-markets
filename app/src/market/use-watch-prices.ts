@@ -3,6 +3,7 @@ import { AppState } from "react-native";
 import { normalizePriceAddresses, type MarketClient } from "./client";
 import type { MarketPriceEvent } from "./contracts";
 import { useMarketPrices, useMarketSession } from "./hooks";
+import { watchQuotes } from "./watch-quotes";
 
 const STREAM_RETRY_MS = 30_000;
 const QUOTE_SILENCE_MS = 45_000;
@@ -76,16 +77,10 @@ export function useWatchPrices(addresses: readonly string[], visible: boolean) {
 
   const live = active && feed?.client === client && feed.key === key ? feed : undefined;
   const quote = useMarketPrices(addresses, !live?.current, active);
-  const prices = new Map<string, { priceUsd: string; change24hPct: string | null }>();
-  for (const price of quote.data?.prices ?? []) prices.set(price.address, price);
-  for (const { event } of live?.ticks.values() ?? []) {
-    const snapshot = prices.get(event.address);
-    if (!snapshot || !quote.data || event.at >= quote.data.asOf) {
-      prices.set(event.address, { priceUsd: event.priceUsd, change24hPct: snapshot?.change24hPct ?? null });
-    }
-  }
+  const { prices, changeAsOf } = watchQuotes(quote.data, live?.ticks.values() ?? []);
   return {
     prices,
+    changeAsOf,
     pending: active && quote.isPending,
     paused: !live?.current && quote.isPaused,
     error: live?.current ? null : quote.error,

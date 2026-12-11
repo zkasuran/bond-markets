@@ -8,12 +8,9 @@ import { useTokens } from "@/theme";
 import { PoweredByCoingecko } from "../PoweredByCoingecko";
 import { MarketClientError } from "../client";
 import type { MarketMeta } from "../contracts";
+import { formatMarketTime } from "../format";
 
 export const figures: TextStyle = { fontVariant: ["tabular-nums"] };
-
-export function quoteTime(iso: string) {
-  return `${iso.slice(0, 19).replace("T", " ")} UTC`;
-}
 
 export function TokenSkeleton({ label, height }: { label: string; height: number }) {
   const { c, radius } = useTokens();
@@ -36,14 +33,18 @@ export function TokenDataBlock<T extends MarketMeta>({ label, skeletonHeight, qu
 }) {
   const { c, space } = useTokens();
   const { data, error, isFetching, refetch } = query;
+  const saved = data?.stale || !!error;
   return (
     <Card style={{ gap: space[3] }}>
       <Txt variant="heading" accessibilityRole="header">{label}</Txt>
       {controls}
       {data ? children(data) : !error ? <TokenSkeleton label={`Loading ${label.toLowerCase()}`} height={skeletonHeight} /> : null}
-      {data && (data.stale || error) ? (
-        <Txt variant="caption" color={c.warning}>{`Last update: ${quoteTime(data.asOf)}`}</Txt>
-      ) : null}
+      {data ? <>
+        <Txt variant="caption" color={saved ? c.warning : c.textMuted}>
+          {`${saved ? "Last update:" : "As of"} ${formatMarketTime(data.asOf)}`}
+        </Txt>
+        <PoweredByCoingecko />
+      </> : null}
       {error ? (
         <Txt variant="caption" color={c.tampered} accessibilityLiveRegion="polite">
           {error instanceof MarketClientError ? error.message : "Could not load this data. Try again."}
@@ -52,7 +53,6 @@ export function TokenDataBlock<T extends MarketMeta>({ label, skeletonHeight, qu
       {error || data?.stale ? (
         <Button title={`Retry ${label.toLowerCase()}`} variant="secondary" loading={isFetching} onPress={() => void refetch()} />
       ) : null}
-      {data ? <PoweredByCoingecko /> : null}
     </Card>
   );
 }

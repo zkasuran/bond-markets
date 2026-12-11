@@ -4,9 +4,9 @@ import Svg, { Circle, Line, Polyline } from "react-native-svg";
 import { Txt } from "@/components/ui/Text";
 import { useTokens } from "@/theme";
 import { MARKET_CHART_TIMEFRAMES, type MarketCandle, type MarketChartTimeframe } from "../contracts";
-import { formatPriceUsd } from "../format";
+import { formatMarketTime, formatPriceUsd } from "../format";
 import { useMarketOhlcv } from "../hooks";
-import { figures, quoteTime, TokenDataBlock } from "./TokenDataBlock";
+import { figures, TokenDataBlock } from "./TokenDataBlock";
 
 const WIDTH = 300;
 const HEIGHT = 148;
@@ -32,7 +32,7 @@ function CloseChart({ candles }: { candles: MarketCandle[] }) {
   const point = points[index];
   const candle = candles[index];
   const close = formatPriceUsd(candle[4], undefined, 6);
-  const time = quoteTime(new Date(candle[0] * 1_000).toISOString());
+  const time = formatMarketTime(new Date(candle[0] * 1_000).toISOString());
   const color = closes[closes.length - 1] < closes[0] ? c.tampered : c.verified;
 
   function selectPoint({ nativeEvent: { locationX } }: GestureResponderEvent) {

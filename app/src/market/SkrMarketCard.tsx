@@ -5,7 +5,7 @@ import { Card } from "@/components/ui/Card";
 import { Txt } from "@/components/ui/Text";
 import { SKR_MINT } from "@/solana/config";
 import { useTokens } from "@/theme";
-import { formatCompactUsd, formatPriceUsd, formatSignedPercent } from "./format";
+import { formatCompactUsd, formatMarketTime, formatPriceUsd, formatSignedPercent } from "./format";
 import type { useMarketToken } from "./hooks";
 import { PoweredByCoingecko } from "./PoweredByCoingecko";
 
@@ -44,13 +44,14 @@ export function SkrMarketCard({ quote }: { quote: ReturnType<typeof useMarketTok
         </View>
       ) : null}
       {data?.stale || (token && isError) ? <Txt variant="caption" color={c.warning}>Showing the last available SKR quote.</Txt> : null}
+      {data ? <Txt variant="caption" muted>{`As of ${formatMarketTime(data.asOf)}`}</Txt> : null}
+      <PoweredByCoingecko />
       {isError ? (
         <View style={{ gap: space[1] }}>
           <Txt variant="caption" color={c.tampered} accessibilityRole="alert">Could not refresh the SKR quote. Try again.</Txt>
           <Button title="Retry SKR quote" variant="ghost" onPress={() => void refetch()} />
         </View>
       ) : null}
-      <PoweredByCoingecko />
       <Button title="View SKR details" variant="secondary" onPress={() => router.push({ pathname: "/token/[address]", params: { address: SKR_MINT } })} />
     </Card>
   );
