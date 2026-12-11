@@ -78,7 +78,9 @@ export function verifyBinding(
     const didKey = didToPublicKey(binding.did);
     const walletSig = base64urlnopad.decode(binding.walletSignature);
     const didSig = base64urlnopad.decode(binding.didSignature);
-    return verifyBytes(walletSig, message, walletKey) && verifyBytes(didSig, message, didKey);
+    // An ownership proof requires normal wallet and device signing keys in the prime-order subgroup.
+    const ownership = { requirePrimeOrder: true };
+    return verifyBytes(walletSig, message, walletKey, ownership) && verifyBytes(didSig, message, didKey, ownership);
   } catch {
     return false;
   }
