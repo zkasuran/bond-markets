@@ -7,6 +7,7 @@ import { formatCompactUsd, formatMarketTime, formatPriceUsd, priceChangePercent 
 import { useMarketSafety, useMarketToken, type VisibleMarketQuote } from "@/market/hooks";
 import { PoweredByCoingecko } from "@/market/PoweredByCoingecko";
 import { PercentChange, Sparkline } from "@/market/PriceFigures";
+import { tokenSafetyRoute } from "@/market/safety/route";
 import type { TokenCardPayload } from "@/model/token-card";
 import { useTokens } from "@/theme";
 import { MAX_BODY_CHARS } from "./markdown";
@@ -88,6 +89,8 @@ export function TokenCard({ payload, quote, roomId, nodeId }: {
             <Txt variant="caption" muted>{formatMarketTime(payload.snapshotAt)}</Txt>
           </View>
         </Pressable>
+        <Txt variant="caption" color={c.brand} accessibilityRole="link" testID="open-token-card-safety"
+          onPress={() => router.push(tokenSafetyRoute(payload.address, { roomId, parentId: nodeId }))}>Check token safety</Txt>
         {needsRetry ? (
           <Txt accessibilityRole="button" variant="caption" color={c.brand} onPress={() => {
             quote.retry(); void details.refetch(); void safety.refetch();

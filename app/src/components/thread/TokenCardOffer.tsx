@@ -1,18 +1,20 @@
 import { useEffect, useMemo, useState } from "react";
-import { Pressable, View } from "react-native";
+import { Keyboard, Pressable, View } from "react-native";
+import { useRouter } from "expo-router";
 import { Txt } from "@/components/ui/Text";
 import { formatPriceUsd } from "@/market/format";
 import { useMarketPoolToken, useMarketSearch, useMarketToken } from "@/market/hooks";
 import { PoweredByCoingecko } from "@/market/PoweredByCoingecko";
 import { parseTokenReferences } from "@/market/reference";
+import { tokenSafetyRoute } from "@/market/safety/route";
 import { tokenCardSnapshot } from "@/model/token-card";
 import { useTokens } from "@/theme";
 import { shortMiddle } from "./receipt";
 
-export function useTokenCardOffer(text: string) {
+export function useTokenCardOffer(text: string, initialDismissed?: string) {
   const reference = useMemo(() => parseTokenReferences(text)[0], [text]);
   const key = reference?.kind === "symbol" ? `$${reference.symbol}` : reference?.address;
-  const [dismissed, setDismissed] = useState<string>();
+  const [dismissed, setDismissed] = useState(initialDismissed);
   const offered = key !== undefined && key !== dismissed;
   const symbol = offered && reference.kind === "symbol" ? reference.symbol : "";
   const [settledSymbol, setSettledSymbol] = useState("");
@@ -37,7 +39,7 @@ export function useTokenCardOffer(text: string) {
   else if (quote.data && !snapshot) hint = "No fresh quote yet. Retry or send as text.";
 
   return {
-    offered, snapshot, hint,
+    offered, mint, snapshot, hint,
     dismiss: () => setDismissed(key),
     reset: () => setDismissed(undefined),
     retry: () => {
@@ -61,7 +63,8 @@ export function TokenCardOffer({ offer, sending, error }: {
   error: string | null;
 }) {
   const { c, space, radius } = useTokens();
-  const { snapshot, hint } = offer;
+  const router = useRouter();
+  const { mint, snapshot, hint } = offer;
   return (
     <View style={{ gap: 4, backgroundColor: c.surfaceAlt, borderRadius: radius.md, padding: space[2] }}>
       <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
@@ -87,6 +90,12 @@ export function TokenCardOffer({ offer, sending, error }: {
             <Txt variant="caption" color={c.brand}>Retry</Txt>
           </Pressable>
         </View>
+      ) : null}
+      {mint ? (
+        <Txt variant="caption" color={c.brand} accessibilityRole="link" onPress={() => {
+          Keyboard.dismiss();
+          router.push(tokenSafetyRoute(mint));
+        }}>Check token safety</Txt>
       ) : null}
     </View>
   );
