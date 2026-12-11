@@ -1,7 +1,6 @@
 // Mobile Wallet Adapter client. This is the only Bond module that talks to a Seeker or
 // other Android wallet, so it is guarded twice: Platform.OS must be "android" and the
-// native MWA module is loaded with a dynamic import inside each call. That keeps the web
-// bundle and the jest suite from ever resolving the native package. Anything that calls
+// native MWA module is loaded on demand inside each call. Anything that calls
 // these functions off Android gets a clear "wallet is Android-only" error rather than a
 // cryptic module-not-found at import time.
 //
@@ -11,6 +10,7 @@
 // per-message wallet signing is not viable.
 import { Platform } from "react-native";
 import { Buffer } from "buffer";
+import type { AuthorizationResult, AuthorizeAPI } from "@solana-mobile/mobile-wallet-adapter-protocol";
 import type { Transaction, VersionedTransaction } from "@solana/web3.js";
 import { publicKeyToSolanaAddress } from "../identity/keys";
 import { APP_IDENTITY, MWA_CHAIN } from "./config";
@@ -36,44 +36,39 @@ function assertAndroid(): void {
   }
 }
 
-// Dynamic import so neither the web bundle nor jest resolves the native module at load.
-async function loadTransact() {
-  const mod = await import("@solana-mobile/mobile-wallet-adapter-protocol-web3js");
+// Evaluate the native transport only after the platform check.
+function loadTransact() {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const mod: typeof import("@solana-mobile/mobile-wallet-adapter-protocol-web3js") = require("@solana-mobile/mobile-wallet-adapter-protocol-web3js");
   return mod.transact;
 }
 
-type AuthorizationResultLike = {
-  accounts: readonly { address: string; label?: string }[];
-  auth_token: string;
-  wallet_uri_base?: string;
-};
-
-function toConnection(result: AuthorizationResultLike): WalletConnection {
+function toConnection(result: AuthorizationResult): WalletConnection {
   const account = result.accounts[0];
   if (!account) throw new Error("Wallet returned no account");
-  const bytes = Uint8Array.from(Buffer.from(account.address, "base64"));
+  const bytes = "publicKey" in account
+    ? Uint8Array.from(account.publicKey)
+    : Uint8Array.from(Buffer.from(account.address, "base64"));
   // A Solana account is a 32-byte ed25519 public key. Reject anything else here rather than
   // base58-encoding a wrong-length blob into a bogus "address" that only fails deep in a
   // later transfer build, after it has been stored and shown as the user.
   if (bytes.length !== 32) {
     throw new Error("Wallet returned an address that is not a 32-byte ed25519 public key");
   }
+  const address = publicKeyToSolanaAddress(bytes);
+  if ("publicKey" in account && account.address !== address) {
+    throw new Error("Wallet address does not match its public key");
+  }
   return {
-    address: publicKeyToSolanaAddress(bytes),
-    addressBase64: account.address,
+    address,
+    addressBase64: Buffer.from(bytes).toString("base64"),
     authToken: result.auth_token,
-    label: "label" in account ? account.label : undefined,
+    label: account.label,
     walletUriBase: result.wallet_uri_base,
   };
 }
 
-type MwaWalletLike = {
-  authorize: (p: { chain: string; identity: typeof APP_IDENTITY }) => Promise<unknown>;
-  reauthorize: (p: { auth_token: string; identity: typeof APP_IDENTITY }) => Promise<unknown>;
-};
-
-// Called whenever a privileged call had to fall back to a fresh authorize, so the store can
-// replace the dead token it holds. Set by solana/store.ts; a no-op until then.
+// Keep the store in sync when the wallet rotates or replaces a cached token.
 let onSessionRenewed: (conn: WalletConnection) => void = () => {};
 export function setSessionRenewedListener(fn: (conn: WalletConnection) => void): void {
   onSessionRenewed = fn;
@@ -115,30 +110,24 @@ export function isAuthTokenInvalidError(e: unknown): boolean {
  *  WalletAccountChangedError and is never adopted: an action built for one account must not
  *  be signed or sent by another. The wallet shows its approve sheet once on a real fallback. */
 export async function reauthorizeOrAuthorize(
-  wallet: MwaWalletLike,
+  wallet: AuthorizeAPI,
   authToken: string,
   expectedAddress?: string,
 ): Promise<WalletConnection> {
-  let conn: WalletConnection;
+  const request = { chain: MWA_CHAIN, identity: APP_IDENTITY };
+  let result: AuthorizationResult;
   try {
-    conn = toConnection((await wallet.reauthorize({ auth_token: authToken, identity: APP_IDENTITY })) as AuthorizationResultLike);
-    if (expectedAddress && conn.address !== expectedAddress) {
-      throw new WalletAccountChangedError(expectedAddress, conn.address);
-    }
-    return conn;
+    result = await wallet.authorize({ ...request, auth_token: authToken });
   } catch (e) {
-    if (e instanceof WalletAccountChangedError) throw e;
-    // Only a revoked or expired token escalates to a fresh authorize. Anything else
-    // (user cancel, transient wallet error) propagates with its original message.
     if (!isAuthTokenInvalidError(e)) throw e;
-    conn = toConnection((await wallet.authorize({ chain: MWA_CHAIN, identity: APP_IDENTITY })) as AuthorizationResultLike);
-    if (expectedAddress && conn.address !== expectedAddress) {
-      // Do not adopt a different account for an action built against the old one.
-      throw new WalletAccountChangedError(expectedAddress, conn.address);
-    }
-    onSessionRenewed(conn);
-    return conn;
+    result = await wallet.authorize(request);
   }
+  const conn = toConnection(result);
+  if (expectedAddress && conn.address !== expectedAddress) {
+    throw new WalletAccountChangedError(expectedAddress, conn.address);
+  }
+  if (conn.authToken !== authToken) onSessionRenewed(conn);
+  return conn;
 }
 
 /** Authorize Bond with the wallet and return the connected account plus an auth token.
@@ -146,10 +135,10 @@ export async function reauthorizeOrAuthorize(
  *  is not asked to pick an account on every action. */
 export async function connectWallet(): Promise<WalletConnection> {
   assertAndroid();
-  const transact = await loadTransact();
+  const transact = loadTransact();
   return transact(async (wallet) => {
     const result = await wallet.authorize({ chain: MWA_CHAIN, identity: APP_IDENTITY });
-    return toConnection(result as AuthorizationResultLike);
+    return toConnection(result);
   });
 }
 
@@ -157,17 +146,17 @@ export async function connectWallet(): Promise<WalletConnection> {
  *  differ if the user switched accounts in the wallet. */
 export async function reauthorize(authToken: string): Promise<WalletConnection> {
   assertAndroid();
-  const transact = await loadTransact();
+  const transact = loadTransact();
   return transact(async (wallet) => {
-    const result = await wallet.reauthorize({ auth_token: authToken, identity: APP_IDENTITY });
-    return toConnection(result as AuthorizationResultLike);
+    const result = await wallet.authorize({ chain: MWA_CHAIN, identity: APP_IDENTITY, auth_token: authToken });
+    return toConnection(result);
   });
 }
 
 /** Revoke the auth token. A no-op off Android so callers can call it unconditionally. */
 export async function disconnectWallet(authToken: string): Promise<void> {
   if (!isWalletAvailable()) return;
-  const transact = await loadTransact();
+  const transact = loadTransact();
   await transact(async (wallet) => {
     await wallet.deauthorize({ auth_token: authToken });
   });
@@ -194,16 +183,26 @@ export async function signMessage(
   message: Uint8Array,
   ctx: { authToken: string; addressBase64: string },
 ): Promise<Uint8Array> {
+  const { signedPayload } = await signMessageWithSession(message, ctx);
+  return signedPayload;
+}
+
+/** Binding also needs the session that actually signed, including any token rotation. */
+export async function signMessageWithSession(
+  message: Uint8Array,
+  ctx: { authToken: string; addressBase64: string },
+): Promise<{ signedPayload: Uint8Array; connection: WalletConnection }> {
   assertAndroid();
   const expected = publicKeyToSolanaAddress(Uint8Array.from(Buffer.from(ctx.addressBase64, "base64")));
-  const transact = await loadTransact();
+  const transact = loadTransact();
   return transact(async (wallet) => {
-    const conn = await reauthorizeOrAuthorize(wallet as unknown as MwaWalletLike, ctx.authToken, expected);
+    const conn = await reauthorizeOrAuthorize(wallet, ctx.authToken, expected);
     const signed = await wallet.signMessages({
       addresses: [conn.addressBase64],
       payloads: [message],
     });
-    return signed[0];
+    if (!signed[0]) throw new Error("Wallet did not return a signed message");
+    return { signedPayload: signed[0], connection: conn };
   });
 }
 
@@ -228,16 +227,14 @@ export async function signAndSendTransaction(
       "Cannot determine the transaction fee payer, so the signing account cannot be confirmed against the approved account. Refusing to send this transaction.",
     );
   }
-  const transact = await loadTransact();
+  const transact = loadTransact();
   return transact(async (wallet) => {
-    const conn = await reauthorizeOrAuthorize(wallet as unknown as MwaWalletLike, ctx.authToken, feePayer);
-    if (conn.address !== feePayer) {
-      throw new WalletAccountChangedError(feePayer, conn.address);
-    }
+    await reauthorizeOrAuthorize(wallet, ctx.authToken, feePayer);
     const signatures = await wallet.signAndSendTransactions({
       transactions: [tx],
       minContextSlot: ctx.minContextSlot,
     });
+    if (!signatures[0]) throw new Error("Wallet did not return a transaction signature");
     return signatures[0];
   });
 }

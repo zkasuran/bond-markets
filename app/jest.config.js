@@ -8,6 +8,6 @@ module.exports = {
   testTimeout: 30000,
   testPathIgnorePatterns: ['/node_modules/', '/android/', '/dist/'],
   transformIgnorePatterns: [
-    'node_modules/(?!((jest-)?react-native|@react-native(-community)?|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|react-native-svg|@noble/.*|@scure/.*|canonicalize|ulidx|@wallet-ui/.*|@solana-mobile/.*))',
+    'node_modules/(?!((jest-)?react-native|@react-native(-community)?|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|react-native-svg|@noble/.*|@scure/.*|canonicalize|ulidx|@wallet-ui/.*|@solana-mobile/.*|@solana/.*|rpc-websockets/|uuid/))',
   ],
 }

@@ -5,7 +5,7 @@
 // this once rather than per message because MWA prompts the user on every wallet signature.
 //
 // This module has no native or web3.js imports at load, so it runs under jest. The wallet is
-// pulled in with a dynamic import only inside bindWalletToIdentity, which is Android-only.
+// loaded only inside bindWalletToIdentity on Android.
 import * as SecureStore from "expo-secure-store";
 import { base64urlnopad } from "@scure/base";
 import {
@@ -242,7 +242,8 @@ export async function bindWalletToIdentity(
   if (keypairFromSecret(deviceSecretKey).did !== did) {
     throw new Error("The device key does not control the did being bound");
   }
-  const wallet = await import("./wallet");
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const wallet: typeof import("./wallet") = require("./wallet");
   const conn = connection ?? (await wallet.connectWallet());
 
   const prevRaw = await SecureStore.getItemAsync(bindingKey(did));
@@ -270,7 +271,7 @@ export async function bindWalletToIdentity(
     expiresAt: new Date(now + BINDING_TTL_MS).toISOString(),
   };
   const message = bindingMessageBytes(challenge);
-  const signedPayload = await wallet.signMessage(message, {
+  const { signedPayload, connection: signingSession } = await wallet.signMessageWithSession(message, {
     authToken: conn.authToken,
     addressBase64: conn.addressBase64,
   });
@@ -287,5 +288,5 @@ export async function bindWalletToIdentity(
     throw new Error("Wallet or device signature did not verify for this binding");
   }
   await saveBinding(binding, opts);
-  return { binding, connection: conn };
+  return { binding, connection: signingSession };
 }

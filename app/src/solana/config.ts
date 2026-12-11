@@ -34,15 +34,9 @@ export const LAMPORTS_PER_SOL = 1_000_000_000;
  *  Execution is mainnet-only and needs real funds, so it stays gated in the UI. */
 export const JUPITER_LITE_API = "https://lite-api.jup.ag/swap/v1";
 
-/** The chain string MWA 2.0 authorize() expects for devnet. */
-export const MWA_CHAIN = "solana:devnet";
-
-/** How Bond identifies itself to the wallet in the MWA authorize prompt. */
-export const APP_IDENTITY = {
-  name: "Bond",
-  uri: "https://bond.zkasuran.dev",
-  icon: "favicon.ico",
-} as const;
+/** Wallet Standard chain id for the cluster used to build and confirm payments. */
+export const MWA_CHAIN = `solana:${SOLANA_CLUSTER}` as const;
+export { APP_IDENTITY } from "../constants/app-identity";
 
 /** A web3.js Connection for the given cluster. Built on demand, never at import, so a
  *  test that mocks @solana/web3.js is never forced to construct a real one. */
