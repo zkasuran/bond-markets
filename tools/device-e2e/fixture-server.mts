@@ -9,7 +9,7 @@ import { buildApp } from '../../server/src/index.ts';
 import { CoingeckoClient } from '../../server/src/market/client.ts';
 import { publishRoomNode } from '../../server/src/sync.ts';
 import { recordedFeed } from '../../server/test/helpers/alerts.ts';
-import { createFakeCoingecko } from '../../server/test/helpers/fake-coingecko.ts';
+import { COINGECKO_MINTS, createFakeCoingecko } from '../../server/test/helpers/fake-coingecko.ts';
 
 // The launcher gives the server a new working directory and a clean environment.
 const requireFromServer = createRequire(new URL('../../server/package.json', import.meta.url));
@@ -74,8 +74,7 @@ try {
     if (command !== 'cross') throw Error('Unknown fixture command');
     await alerts.evaluate();
     feed.advance(60_000);
-    const { jup } = (await import('../../server/test/helpers/fake-coingecko.ts')).COINGECKO_MINTS;
-    feed.prices[jup] = feed.high;
+    feed.prices[COINGECKO_MINTS.jup] = feed.high;
     await alerts.evaluate();
   }
 } finally {

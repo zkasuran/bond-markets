@@ -14,7 +14,9 @@ export npm_config_cache="$scratch/npm" HOME="$scratch/home"
 mkdir -p "$ANDROID_USER_HOME" "$GRADLE_USER_HOME" "$HOME"
 
 cd "$root/app"
-npx --no-install expo prebuild -p android --no-install
+if [[ ! -x android/gradlew ]]; then
+  npx --no-install expo prebuild -p android --no-install
+fi
 cd android
 # A self-contained emulator APK with an ephemeral certificate. Keep the store
 # build's network policy intact. adb reverse carries the device session over USB.
@@ -49,6 +51,6 @@ gradle=${DEVICE_GRADLE:-./gradlew}
 "$gradle" --no-daemon --max-workers=4 -Dorg.gradle.java.home="$JAVA_HOME" \
   -Dorg.gradle.jvmargs="-Xmx3072m -XX:MaxMetaspaceSize=1g -XX:ActiveProcessorCount=4 -Duser.home=$HOME" \
   -Pkotlin.compiler.execution.strategy=in-process -PreactNativeArchitectures=x86_64 \
-  -Pandroid.enableMinifyInReleaseBuilds=false :app:assembleRelease
+  -Pandroid.enableMinifyInReleaseBuilds=false :app:createBundleReleaseJsAndAssets --rerun :app:assembleRelease
 cp app/build/outputs/apk/release/app-release.apk "$scratch/bond-markets.apk"
 sha256sum "$scratch/bond-markets.apk"
