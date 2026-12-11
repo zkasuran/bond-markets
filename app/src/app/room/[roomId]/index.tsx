@@ -192,6 +192,11 @@ export default function RoomScreen() {
             </View>
           ))}
         </View>
+        {room ? <PressableScale accessibilityRole="button" accessibilityLabel="Room calls"
+          onPress={() => router.push({ pathname: "/room/[roomId]/calls", params: { roomId: rid } })}
+          style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: space[2] }}>
+          <Txt variant="callout" color={c.brand}>Calls</Txt>
+        </PressableScale> : null}
         <PressableScale
           onPress={() => router.push({ pathname: "/room/[roomId]/settings", params: { roomId: rid } })}
           hitSlop={10}
