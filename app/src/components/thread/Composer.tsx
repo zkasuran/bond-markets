@@ -16,6 +16,7 @@ import { useTokens } from "@/theme";
 import { spring } from "@/theme/motion";
 import { Txt } from "@/components/ui/Text";
 import { PressableScale } from "@/components/motion/PressableScale";
+import { ScanButton } from "@/scan/ScanButton";
 import { completeMention, mentionQuery, suggestAgents, typedMentions } from "@/rooms/agents";
 
 /** The send button wakes up when there is something to send: it grows, turns mint and the
@@ -50,12 +51,14 @@ function SendButton({ active, onPress }: { active: boolean; onPress: () => void 
 }
 
 export function Composer({
+  roomId,
   agents,
   replyingTo,
   onCancelReply,
   onSend,
   onRequestPay,
 }: {
+  roomId?: string;
   agents: Membership[];
   replyingTo: BondNode | null;
   onCancelReply: () => void;
@@ -203,6 +206,7 @@ export function Composer({
       ) : null}
 
       <View style={{ flexDirection: "row", alignItems: "flex-end", gap: space[2] }}>
+        {roomId ? <ScanButton roomId={roomId} /> : null}
         {onRequestPay ? (
           <PressableScale
             testID="composer-pay"

@@ -266,6 +266,7 @@ export default function RoomScreen() {
         </ScrollView>
 
         <Composer
+          roomId={rid}
           agents={agents}
           replyingTo={replyTo}
           onCancelReply={() => setReplyTo(null)}
