@@ -12,6 +12,7 @@ import Animated, {
   ZoomIn,
   ReduceMotion,
 } from "react-native-reanimated";
+import { AlertReceiptCard } from "@/alerts/AlertReceiptCard";
 import { CallReceipt } from "@/calls/CallReceipt";
 import type { BondNode, Identity } from "@/model/node";
 import { isType } from "@/model/messages";
@@ -145,6 +146,8 @@ export const MessageNode = memo(function MessageNode({
             : <Txt variant="caption" color={c.tampered}>Call rejected. The signed room receipt is invalid.</Txt>
         ) : node.type === "settle" ? (
           <SettleCard request={node} />
+        ) : isAgent && verify === "verified" && isType(node, "alert") ? (
+          <AlertReceiptCard payload={node.payload} roomId={node.roomId} />
         ) : isPayment ? (
           <PaymentReceipt node={node} />
         ) : isTool ? (

@@ -40,24 +40,23 @@ async function writeItem(key: string, value: string): Promise<void> {
   await SecureStore.setItemAsync(key, value);
 }
 
+/** Read the existing device signer without generating a new identity in a headless task. */
+export async function readStoredIdentityKeys() {
+  const existing = await readItem(SECRET_KEY);
+  return existing ? keypairFromStoredSecret(existing) : null;
+}
+
 export async function loadOrCreateIdentity(displayName = "You"): Promise<StoredIdentity> {
   const assurance: StoredIdentity["assurance"] = Platform.OS === "web" ? "web" : "device";
-  const existing = await readItem(SECRET_KEY);
-  if (existing) {
-    // A stored secret is untrusted input: a corrupted or hostile value must not crash the
-    // load. keypairFromStoredSecret validates the encoding and the 32-byte length and
-    // returns null on anything invalid, so a bad value falls through to a fresh identity
-    // rather than throwing on launch.
-    const kp = keypairFromStoredSecret(existing);
-    if (kp) {
-      const metaRaw = await readItem(META_KEY);
-      const name = metaRaw ? (JSON.parse(metaRaw).displayName ?? displayName) : displayName;
-      return {
-        identity: { did: kp.did, displayName: name, kind: "human" },
-        secretKey: kp.secretKey,
-        assurance,
-      };
-    }
+  const stored = await readStoredIdentityKeys();
+  if (stored) {
+    const metaRaw = await readItem(META_KEY);
+    const name = metaRaw ? (JSON.parse(metaRaw).displayName ?? displayName) : displayName;
+    return {
+      identity: { did: stored.did, displayName: name, kind: "human" },
+      secretKey: stored.secretKey,
+      assurance,
+    };
   }
   const kp = generateKeypair();
   await writeItem(SECRET_KEY, base64urlnopad.encode(kp.secretKey));

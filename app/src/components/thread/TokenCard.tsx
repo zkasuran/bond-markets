@@ -1,6 +1,7 @@
 import { Pressable, View } from "react-native";
 import Svg, { Polyline } from "react-native-svg";
 import { useRouter } from "expo-router";
+import { TokenAlertButton } from "@/alerts/AlertSheet";
 import { CallAction } from "@/calls/CallSheet";
 import { Txt } from "@/components/ui/Text";
 import { formatCompactUsd, formatPriceUsd, formatSignedPercent } from "@/market/format";
@@ -137,6 +138,7 @@ export function TokenCard({ payload, quote, roomId, nodeId }: {
         ) : null}
         <CallAction token={payload.address} symbol={payload.symbol} roomId={roomId} parentId={nodeId} />
         <PoweredByCoingecko />
+        <TokenAlertButton address={payload.address} roomId={roomId} name={payload.symbol} />
       </View>
     </View>
   );

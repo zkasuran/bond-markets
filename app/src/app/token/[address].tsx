@@ -9,8 +9,9 @@ import { TokenSafety } from "@/scan/TokenSafety";
 import { useTokens } from "@/theme";
 
 export default function TokenScreen() {
-  const { address, section, roomId, parentId } = useLocalSearchParams();
+  const { address, section, roomId, room, parentId } = useLocalSearchParams();
   const mint = isSolanaAddress(address) ? address : null;
+  const sourceRoom = roomId ?? room;
   const router = useRouter();
   const { space } = useTokens();
   if (section === "safety") return <TokenSafety address={mint} />;
@@ -26,7 +27,7 @@ export default function TokenScreen() {
           <TokenDetail
             key={mint}
             address={mint}
-            roomId={typeof roomId === "string" ? roomId : undefined}
+            roomId={typeof sourceRoom === "string" ? sourceRoom : undefined}
             parentId={typeof parentId === "string" ? parentId : undefined}
             onCallPosted={(target) => router.dismissTo({ pathname: "/room/[roomId]", params: { roomId: target } })}
             onCheckSafety={() => router.setParams({ section: "safety" })}
