@@ -8,6 +8,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { Button, type ButtonVariant } from "@/components/ui/Button";
 import { Txt } from "@/components/ui/Text";
 import { useTokens } from "@/theme";
+import { SeekerConnectOption } from "@/seeker/connect";
 import { useWallet } from "./store";
 
 /** Shorten a base58 address for display, keeping the ends that identify it. */
@@ -35,8 +36,8 @@ export function WalletConnectButton({
   const connect = useWallet((s) => s.connect);
   const disconnect = useWallet((s) => s.disconnect);
 
-  const onConnect = useCallback(async () => {
-    const conn = await connect();
+  const onConnect = useCallback(async (method: "mwa" | "seeker") => {
+    const conn = await connect(method);
     if (conn) onConnected?.(conn.address);
   }, [connect, onConnected]);
 
@@ -86,9 +87,10 @@ export function WalletConnectButton({
         title="Connect wallet"
         variant={variant}
         loading={connecting}
-        onPress={() => void onConnect()}
+        onPress={() => onConnect("mwa")}
         left={<Ionicons name="wallet-outline" size={16} color={variant === "primary" ? c.onBrand : c.brand} />}
       />
+      <SeekerConnectOption disabled={connecting} onPress={() => onConnect("seeker")} />
       {error ? (
         <Txt variant="caption" color={c.tampered}>
           {error}

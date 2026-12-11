@@ -66,6 +66,7 @@ export async function signCall(draft: CallDraft, did: string, cluster: CallClust
     try {
       signature = await signAndSendTransaction(transaction, {
         authToken: wallet.authToken,
+        walletUriBase: wallet.walletUriBase,
         chain: cluster === "mainnet-beta" ? "solana:mainnet" : "solana:devnet",
       });
     } catch (error) {

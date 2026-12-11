@@ -7,6 +7,8 @@ import * as SecureStore from "expo-secure-store";
 import { base64urlnopad } from "@scure/base";
 import type { Identity } from "../model/node";
 import { generateKeypair, keypairFromStoredSecret } from "./keys";
+import { bondGatewayBaseUrl } from "../bridge/net";
+import { loadSeekerProfile } from "../seeker/profile";
 
 const SECRET_KEY = "bond.identity.secret";
 const META_KEY = "bond.identity.meta";
@@ -54,8 +56,9 @@ export async function loadOrCreateIdentity(displayName = "You"): Promise<StoredI
   if (stored) {
     const metaRaw = await readItem(META_KEY);
     const name = metaRaw ? (JSON.parse(metaRaw).displayName ?? displayName) : displayName;
+    const seekerAttestation = await loadSeekerProfile(bondGatewayBaseUrl(), stored.did);
     return {
-      identity: { did: stored.did, displayName: name, kind: "human" },
+      identity: { did: stored.did, displayName: name, kind: "human", ...(seekerAttestation && { seekerAttestation }) },
       secretKey: stored.secretKey,
       assurance,
     };
