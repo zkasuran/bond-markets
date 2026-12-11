@@ -1,4 +1,5 @@
 import { isSolanaAddress, parseTokenLink, type TokenReference } from "../../market/reference";
+import { currencyDigits, fiatMinorUnits, splitCurrencies } from "../../settle/fiat";
 
 export type ComposerCommand =
   | { kind: "price" | "safety"; token: TokenReference }
@@ -40,11 +41,15 @@ export function parseComposerCommand(text: string, phoneCurrency?: string | null
   if (/[\r\n\u2028\u2029]/.test(body)) return invalid;
   if (name === "pnl") return args.length === 0 ? { kind: "pnl" } : invalid;
   if (name === "split") {
-    const amount = positiveDecimal(args[0] ?? "");
+    const amount = args[0];
     const currency = args[1]?.toUpperCase();
-    const currencies = ["INR", "USD", "EUR", "GBP", "JPY", phoneCurrency?.toUpperCase()];
-    return args.length === 2 && amount && /^[A-Z]{3}$/.test(currency) && currencies.includes(currency)
-      ? { kind: "split", amount, currency } : invalid;
+    if (args.length !== 2 || !splitCurrencies(phoneCurrency).includes(currency)) return invalid;
+    try {
+      fiatMinorUnits(amount, currencyDigits(currency));
+      return { kind: "split", amount, currency };
+    } catch {
+      return invalid;
+    }
   }
 
   const token = commandToken(args[0] ?? "");

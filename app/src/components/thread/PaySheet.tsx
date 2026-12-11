@@ -9,7 +9,7 @@ import { isSolanaAddress } from "@/market/reference";
 import { createBill, type BillMember, type SettlePayload } from "@/model/settle";
 import type { TransferRequest } from "@/scan/parse";
 import { Choice, PayField, RateNote } from "@/settle/fields";
-import { quotedUsdc, type FiatAmount } from "@/settle/fiat";
+import { quotedUsdc, splitCurrencies, type FiatAmount } from "@/settle/fiat";
 import { fromBaseUnits, toBaseUnits, USDC_DEVNET_MINT } from "@/solana/usdc-amount";
 import { useTokens } from "@/theme";
 import { shortMiddle } from "./receipt";
@@ -19,6 +19,7 @@ interface PaySheetProps {
   defaultRecipient: string;
   /** A transfer request the user scanned. Its label and message are display-only. */
   request?: TransferRequest;
+  initialSplit?: { amount: string; currency: string };
   selfAddress: string | null;
   selfDid?: string;
   members?: BillMember[];
@@ -44,20 +45,20 @@ function RoomPaySheet(props: PaySheetProps) {
   const locale = getLocales()?.[0];
   const phone = locale?.currencyCode?.toUpperCase();
   const phoneCurrency = phone && /^[A-Z]{3}$/.test(phone) ? phone : "USD";
-  const [currency, setCurrency] = useState(phoneCurrency);
+  const [currency, setCurrency] = useState(props.initialSplit?.currency ?? phoneCurrency);
   const query = useMarketFiat(currency, props.visible && currency !== "USDC");
   return <PayForm {...props} pricing={{ currency, setCurrency, phoneCurrency, decimalSeparator: locale?.decimalSeparator || ".", query }} />;
 }
 
-function PayForm({ visible, defaultRecipient, request, selfAddress, selfDid, members = [], onSubmit, onSplit, onClose, pricing }: PaySheetProps & { pricing?: Pricing }) {
+function PayForm({ visible, defaultRecipient, request, initialSplit, selfAddress, selfDid, members = [], onSubmit, onSplit, onClose, pricing }: PaySheetProps & { pricing?: Pricing }) {
   const { c, space, radius } = useTokens();
-  const [split, setSplit] = useState(false);
+  const [split, setSplit] = useState(!!initialSplit && !!onSplit && !request);
   const [custom, setCustom] = useState(false);
   const [excluded, setExcluded] = useState<string[]>([]);
   const [amounts, setAmounts] = useState<Record<string, string>>({});
   // Only a deliberate scan prefills the address. A recent room counterparty is a suggestion.
   const [recipient, setRecipient] = useState(request?.recipient ?? "");
-  const [amount, setAmount] = useState(request?.amount ?? "");
+  const [amount, setAmount] = useState(request?.amount ?? initialSplit?.amount ?? "");
   const [memo, setMemo] = useState("");
   const [busy, setBusy] = useState(false);
   const submitting = useRef(false);
@@ -70,7 +71,7 @@ function PayForm({ visible, defaultRecipient, request, selfAddress, selfDid, mem
   const rate = query?.data?.currency === currency ? query.data : undefined;
   const selected = members.filter((m) => !excluded.includes(m.did));
   const suggestion = defaultRecipient.trim();
-  const currencies = pricing ? [...new Set([pricing.phoneCurrency, "INR", "USD", "EUR", "GBP", "JPY", ...(split ? [] : ["USDC"])])] : [];
+  const currencies = pricing ? [...splitCurrencies(pricing.phoneCurrency), ...(split ? [] : ["USDC"])] : [];
   const decimal = (text: string) => text.trim().replace(pricing?.decimalSeparator ?? ".", ".");
   const to = recipient.trim();
   const validRecipient = isSolanaAddress(to) && (rawUsdc || to !== selfAddress);

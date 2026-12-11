@@ -29,10 +29,10 @@ describe("room commands", () => {
     "/call JUP flat 7d", "/call JUP up 2d", "/call JUP up 24h today", "/alert JUP near 1", "/alert JUP below",
     "/alert JUP below 0.000", "/alert JUP above -1", "/alert JUP above 1e8", "/alert JUP above NaN",
     `/alert JUP above ${"9".repeat(257)}`, "/split 0 USD", "/split -1 USD", "/split 4 XXX", "/split 1",
-    "/split 1 INR each", "/split . EUR", "/pnl another-wallet", "/price JUP\n/pnl",
+    "/split 1 INR each", "/split . EUR", "/split 2.001 USD", "/split 2.1 JPY", "/pnl another-wallet", "/price JUP\n/pnl",
   ])("gives usage for %s", (input) => expect(parseComposerCommand(input)).toMatchObject({ kind: "invalid" }));
 
-  it.each(["", "hello", "look at /price JUP", "@scout /pnl", "https://jup.ag", "/usr/share"]) (
+  it.each(["", "hello", "look at /price JUP", "@scout /pnl", "https://jup.ag", "/usr/share"])(
     "keeps %s as chat", (input) => expect(parseComposerCommand(input)).toBeNull(),
   );
 });
@@ -41,7 +41,7 @@ describe("cashtag autocomplete", () => {
   it.each([["$", ""], ["Check $ju", "JU"], ["/call $BonK", "BONK"], ["$JUP2", "JUP2"]])(
     "extracts %s", (input, query) => expect(cashtagQuery(input)).toBe(query),
   );
-  it.each(["hello", "cost $500", "value$JU", "https://jup.ag/$JU", "$JUP ", "$cash_tag", "@scout", "$$JUP"]) (
+  it.each(["hello", "cost $500", "value$JU", "https://jup.ag/$JU", "$JUP ", "$cash_tag", "@scout", "$$JUP"])(
     "ignores %s", (input) => expect(cashtagQuery(input)).toBeNull(),
   );
 });
