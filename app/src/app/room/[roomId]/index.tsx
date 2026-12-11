@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Keyboard, KeyboardAvoidingView, Platform, ScrollView, View } from "react-native";
+import { Keyboard, KeyboardAvoidingView, Platform, ScrollView, type ScrollViewInstance, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import Animated from "react-native-reanimated";
@@ -78,7 +78,7 @@ export default function RoomScreen() {
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [replyTo, setReplyTo] = useState<BondNode | null>(null);
   const [payOpen, setPayOpen] = useState(false);
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
   // Nodes already in the room when it opened render in place; only new ones animate in,
   // so opening a long thread is instant and a fresh message still lands with life.
   const [initialIds] = useState(() => new Set(nodes.map((n) => n.id)));

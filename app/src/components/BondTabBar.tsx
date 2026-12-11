@@ -21,7 +21,7 @@ export const TAB_ICONS: Record<string, { on: IconName; off: IconName }> = {
   you: { on: "person-circle", off: "person-circle-outline" },
 };
 
-export function BondTabBar({ state, descriptors, navigation, insets }: TabBarProps) {
+export function BondTabBar({ state, descriptors, emitter, navigateToTab, insets }: TabBarProps) {
   const { c, space, radius } = useTokens();
   const [width, setWidth] = useState(0);
   const count = state.routes.length;
@@ -73,17 +73,17 @@ export function BondTabBar({ state, descriptors, navigation, insets }: TabBarPro
           const label = typeof options.title === "string" ? options.title : route.name;
           const icons = TAB_ICONS[route.name] ?? { on: "ellipse", off: "ellipse-outline" };
           const onPress = () => {
-            const event = navigation.emit({ type: "tabPress", target: route.key, canPreventDefault: true });
+            const event = emitter.emit({ type: "tabPress", target: route.key, canPreventDefault: true });
             if (!focused && !event.defaultPrevented) {
               if (Platform.OS !== "web") void Haptics.selectionAsync().catch(() => {});
-              navigation.navigate(route.name, route.params);
+              navigateToTab(route.key);
             }
           };
           return (
             <PressableScale
               key={route.key}
               onPress={onPress}
-              onLongPress={() => navigation.emit({ type: "tabLongPress", target: route.key })}
+              onLongPress={() => emitter.emit({ type: "tabLongPress", target: route.key })}
               accessibilityRole="tab"
               accessibilityState={{ selected: focused }}
               accessibilityLabel={options.tabBarAccessibilityLabel ?? label}

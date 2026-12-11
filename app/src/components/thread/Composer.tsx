@@ -230,7 +230,7 @@ export function Composer({
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
           placeholder={
-            addressed.size ? "Message your agent…" : agents.length > 1 ? "Message, or @ an agent" : "Message"
+            addressed.size ? "Message your agent…" : agents.length > 1 ? "Message or @ an agent" : "Message"
           }
           placeholderTextColor={c.textFaint}
           multiline

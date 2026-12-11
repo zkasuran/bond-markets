@@ -161,7 +161,7 @@ export default function AgentsScreen() {
             <Pill label={String(yours.length)} tone="agent" />
           </View>
           <Txt variant="caption" muted>
-            {"Create one in a room's settings. Type its @username in any room to talk to it, or bring it into another room from that room's settings. Its persona goes with it."}
+            {"Create one in a room's settings. Type its @username in any room to talk to it or bring it into another room from that room's settings. Its persona goes with it."}
           </Txt>
           {yours.map((a) => (
             <Card key={a.did} style={{ flexDirection: "row", alignItems: "center", gap: space[3] }}>

@@ -300,7 +300,6 @@ describe("sync client bounds inbound size then rate", () => {
   it("drops inbound node frames past the per-window ceiling then resumes after the window", async () => {
     let clock = 1_000_000;
     const stored: string[] = [];
-    const storage = new MemoryStorage();
     const client = new SyncClient({
       gatewayBaseUrl: "http://localhost:8080/v1",
       token: "device-token",

@@ -15,6 +15,12 @@ async function collect(chunks: string[], opts?: Record<string, number>) {
   return out;
 }
 
+async function drain(body: ReadableStream<Uint8Array>, inactivityMs?: number) {
+  let bytes = 0;
+  for await (const chunk of streamBytes(body, { inactivityMs })) bytes += chunk.byteLength;
+  return bytes;
+}
+
 describe("parseSSE", () => {
   it("parses events even when split across chunk boundaries", async () => {
     const out = await collect(["data: hel", "lo\n\n", 'event: tool\ndata: {"a":1}\n\n']);
@@ -61,12 +67,7 @@ describe("streamBytes", () => {
     // A body that opens, sends nothing, and never closes. Without a timeout reader.read()
     // parks forever. With one, the read loses the race and the stream is torn down.
     const body = new ReadableStream<Uint8Array>({ start() {} });
-    const drained = (async () => {
-      for await (const _ of streamBytes(body, { inactivityMs: 60 })) {
-        // no chunk ever arrives
-      }
-    })();
-    await expect(drained).rejects.toThrow(/stalled/);
+    await expect(drain(body, 60)).rejects.toThrow(/stalled/);
   }, 10000);
 
   it("passes chunks through and does not fire while chunks keep arriving", async () => {
@@ -101,12 +102,7 @@ describe("streamBytes total ceilings", () => {
         c.close();
       },
     });
-    const drained = (async () => {
-      for await (const _ of streamBytes(body)) {
-        // consume
-      }
-    })();
-    await expect(drained).rejects.toThrow(/total byte cap/);
+    await expect(drain(body)).rejects.toThrow(/total byte cap/);
   });
 
   it("ends an endless but active stream with the total time cap", async () => {
@@ -126,11 +122,6 @@ describe("streamBytes total ceilings", () => {
         c.enqueue(enc.encode("a"));
       },
     });
-    const drained = (async () => {
-      for await (const _ of streamBytes(body)) {
-        // consume
-      }
-    })();
-    await expect(drained).rejects.toThrow(/total time cap/);
+    await expect(drain(body)).rejects.toThrow(/total time cap/);
   }, 10000);
 });

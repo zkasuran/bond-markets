@@ -401,7 +401,7 @@ export default function RoomSettingsScreen() {
                 accessibilityLabel="Agent username"
                 hint={
                   draftHandleProblem ??
-                  `Type @${draftHandle || "username"} in any room to talk to it, or bring it into another room.`
+                  `Type @${draftHandle || "username"} in any room to talk to it or bring it into another room.`
                 }
                 hintTone={draftHandleProblem ? "error" : undefined}
               />
@@ -451,7 +451,7 @@ export default function RoomSettingsScreen() {
               <View style={{ gap: space[1] }}>
                 <Txt variant="callout">Connected bridges</Txt>
                 <Txt variant="caption" muted>
-                  Create a new agent on a bridge, or bring in one you already made.
+                  Create a new agent on a bridge or bring in one you already made.
                 </Txt>
               </View>
               {Object.keys(agentDirectory).length > 0 ? (

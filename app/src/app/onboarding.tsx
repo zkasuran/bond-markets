@@ -426,7 +426,7 @@ export default function Onboarding() {
               </Txt>
               <Txt variant="display">Your key is your wallet</Txt>
               <Txt variant="body" muted>
-                Bond made an Ed25519 key on this device. It signs every message you send, and
+                Bond made an Ed25519 key on this device. It signs every message you send and
                 because Solana keys are Ed25519 too, it is also your Solana address.
               </Txt>
             </View>
