@@ -913,7 +913,7 @@ export const useBond = create<BondState>((set, get) => ({
         await storage.setItem(KEY_MEMBERS, get().members);
       },
       onRemoteNode: async (node) => {
-        const storage = get().storage;
+        const { identity, storage } = get();
         if (!storage) return;
         // Ingest through the Storage port so the verify gate runs: a tampered node is dropped,
         // an unsigned node is kept but never shown as verified. Then re-read the room so the
@@ -921,6 +921,11 @@ export const useBond = create<BondState>((set, get) => ({
         await storage.append(node);
         const fresh = await storage.nodesForRoom(roomId);
         set((s) => ({ nodes: { ...s.nodes, [roomId]: fresh } }));
+        if (node.type === "alert" && identity && node.sig && fresh.some((stored) => stored.id === node.id && stored.sig?.sig === node.sig?.sig)) {
+          // eslint-disable-next-line @typescript-eslint/no-require-imports
+          const { receiveSyncedAlert }: typeof import("../alerts/runtime") = require("../alerts/runtime");
+          await receiveSyncedAlert(node, identity.did, cfg.baseUrl);
+        }
       },
     });
     syncClients.set(roomId, client);

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Image, View, type DimensionValue } from "react-native";
+import { TokenAlertButton } from "@/alerts/AlertSheet";
 import { CallAction } from "@/calls/CallSheet";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -148,6 +149,7 @@ export function TokenDetail({ address, roomId, parentId, onCallPosted, onCheckSa
         <TokenActions quote={quote.data} refreshQuote={async () => (await quote.refetch({ throwOnError: true })).data} />
       ) : null}
       <CallAction token={address} symbol={quote.data?.token.symbol} roomId={roomId} parentId={parentId} onPosted={onCallPosted} />
+      <TokenAlertButton address={address} roomId={roomId} name={quote.data?.token.symbol ?? undefined} />
       <Button title="Check token safety" variant="secondary" onPress={onCheckSafety} testID="token-check-safety" />
       <TokenChart address={address} />
       {quote.data ? <TokenStats token={quote.data.token} safety={safety.data} holdersLoading={safety.isPending} /> : null}

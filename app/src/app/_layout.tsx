@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/Button";
 import { useWallet } from "@/solana/store";
 import { AppProviders } from "@/components/app-providers";
 import { inviteParams } from "@/rooms/invite-links";
+import { AlertDeliveryHost } from "@/alerts/AlertDeliveryHost";
 
 void SplashScreen.preventAutoHideAsync();
 
@@ -120,6 +121,7 @@ function BondNavigator() {
               <Stack.Screen name="market/index" options={{ animation: "slide_from_right" }} />
               <Stack.Screen name="market/[id]" options={{ animation: "slide_from_right" }} />
             </Stack>
+            {ready && onboarded ? <AlertDeliveryHost /> : null}
           </LockGate>
         </View>
       </SafeAreaProvider>
