@@ -37,24 +37,24 @@ function SkrFixture() {
   return <SkrMarketCard quote={quote} />;
 }
 
-const cases: [string, ReactElement, string, string][] = [
-  ["market list", <MarketTokenList sections={[section]} header={<View />} footer={<View />} refreshing={false}
+const cases: [string, () => ReactElement, string, string][] = [
+  ["market list", () => <MarketTokenList sections={[section]} header={<View />} footer={<View />} refreshing={false}
     onRefresh={jest.fn()} renderToken={row} />, jup.symbol!, formatMarketTime(asOf)],
-  ["inline search", <InlineMarketTokenList section={section} renderRow={row} />, jup.symbol!, formatMarketTime(asOf)],
-  ["SKR summary", <SkrFixture />, formatPriceUsd(skr.token.priceUsd, "en-US"), formatMarketTime(skr.asOf)],
-  ["token offer", <TokenCardOffer sending={false} error={null} offer={{
+  ["inline search", () => <InlineMarketTokenList section={section} renderRow={row} />, jup.symbol!, formatMarketTime(asOf)],
+  ["SKR summary", () => <SkrFixture />, formatPriceUsd(skr.token.priceUsd, "en-US"), formatMarketTime(skr.asOf)],
+  ["token offer", () => <TokenCardOffer sending={false} error={null} offer={{
     offered: true, mint: posted.address, snapshot: posted, hint: undefined,
     dismiss: jest.fn(), reset: jest.fn(), retry: jest.fn(), atSend: async () => posted,
   }} />, formatPriceUsd(posted.snapshotPriceUsd, "en-US"), formatMarketTime(posted.snapshotAt)],
-  ["alert receipt", <AlertReceiptCard payload={tick.payload} roomId={tick.roomId} />,
+  ["alert receipt", () => <AlertReceiptCard payload={tick.payload} roomId={tick.roomId} />,
     formatPriceUsd(tick.payload.priceUsd, "en-US"), formatMarketTime(tick.payload.asOf)],
 ];
 
-it.each(cases)("shows one clickable credit and the source time for %s", async (_name, element, value, time) => {
+it.each(cases)("shows one clickable credit and the source time for %s", async (_name, render, value, time) => {
   const queries = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity } } });
   let tree: ReactTestRenderer | undefined;
   try {
-    await act(async () => { tree = create(<QueryClientProvider client={queries}>{element}</QueryClientProvider>); });
+    await act(async () => { tree = create(<QueryClientProvider client={queries}>{render()}</QueryClientProvider>); });
     const text = tree!.root.findAllByType(Text).flatMap(({ props }) => props.children).join(" ");
     expect(text).toContain(value);
     expect(text).toContain(time);
