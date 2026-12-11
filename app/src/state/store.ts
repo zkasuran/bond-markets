@@ -36,6 +36,7 @@ import type { SyncClient } from "../sync/client";
 import { useSkills } from "../skills/registry";
 import { signBytes } from "../identity/keys";
 import { base64urlnopad } from "@scure/base";
+import { bondGatewayBaseUrl } from "../bridge/net";
 import { invalidateSession, sessionToken } from "../bridge/session";
 import { useWallet } from "../solana/store";
 import type { WalletBinding } from "../solana/binding";
@@ -54,7 +55,7 @@ const KEY_RUNS = "bond.monthlyRuns";
 // authenticates with a short-lived device session minted from its did:key (bridge/session.ts),
 // so the bundle carries no secret to extract.
 function defaultBondConfig(): GatewayConfig {
-  const baseUrl = process.env.EXPO_PUBLIC_BOND_GATEWAY ?? "http://localhost:8080/v1";
+  const baseUrl = bondGatewayBaseUrl();
   return {
     baseUrl,
     model: process.env.EXPO_PUBLIC_BOND_MODEL,
