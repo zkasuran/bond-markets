@@ -8,6 +8,7 @@ import { Button } from "../../components/ui/Button";
 import { generateKeypair, publicKeyToSolanaAddress } from "../../identity/keys";
 import { verifyNode } from "../../identity/sign";
 import { isType } from "../../model/messages";
+import { requireAuth } from "../../protection/gate";
 import { useBond } from "../../state/store";
 import { createSignedNode } from "../../state/engine";
 import { MemoryStorage } from "../../store/memory";
@@ -24,6 +25,7 @@ jest.mock("expo-router", () => ({ useLocalSearchParams: () => ({ roomId: mockRoo
 jest.mock("expo-localization", () => ({ getLocales: () => [{ currencyCode: "CAD", decimalSeparator: "," }] }));
 jest.mock("../../market/hooks", () => ({ ...jest.requireActual("../../market/hooks"), useMarketFiat: (code: string) => mockRead(code) }));
 jest.mock("../../solana/usdc", () => ({ buildUsdcTransfer: jest.fn() }));
+jest.mock("../../protection/gate", () => ({ requireAuth: jest.fn(async () => ({ ok: true })) }));
 jest.mock("../../solana/config", () => ({ getConnection: () => ({ getParsedTransaction: mockReadTransfer }) }));
 
 const mockRoomId = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
@@ -118,6 +120,10 @@ it("posts a custom split from the composer and pays the remaining fiat share fro
   await input("Jay (INR)", "100");
   expect(button("Request split").props.disabled).toBe(true);
   await input("Jay (INR)", "400");
+  jest.mocked(requireAuth).mockResolvedValueOnce({ ok: false, method: "pin", trigger: "unlockKey", outcome: "cancelled" });
+  await tap("Request split");
+  expect(renderedText(tree.root.findByType(PaySheet))).toContain("Signing was not approved.");
+  expect(useBond.getState().nodes[mockRoomId].some((n) => n.type === "settle")).toBe(false);
   await tap("Request split");
   const request = useBond.getState().nodes[mockRoomId].find((n) => n.type === "settle")!;
   expect(isType(request, "settle") && request.payload.shares.map((s) => s.amount)).toEqual(["100", "400"]);

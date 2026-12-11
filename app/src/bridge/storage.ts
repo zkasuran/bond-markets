@@ -43,10 +43,13 @@ export async function loadBridges(storage: Storage): Promise<StoredBridge[]> {
   const legacy = await storage.getItem(LEGACY);
   if (Platform.OS !== "web") {
     const raw = await SecureStore.getItemAsync(VAULT);
-    if (raw !== null) {
-      const saved = storedBridges(JSON.parse(raw));
-      if (legacy !== null) await storage.removeItem(LEGACY);
-      return saved;
+    if (raw != null) {
+      let value: unknown;
+      try { value = JSON.parse(raw); } catch { /* Recover from the previous store if one exists. */ }
+      if (Array.isArray(value)) {
+        if (legacy !== null) await storage.removeItem(LEGACY);
+        return storedBridges(value);
+      }
     }
   }
   if (!legacy) return [];

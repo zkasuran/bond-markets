@@ -49,3 +49,14 @@ it("ignores unknown adapters and reserved ids when restoring a legacy list", asy
   await storage.setItem("bond.bridges", [null, { ...saved, id: "bond" }, { ...saved, kind: "unknown" }, saved]);
   expect(await loadBridges(storage)).toEqual([saved]);
 });
+
+it("recovers a saved runtime from the old store when the vault record is unreadable", async () => {
+  Platform.OS = "android";
+  const storage = new MemoryStorage();
+  const saved = [bridge()];
+  await storage.setItem("bond.bridges", saved);
+  jest.mocked(SecureStore.getItemAsync).mockResolvedValueOnce("incomplete");
+  expect(await loadBridges(storage)).toEqual(saved);
+  expect(await loadBridges(storage)).toEqual(saved);
+  expect(await storage.getItem("bond.bridges")).toBeNull();
+});
