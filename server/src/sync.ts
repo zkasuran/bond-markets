@@ -2,6 +2,7 @@ import type { IncomingMessage, Server } from "node:http";
 import type { Duplex } from "node:stream";
 import { WebSocketServer, WebSocket } from "ws";
 import { config } from "./config.js";
+import { logFault } from "./logging.js";
 import { authenticate, type Principal } from "./session.js";
 import type { RoomInvites } from "./rooms/invites.js";
 import {
@@ -259,7 +260,7 @@ export function mountSync(server: Server, hooks?: SyncHooks, invites?: RoomInvit
 
   // A server-level error must never take the process down.
   wss.on("error", (err) => {
-    console.error("sync wss error:", err instanceof Error ? err.message : err);
+    logFault("sync wss error", err);
   });
 
   server.on(
@@ -354,7 +355,7 @@ export function mountSync(server: Server, hooks?: SyncHooks, invites?: RoomInvit
       // A per-socket error (reset peer, oversized frame, protocol fault) is
       // logged and never rethrown, so one bad socket cannot crash the server.
       ws.on("error", (err) => {
-        console.error("sync socket error:", err instanceof Error ? err.message : err);
+        logFault("sync socket error", err);
       });
 
       ws.on("message", (data) => {
