@@ -7,15 +7,19 @@ import * as SecureStore from "expo-secure-store";
 import { defineTask } from "expo-task-manager";
 import { AppState, Linking, Platform } from "react-native";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
+import { ulid } from "ulidx";
 import { bondGatewayBaseUrl, setFetchImpl } from "@/bridge/net";
 import { invalidateSession } from "@/bridge/session";
 import { generateKeypair } from "@/identity/keys";
+import { signNode } from "@/identity/sign";
+import { ALERT_KINDS, usesAlertWindow, type AlertKind } from "@/model/alert";
 import inboxContract from "../../../../server/test/contracts/alerts-inbox.json";
 import "../background";
 import { AlertDeliveryHost } from "../AlertDeliveryHost";
-import { readAlertInbox } from "../contracts";
+import { readAlertInbox, type AlertReceipt } from "../contracts";
 import { alertTokenLink } from "../links";
 import { ALERT_INBOX_TASK, enableAlertNotifications, getAlertNotificationAccess } from "../notifications";
+import { alertNotificationsEnabled, setAlertNotificationsEnabled } from "../preferences";
 import { receiveSyncedAlert, useAlertBanner } from "../runtime";
 
 const mockPush = jest.fn();
@@ -107,7 +111,7 @@ it("uses an existing grant or opens settings after a permanent denial", async ()
   expect(requestPermissions).not.toHaveBeenCalled();
 });
 
-function wireInbox(signer: ReturnType<typeof generateKeypair>) {
+function wireInbox(signer: ReturnType<typeof generateKeypair>, inbox = inboxContract as unknown) {
   jest.mocked(SecureStore.getItemAsync).mockResolvedValue(base64urlnopad.encode(signer.secretKey));
   const reads: number[] = [];
   setFetchImpl(async (url, init) => {
@@ -118,7 +122,7 @@ function wireInbox(signer: ReturnType<typeof generateKeypair>) {
     expect(init?.headers?.authorization).toBe("Bearer test-device-session");
     const since = Number(target.searchParams.get("since"));
     reads.push(since);
-    return Response.json(since === 0 ? inboxContract : { entries: [], nextSince: since });
+    return Response.json(since === 0 ? inbox : { entries: [], nextSince: since });
   });
   return reads;
 }
@@ -157,6 +161,41 @@ it.each(["active", "background"] as const)("deduplicates a %s sync delivery agai
   }
   expect(await runTask()).toBe(BackgroundTask.BackgroundTaskResult.Success);
   expect(schedule).toHaveBeenCalledTimes(state === "active" ? 0 : 1);
+});
+
+function receiptOf(kind: AlertKind, cursor: number): AlertReceipt {
+  const agent = generateKeypair();
+  const node: AlertReceipt = { ...entry.node, id: ulid(cursor), author: { ...entry.node.author, did: agent.did },
+    payload: { ...entry.node.payload, kind, windowMinutes: usesAlertWindow(kind) ? 15 : null } };
+  return { ...node, sig: signNode(node, agent.secretKey) };
+}
+
+it.each(ALERT_KINDS)("mutes %s on the phone and in the foreground without replaying old receipts", async (kind) => {
+  const signer = generateKeypair();
+  const nextKind = ALERT_KINDS.find((candidate) => candidate !== kind)!;
+  const foreground = receiptOf(kind, entry.cursor - 1);
+  const muted = receiptOf(kind, entry.cursor);
+  const allowed = receiptOf(nextKind, entry.cursor + 1);
+  const nextSince = entry.cursor + 1;
+  const reads = wireInbox(signer, { entries: [{ cursor: entry.cursor, node: muted }, { cursor: nextSince, node: allowed }], nextSince });
+  await setAlertNotificationsEnabled(kind, false);
+  expect(await alertNotificationsEnabled(kind)).toBe(false);
+  expect(await alertNotificationsEnabled(nextKind)).toBe(true);
+  readPermissions.mockResolvedValue(granted);
+
+  AppState.currentState = "active";
+  await receiveSyncedAlert(foreground, signer.did, bondGatewayBaseUrl());
+  expect(useAlertBanner.getState().notice).toBeNull();
+  expect(Haptics.notificationAsync).not.toHaveBeenCalled();
+  expect(await runTask()).toBe(BackgroundTask.BackgroundTaskResult.Success);
+  expect(schedule.mock.calls.map(([request]) => request.identifier)).toEqual([`bond-alert:${allowed.id}`]);
+
+  await setAlertNotificationsEnabled(kind, true);
+  expect(await runTask()).toBe(BackgroundTask.BackgroundTaskResult.Success);
+  expect(reads).toEqual([0, nextSince]);
+  const future = receiptOf(kind, nextSince + 1);
+  await receiveSyncedAlert(future, signer.did, bondGatewayBaseUrl());
+  expect(useAlertBanner.getState().notice).toEqual(future);
 });
 
 it("routes a notification tap when the app's navigator becomes ready", async () => {

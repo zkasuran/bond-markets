@@ -8,7 +8,7 @@ import { Composer } from "../../components/thread/Composer";
 import { Button } from "../../components/ui/Button";
 import { MarketClientError } from "../../market/client";
 import { useBond } from "../../state/store";
-import { USDC_DEVNET_MINT } from "../../solana/config";
+import { USDC_DEVNET_MINT, USDC_MAINNET_MINT } from "../../solana/config";
 import token from "../../../../server/test/contracts/market-token.json";
 import walletPnl from "../../../../server/test/contracts/market-wallet-pnl.json";
 import issued from "../../../../server/test/contracts/room-invite.json";
@@ -230,6 +230,18 @@ it.each([`solana:${wallet}?amount=1`, `solana:${wallet}?amount=1&spl-token=${min
   expect(unsupported.props.disabled).toBe(true);
   act(() => unsupported.props.onPress());
   expect(mockSend).not.toHaveBeenCalled();
+});
+
+it("requires the selected cluster to match the scanned USDC mint", async () => {
+  mockParams = { roomId: room.id };
+  render();
+  scan(`solana:${wallet}?amount=1&spl-token=${USDC_MAINNET_MINT}`);
+  expect(screenText()).toContain("Choose Mainnet in Settings");
+  press("Devnet USDC only");
+  expect(mockSend).not.toHaveBeenCalled();
+  await act(async () => useBond.setState({ transactionCluster: "mainnet-beta" }));
+  await act(async () => button("Send USDC").props.onPress());
+  expect(mockSend).toHaveBeenCalledWith(room.id, null, wallet, "1", undefined);
 });
 
 it("opens the scanner from both the market tab and the room composer", () => {

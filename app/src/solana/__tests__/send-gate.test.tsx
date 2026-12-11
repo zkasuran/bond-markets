@@ -76,7 +76,7 @@ jest.mock("@/solana/store", () => {
 
 jest.mock("@/state/store", () => {
   const state = { identity: { did: "did:key:zMe", displayName: "Me", kind: "human" }, transactionCluster: "devnet" };
-  return { useBond: Object.assign((sel: (s: typeof state) => unknown) => sel(state), { getState: () => state }) };
+  return { useBond: Object.assign((sel: (s: typeof state) => unknown) => sel(state), { getState: () => state }), __state: state };
 });
 
 jest.mock("@/protection/gate", () => ({ requireAuth: jest.fn() }));
@@ -88,12 +88,15 @@ import { ulid } from "ulidx";
 import WalletScreen from "@/app/wallet";
 import { Button } from "@/components/ui/Button";
 import { requireAuth } from "@/protection/gate";
-import { buildUsdcTransfer } from "@/solana/usdc";
+import { getConnection } from "@/solana/config";
+import { buildUsdcTransfer, getUsdcBalance } from "@/solana/usdc";
+import { USDC_MAINNET_MINT } from "@/solana/usdc-amount";
 import { signAndSendTransaction } from "@/solana/wallet";
 import { normalizeRoomId, ErrorBoundary as RoomErrorBoundary } from "@/app/room/[roomId]";
 import { validateBridgeBaseUrl } from "@/app/bridge/connect";
 
 const tick = () => new Promise((r) => setImmediate(r));
+const bondState = jest.requireMock("@/state/store").__state;
 
 let mounted: TestRenderer.ReactTestRenderer | null = null;
 
@@ -128,6 +131,9 @@ afterEach(() => {
 });
 
 beforeEach(() => {
+  bondState.transactionCluster = "devnet";
+  jest.mocked(getConnection).mockClear();
+  jest.mocked(getUsdcBalance).mockClear();
   (buildUsdcTransfer as jest.Mock).mockClear();
   (signAndSendTransaction as jest.Mock).mockClear();
   (requireAuth as jest.Mock).mockReset();
@@ -148,6 +154,17 @@ describe("wallet Send routed through the spend gate", () => {
     expect(requireAuth).toHaveBeenCalledWith("spend", { amountUsdc: 2 });
     expect(buildUsdcTransfer).toHaveBeenCalledTimes(1);
     expect(signAndSendTransaction).toHaveBeenCalledTimes(1);
+  });
+
+  it("uses the selected mainnet RPC, mint and wallet chain for a Wallet send", async () => {
+    bondState.transactionCluster = "mainnet-beta";
+    jest.mocked(requireAuth).mockResolvedValue({ ok: true, outcome: "granted", trigger: "spend", method: "biometric" });
+    await renderAndSend();
+    expect(getConnection).toHaveBeenCalledWith("mainnet-beta");
+    expect(getUsdcBalance).toHaveBeenCalledWith(expect.anything(), expect.anything(), { mint: expect.objectContaining({ v: USDC_MAINNET_MINT }) });
+    expect(buildUsdcTransfer).toHaveBeenCalledWith(expect.anything(), expect.anything(), expect.anything(), "2",
+      { mint: expect.objectContaining({ v: USDC_MAINNET_MINT }) });
+    expect(signAndSendTransaction).toHaveBeenCalledWith(expect.anything(), { authToken: "token", chain: "solana:mainnet" });
   });
 });
 

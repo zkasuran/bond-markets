@@ -59,6 +59,7 @@ beforeEach(async () => {
     asOf: fixture.asOf, stale: false }, refetch: jest.fn() }));
   send.mockClear().mockResolvedValue(undefined);
   useBond.setState({ ready: true, storage: new MemoryStorage(), identity: host, secretKey: owner.secretKey,
+    fiatCurrency: "device",
     rooms: [{ id: mockRoomId, title: "Lunch", createdAt: fixture.asOf }], nodes: { [mockRoomId]: [hello] },
     members: { [mockRoomId]: [{ ...host, role: "owner", joinedAt: fixture.asOf }] },
     sendPayment: send, openRoomSync: async () => false });
@@ -86,6 +87,20 @@ it("opens in the phone currency and sends the shown INR quote with the room paym
   await tap("Send USDC");
   expect(send).toHaveBeenCalledWith(mockRoomId, null, guestWallet, "5.410084", undefined,
     { fiat: { amount: "500.00", currency: "INR", rate: "92.42", asOf: fixture.asOf } });
+});
+
+it("uses the saved currency for a fresh fiat quote and keeps a payment override local to that sheet", async () => {
+  await tap("Close");
+  await useBond.getState().setFiatCurrency("EUR");
+  await act(async () => { tree.root.findAllByProps({ testID: "composer-pay" })[0].props.onPress(); });
+  expect(choice("EUR").props.selected).toBe(true);
+  expect(mockRead).toHaveBeenLastCalledWith("EUR");
+  await tap("USD");
+  expect(mockRead).toHaveBeenLastCalledWith("USD");
+  expect(await useBond.getState().storage!.getItem("bond.fiatCurrency")).toBe("EUR");
+  await tap("Close");
+  await act(async () => { tree.root.findAllByProps({ testID: "composer-pay" })[0].props.onPress(); });
+  expect(choice("EUR").props.selected).toBe(true);
 });
 
 it("keeps a stale or missing rate out of the send path and supports a direct USDC transfer", async () => {
