@@ -1,16 +1,21 @@
 import { base58 } from "@scure/base";
 import { decodeTransferCheckedInstruction, getAssociatedTokenAddressSync } from "@solana/spl-token";
 import { Keypair, type Connection, type Transaction } from "@solana/web3.js";
+import { EventEmitter, once } from "node:events";
 import { Platform } from "react-native";
+import WebSocket from "ws";
 import { createAlertClient } from "@/alerts/client";
 import { setFetchImpl } from "@/bridge/net";
 import { invalidateSession, requestSessionToken } from "@/bridge/session";
 import { verifyCall } from "@/calls/client";
+import { loadRoomCalls } from "@/calls/history";
 import { signCall } from "@/calls/sign-call";
-import { signBytes } from "@/identity/keys";
+import { generateKeypair, signBytes } from "@/identity/keys";
 import { verifyNode } from "@/identity/sign";
 import { loadOrCreateIdentity } from "@/identity/storage";
 import { createMarketClient } from "@/market/client";
+import { isType } from "@/model/messages";
+import type { BondNode } from "@/model/node";
 import { isVerifiedPnlCard } from "@/model/pnl-card";
 import { safetyCardSnapshot } from "@/model/safety-card";
 import { tokenCardSnapshot } from "@/model/token-card";
@@ -20,6 +25,7 @@ import { useWallet } from "@/solana/store";
 import { USDC_DEVNET_MINT } from "@/solana/usdc-amount";
 import { useBond } from "@/state/store";
 import { MemoryStorage } from "@/store/memory";
+import { createSyncClient } from "@/sync/client";
 import alertContract from "../../server/test/contracts/alerts-inbox.json";
 import fiatContract from "../../server/test/contracts/market-fiat.json";
 import pnlContract from "../../server/test/contracts/market-wallet-pnl.json";
@@ -46,6 +52,28 @@ jest.mock("@solana-mobile/mobile-wallet-adapter-protocol-web3js", () => ({
 const started = "2026-12-11T12:06:50.000Z";
 const previousGateway = process.env.EXPO_PUBLIC_BOND_GATEWAY;
 const previousPlatform = Platform.OS;
+const previousSocket = globalThis.WebSocket;
+
+async function replayOnAnotherDevice(gateway: string, room: string, expected: BondNode[]) {
+  const peer = generateKeypair();
+  const token = await requestSessionToken(gateway, peer);
+  expect(typeof token).toBe("string");
+  const storage = new MemoryStorage();
+  const pending = new Set(expected.map((node) => node.id));
+  const received = new EventEmitter();
+  const sync = createSyncClient({ gatewayBaseUrl: gateway, roomId: room, token, sinceLamport: async () => 0,
+    onRemoteNode: async (node) => {
+      await storage.append(node);
+      if (pending.delete(node.id) && pending.size === 0) received.emit("complete");
+    },
+  });
+  const complete = once(received, "complete", { signal: AbortSignal.timeout(30_000) });
+  sync.start();
+  try {
+    await complete;
+    return await storage.nodesForRoom(room);
+  } finally { sync.stop(); }
+}
 
 function installWallet(payer: Keypair, land: (wire: string) => Promise<string>) {
   const address = payer.publicKey.toBase58();
@@ -85,6 +113,7 @@ function installWallet(payer: Keypair, land: (wire: string) => Promise<string>) 
 }
 
 afterEach(() => {
+  for (const { id } of useBond.getState().rooms) useBond.getState().closeRoomSync(id);
   setFetchImpl(null);
   invalidateSession();
   useBond.setState(useBond.getInitialState(), true);
@@ -92,6 +121,7 @@ afterEach(() => {
   if (previousGateway === undefined) delete process.env.EXPO_PUBLIC_BOND_GATEWAY;
   else process.env.EXPO_PUBLIC_BOND_GATEWAY = previousGateway;
   (Platform as { OS: string }).OS = previousPlatform;
+  globalThis.WebSocket = previousSocket;
   jest.useRealTimers();
 });
 
@@ -102,6 +132,9 @@ it("carries one trader's market receipts through a room from the first quote to 
     jest.useFakeTimers({ now: Date.parse(started), doNotFake: ["nextTick", "queueMicrotask", "setImmediate", "clearImmediate",
       "setTimeout", "clearTimeout", "setInterval", "clearInterval", "performance", "hrtime"] });
     (Platform as { OS: string }).OS = "android";
+    (globalThis as { WebSocket: unknown }).WebSocket = class extends WebSocket {
+      constructor(url: string) { super(url, { origin: new URL(gateway).origin }); }
+    };
     process.env.EXPO_PUBLIC_BOND_GATEWAY = gateway;
     setFetchImpl(send);
     const rpc = installWallet(payer, land);
@@ -112,9 +145,10 @@ it("carries one trader's market receipts through a room from the first quote to 
     const session = await requestSessionToken(gateway, signer);
     expect(typeof session).toBe("string");
     const storage = new MemoryStorage();
-    useBond.setState({ identity, secretKey, storage, openRoomSync: async () => false });
+    useBond.setState({ identity, secretKey, storage });
     const bond = useBond.getState();
     const { id: room } = await bond.createRoom("Trading crew");
+    expect(await bond.openRoomSync(room)).toBe(true);
     useWallet.setState({ available: true });
     expect(await useWallet.getState().connect()).toMatchObject({ address: wallet });
     expect(await useWallet.getState().bindIdentity(identity.did)).toMatchObject({ walletAddress: wallet, did: identity.did });
@@ -131,25 +165,28 @@ it("carries one trader's market receipts through a room from the first quote to 
       verdict: safetyContract.verdict, reasons: safetyContract.reasons.map(({ code, level, text }) => ({ code, level, text })) } });
 
     const prices = await market.prices([mint]);
+    const expectedAlert = alertContract.entries[0].node.payload;
     const anchor = await signCall({ room, token: mint, direction: "up", horizon: "24h", symbol,
       entryPriceUsd: prices.prices[0].priceUsd, entryAt: prices.asOf }, identity.did, bond.callCluster);
     expect(anchor).toMatchObject({ cluster: "devnet", call: { room, caller: wallet, did: signer.did, token: mint,
-      direction: "up", horizon: "24h", entryPriceUsd: priceUsd, entryAt: started } });
+      direction: "up", horizon: "24h", entryPriceUsd: expectedAlert.priceUsd, entryAt: started } });
     const call = await bond.postCall(anchor!, card.id);
     expect(call.parentId).toBe(card.id);
+    const wrongDirection = { ...call.payload, call: { ...call.payload.call, direction: "down" as const } };
+    expect(await verifyCall(wrongDirection, signer)).toEqual({ status: "rejected", message: "The memo does not match this call." });
     const verification = await verifyCall(call.payload, signer);
     expect(verification).toEqual({ status: "verified", blockTime: 1796990837, entry: {
       priceUsd: "0.19165809023613808", at: "2026-12-11T12:07:00.000Z", tf: "1m", poolAddress: tokenContract.token.topPool.address,
     } });
-    // The general room board is an HTTP route. The Seeker client reads only attested rows.
-    const board = await send(`${gateway}/calls/leaderboard?room=${room}`, { headers: { authorization: `Bearer ${session}` } });
-    expect(board.status).toBe(200);
-    expect(await board.json()).toEqual({ room, attribution: quote.attribution, leaderboard: [{ rank: 1, caller: wallet, wallet,
-      did: signer.did, sgtMint: null, calls: 1, resolved: 0, wins: 0, hitRatePct: null, averageReturnPct: null, bestReturnPct: null }] });
+    const board = await loadRoomCalls(room, signer);
+    expect(board).toMatchObject([{ rank: 1, caller: wallet, wallet, did: signer.did, sgtMint: null,
+      calls: 1, resolved: 0, wins: 0, hitRatePct: null, averageReturnPct: null, bestReturnPct: null,
+      history: [{ call: anchor!.call, signature: anchor!.signature, cluster: "devnet", status: "open", exit: null,
+        resolvesAt: "2026-12-12T12:07:17.000Z", currentPriceUsd: expectedAlert.priceUsd, returnPct: "-0.07462007" }] }]);
 
     const client = createAlertClient(signer);
-    const expectedAlert = alertContract.entries[0].node.payload;
     const rule = await client.create({ room, token: mint, kind: "price_above", threshold: expectedAlert.threshold, windowMinutes: null });
+    expect(rule.createdAt).toBe("2026-12-11T12:29:00.000Z");
     expect(await client.list(room)).toEqual([rule]);
     await sample("low");
     expect(await client.inbox(0)).toEqual({ entries: [], nextSince: 0 });
@@ -174,15 +211,23 @@ it("carries one trader's market receipts through a room from the first quote to 
     const fiat = { ...rate, amount: "500" };
     const recipient = Keypair.generate().publicKey.toBase58();
     const payment = await bond.sendPayment(room, pnl.id, recipient, quotedUsdc(fiat), "Lunch", { fiat });
+    if (!isType(payment, "payment")) throw new Error("Expected the payment receipt.");
     expect(payment).toMatchObject({ type: "payment", parentId: pnl.id, payload: { from: wallet, to: recipient, fiat,
-      amount: "5410084", asset: "USDC", mint: USDC_DEVNET_MINT, cluster: "devnet", decimals: 6, status: "confirmed",
-      signature: rpc.getParsedTransaction.mock.calls[0][0] } });
+      amount: "5410084", asset: "USDC", mint: USDC_DEVNET_MINT, cluster: "devnet", decimals: 6, status: "confirmed" } });
+    expect(payment.payload.signature).not.toBe(call.payload.signature);
+    expect(mockWallet.signAndSendTransactions).toHaveBeenCalledTimes(2);
+    expect(rpc.getParsedTransaction).toHaveBeenCalledWith(payment.payload.signature, expect.objectContaining({ commitment: "confirmed" }));
 
     const receipts = await storage.nodesForRoom(room);
-    expect(receipts).toEqual([card, safetyCard, call, pnl, payment]);
-    for (const node of receipts) {
+    const humanReceipts = [card, safetyCard, call, pnl, payment];
+    expect(receipts.filter((n) => n.author.kind === "human")).toEqual(humanReceipts);
+    for (const node of humanReceipts) {
       expect(node.author).toMatchObject({ did: signer.did, kind: "human" });
       expect(verifyNode(node)).toBe("verified");
     }
+    const expected = [...humanReceipts, alert];
+    const replayed = await replayOnAnotherDevice(gateway, room, expected);
+    expect(replayed).toHaveLength(expected.length);
+    expect(replayed).toEqual(expect.arrayContaining(expected));
   });
 }, 120_000);
