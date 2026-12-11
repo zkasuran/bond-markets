@@ -66,6 +66,12 @@ function number(value: unknown): number {
   return value;
 }
 
+function count(value: unknown): number {
+  const n = number(value);
+  if (!Number.isSafeInteger(n) || n < 0) throw new InvalidMarketResponse();
+  return n;
+}
+
 function boolean(value: unknown): boolean {
   if (typeof value !== "boolean") throw new InvalidMarketResponse();
   return value;
@@ -199,7 +205,7 @@ export const readMarketSafety = object({
   ...meta, address, symbol: nullableText, verdict: safetyLevel, reasons: array(readSafetyReason, 32), facts: readSafetyFacts,
 });
 export const readMarketWalletPnl = object({
-  ...meta, address, totalRealizedPnlUsd: decimal, totalUnrealizedPnlUsd: decimal, totalTokens: number, tokensRanked: number,
+  ...meta, address, totalRealizedPnlUsd: decimal, totalUnrealizedPnlUsd: decimal, totalTokens: count, tokensRanked: count,
   topTokens: array(object({
     address, symbol: nullableText, realizedPnlUsd: decimal, unrealizedPnlUsd: nullableDecimal,
     averageBuyPriceUsd: nullableDecimal, averageSellPriceUsd: nullableDecimal,

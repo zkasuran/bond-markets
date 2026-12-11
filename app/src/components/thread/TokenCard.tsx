@@ -1,61 +1,18 @@
 import { Pressable, View } from "react-native";
-import Svg, { Polyline } from "react-native-svg";
 import { useRouter } from "expo-router";
 import { TokenAlertButton } from "@/alerts/AlertSheet";
 import { CallAction } from "@/calls/CallSheet";
 import { Txt } from "@/components/ui/Text";
-import { formatCompactUsd, formatPriceUsd, formatSignedPercent } from "@/market/format";
+import { formatCompactUsd, formatMarketTime, formatPriceUsd, priceChangePercent } from "@/market/format";
 import { useMarketSafety, useMarketToken, type VisibleMarketQuote } from "@/market/hooks";
 import { PoweredByCoingecko } from "@/market/PoweredByCoingecko";
+import { PercentChange, Sparkline } from "@/market/PriceFigures";
 import type { TokenCardPayload } from "@/model/token-card";
 import { useTokens } from "@/theme";
 import { MAX_BODY_CHARS } from "./markdown";
 import { shortMiddle } from "./receipt";
 
 const figures = { fontVariant: ["tabular-nums" as const] };
-
-/** Subtract in common decimal units before rounding the return to basis points. */
-function sincePosted(live: string | undefined, posted: string): string | null {
-  if (!live) return null;
-  const [before, beforeFrac = ""] = posted.split(".");
-  const [after, afterFrac = ""] = live.split(".");
-  const scale = Math.max(beforeFrac.length, afterFrac.length);
-  const entry = BigInt(before + beforeFrac.padEnd(scale, "0"));
-  if (entry === 0n) return null;
-  const delta = BigInt(after + afterFrac.padEnd(scale, "0")) - entry;
-  const basisPoints = ((delta < 0n ? -delta : delta) * 10_000n + entry / 2n) / entry;
-  return `${delta < 0n ? "-" : ""}${basisPoints / 100n}.${(basisPoints % 100n).toString().padStart(2, "0")}`;
-}
-
-function Sparkline({ values }: { values: string[] }) {
-  const { c } = useTokens();
-  const series = values.map(Number);
-  if (series.length < 2 || !series.every(Number.isFinite)) return <Txt variant="caption" muted>Price history unavailable</Txt>;
-  const low = Math.min(...series);
-  const range = Math.max(...series) - low;
-  const points = series.map((value, i) => {
-    const x = 1 + (198 * i) / (series.length - 1);
-    const y = range === 0 ? 16 : 30 - 28 * ((value - low) / range);
-    return `${x.toFixed(2)},${y.toFixed(2)}`;
-  }).join(" ");
-  const color = series[series.length - 1] < series[0] ? c.tampered : c.brand;
-  return (
-    <Svg width="100%" height={32} viewBox="0 0 200 32" preserveAspectRatio="none" accessibilityLabel="Recent price history">
-      <Polyline points={points} stroke={color} strokeWidth={2} fill="none" strokeLinejoin="round" />
-    </Svg>
-  );
-}
-
-function Change({ label, value }: { label: string; value: string | null }) {
-  const { c } = useTokens();
-  const sign = Number(value);
-  const color = sign > 0 ? c.verified : sign < 0 ? c.tampered : c.textMuted;
-  return <Txt variant="caption" color={color} style={figures}>{`${label} ${formatSignedPercent(value)}`}</Txt>;
-}
-
-function quoteTime(iso: string) {
-  return iso.slice(0, 19).replace("T", " ") + " UTC";
-}
 
 export function TokenCard({ payload, quote, roomId, nodeId }: {
   payload: TokenCardPayload;
@@ -75,7 +32,7 @@ export function TokenCard({ payload, quote, roomId, nodeId }: {
   const verdict = safety.data?.verdict;
   const pending = !quote || quote.pending;
   const needsRetry = quote && ((!pending && !price) || quote.stale || details.isError || details.data?.stale || safety.isError);
-  const change = quote?.asOf && quote.asOf >= payload.snapshotAt ? sincePosted(price?.priceUsd, payload.snapshotPriceUsd) : null;
+  const change = quote?.asOf && quote.asOf >= payload.snapshotAt ? priceChangePercent(price?.priceUsd, payload.snapshotPriceUsd) : null;
   const stats = [
     ["Liquidity", formatCompactUsd(price?.liquidityUsd ?? token?.liquidityUsd)],
     ["FDV", formatCompactUsd(token?.fdvUsd)],
@@ -107,11 +64,11 @@ export function TokenCard({ payload, quote, roomId, nodeId }: {
             <Txt variant="label" muted>{quote?.stale ? "Last quote" : "Live price"}</Txt>
             {pending ? <View accessibilityLabel="Loading price" style={{ width: "58%", height: 26, borderRadius: 4, backgroundColor: c.surfaceSunken }} />
               : <Txt variant="title" style={figures}>{formatPriceUsd(price?.priceUsd)}</Txt>}
-            {quote?.asOf && price ? <Txt variant="caption" muted>{quoteTime(quote.asOf)}</Txt> : null}
+            {quote?.asOf && price ? <Txt variant="caption" muted>{formatMarketTime(quote.asOf)}</Txt> : null}
           </View>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[2] }}>
-            <Change label="Since posted" value={change} />
-            <Change label="24h" value={price?.change24hPct ?? token?.change24hPct ?? null} />
+            <PercentChange label="Since posted" value={change} />
+            <PercentChange label="24h" value={price?.change24hPct ?? token?.change24hPct ?? null} />
           </View>
           {details.isPending ? <View accessibilityLabel="Loading price history" style={{ height: 32, borderRadius: 4, backgroundColor: c.surfaceAlt }} />
             : <Sparkline values={token?.spark ?? []} />}
@@ -128,7 +85,7 @@ export function TokenCard({ payload, quote, roomId, nodeId }: {
           </Txt>
           <View style={{ paddingTop: space[2], borderTopWidth: 1, borderTopColor: c.border }}>
             <Txt variant="caption" style={figures}>{`Posted price ${formatPriceUsd(payload.snapshotPriceUsd)}`}</Txt>
-            <Txt variant="caption" muted>{quoteTime(payload.snapshotAt)}</Txt>
+            <Txt variant="caption" muted>{formatMarketTime(payload.snapshotAt)}</Txt>
           </View>
         </Pressable>
         {needsRetry ? (

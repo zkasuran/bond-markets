@@ -2,14 +2,12 @@ import { useEffect, useMemo, useState } from "react";
 import { Keyboard, KeyboardAvoidingView, Platform, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
-import Animated from "react-native-reanimated";
 import type { BondNode } from "@/model/node";
 import type { TokenCardSnapshot } from "@/model/token-card";
 import { buildForest, flattenForRender } from "@/model/thread";
 import { useBond } from "@/state/store";
 import { useWallet } from "@/solana/store";
 import { useTokens } from "@/theme";
-import { enter } from "@/theme/motion";
 import { Screen } from "@/components/ui/Screen";
 import { Txt } from "@/components/ui/Text";
 import { Button } from "@/components/ui/Button";
@@ -21,7 +19,7 @@ import { PaySheet } from "@/components/thread/PaySheet";
 import type { FiatAmount } from "@/settle/fiat";
 import { billMembers } from "@/settle/ledger";
 import { lastPaymentCounterparty } from "@/components/thread/receipt";
-import { BondMark } from "@/components/motion/BondMark";
+import { RoomStarters } from "@/components/thread/RoomStarters";
 import { PressableScale } from "@/components/motion/PressableScale";
 import { useAndroidKeyboardInset } from "@/hooks/use-keyboard-inset";
 import { RoomWatchlist } from "@/market/RoomWatchlist";
@@ -62,12 +60,9 @@ export function ErrorBoundary({ error, retry }: { error: Error; retry: () => Pro
   );
 }
 
-/** Starter prompts for an empty room. Each one mentions the agent, so it runs a real turn. */
-const STARTERS = ["What is my USDC balance on devnet?", "Quote 1 SOL to USDC on Jupiter", "What skills can you run?"];
-
 export default function RoomScreen() {
   const keyboardInset = useAndroidKeyboardInset();
-  const { c, space, radius } = useTokens();
+  const { c, space } = useTokens();
   const { roomId } = useLocalSearchParams<{ roomId: string }>();
   const rid = normalizeRoomId(roomId);
   const router = useRouter();
@@ -106,7 +101,7 @@ export default function RoomScreen() {
   const rows = useMemo(() => flattenForRender(forest, collapsed), [forest, collapsed]);
   const agents = members.filter((m) => m.kind === "agent");
   const humans = members.length - agents.length;
-  const agentBusy = Object.keys(streaming).some((id) => streaming[id] && nodes.some((n) => n.id === id));
+  const activeReply = nodes.find((node) => streaming[node.id]);
   const defaultRecipient = useMemo(
     () => lastPaymentCounterparty(nodes, walletAddress),
     [nodes, walletAddress],
@@ -177,10 +172,10 @@ export default function RoomScreen() {
         <View style={{ flex: 1 }}>
           <Txt variant="heading" numberOfLines={1}>{room?.title ?? "Room"}</Txt>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-            {agents.length > 0 ? <PresenceDot color={agentBusy ? c.agent : c.online} size={6} live busy={agentBusy} /> : null}
+              {agents.length > 0 ? <PresenceDot color={activeReply ? c.agent : c.online} size={6} live busy={!!activeReply} /> : null}
             <Txt variant="caption" faint>
-              {agentBusy
-                ? "Bond is working…"
+              {activeReply
+                ? `${activeReply.author.displayName} is working…`
                 : `${humans} ${humans === 1 ? "human" : "humans"} · ${agents.length} ${agents.length === 1 ? "agent" : "agents"}`}
             </Txt>
           </View>
@@ -214,44 +209,7 @@ export default function RoomScreen() {
         keyboardVerticalOffset={Platform.OS === "ios" ? 8 : 0}
       >
         <ThreadList key={`thread:${rid}`} rows={rows} initialIds={initialIds} streaming={streaming} onReply={setReplyTo} onToggleCollapse={toggleCollapse}>
-            <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: space[6], gap: space[4] }}>
-              <Animated.View entering={enter.fade(80)} style={{ height: 104, justifyContent: "center" }}>
-                <BondMark size={42} animate rings breathe delay={200} />
-              </Animated.View>
-              <Animated.View entering={enter.hero(2)} style={{ alignItems: "center", gap: space[2] }}>
-                <Txt variant="title" style={{ textAlign: "center" }}>Say hi to Bond</Txt>
-                <Txt variant="body" muted style={{ textAlign: "center", maxWidth: 300 }}>
-                  Tap the @Bond chip below, then send a message. Bond replies right inside the thread.
-                </Txt>
-              </Animated.View>
-              {agents[0] ? (
-                <View style={{ gap: space[2], alignSelf: "stretch", marginTop: space[2] }}>
-                  {STARTERS.map((s, i) => (
-                    <Animated.View key={s} entering={enter.row(i + 3)}>
-                      <PressableScale
-                        onPress={() => send(s, [agents[0]!.did])}
-                        accessibilityRole="button"
-                        style={{
-                          flexDirection: "row",
-                          alignItems: "center",
-                          gap: space[2],
-                          paddingVertical: space[3],
-                          paddingHorizontal: space[4],
-                          borderRadius: radius.lg,
-                          borderWidth: 1,
-                          borderColor: c.border,
-                          backgroundColor: c.surface,
-                        }}
-                      >
-                        <Ionicons name="sparkles-outline" size={15} color={c.agent} />
-                        <Txt variant="callout" style={{ flex: 1, fontWeight: "500" }}>{s}</Txt>
-                        <Ionicons name="arrow-forward" size={15} color={c.textFaint} />
-                      </PressableScale>
-                    </Animated.View>
-                  ))}
-                </View>
-              ) : null}
-            </View>
+          <RoomStarters agents={agents} walletAddress={walletAddress} onSend={send} />
         </ThreadList>
 
         <RoomComposer
