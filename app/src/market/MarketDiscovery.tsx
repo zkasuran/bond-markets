@@ -1,11 +1,9 @@
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { Pressable, View } from "react-native";
 import { Txt } from "@/components/ui/Text";
 import { useTokens } from "@/theme";
 import { type MarketScreenPreset } from "./contracts";
 import { useMarketNewPools, useMarketScreen, useMarketTrending } from "./hooks";
-import { MarketTokenList } from "./MarketTokenList";
-import type { MarketRowToken } from "./MarketTokenRow";
 
 const SECTIONS = { trending: "Trending", new: "New pools", screen: "Screener" } as const;
 const PRESETS = { liquid_movers: "Liquid movers", fresh_but_liquid: "Fresh with liquidity", big_volume: "High volume" } satisfies Record<MarketScreenPreset, string>;
@@ -26,15 +24,22 @@ function Choice({ label, selected, onPress }: { label: string; selected: boolean
   );
 }
 
-export function MarketDiscovery({ renderRow }: { renderRow: (token: MarketRowToken, key: string) => ReactNode }) {
-  const { space } = useTokens();
+export function useMarketDiscovery() {
   const [section, setSection] = useState<DiscoverySection>("trending");
   const [preset, setPreset] = useState<MarketScreenPreset>("liquid_movers");
   const trending = useMarketTrending(section === "trending");
   const recent = useMarketNewPools(section === "new");
   const screen = useMarketScreen(preset, section === "screen");
   const query = { trending, new: recent, screen }[section];
+  const items = query.data?.pools.map((pool) => ({
+    key: pool.address,
+    token: { ...pool.baseToken, poolName: pool.name, priceUsd: pool.priceUsd, change24hPct: pool.change24hPct },
+  })) ?? [];
+  return { controls: { section, setSection, preset, setPreset }, query, items };
+}
 
+export function MarketDiscovery({ section, setSection, preset, setPreset }: ReturnType<typeof useMarketDiscovery>["controls"]) {
+  const { space } = useTokens();
   return (
     <View style={{ gap: space[3] }}>
       <Txt variant="title" accessibilityRole="header">Discover</Txt>
@@ -50,11 +55,6 @@ export function MarketDiscovery({ renderRow }: { renderRow: (token: MarketRowTok
           ))}
         </View>
       ) : null}
-      <MarketTokenList pending={query.isPending} error={query.error} retry={() => void query.refetch()} empty="No pools to show. Try another list.">
-        {query.data?.pools.map((pool) => renderRow({
-          ...pool.baseToken, poolName: pool.name, priceUsd: pool.priceUsd, change24hPct: pool.change24hPct,
-        }, pool.address))}
-      </MarketTokenList>
     </View>
   );
 }

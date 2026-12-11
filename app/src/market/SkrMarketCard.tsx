@@ -6,13 +6,13 @@ import { Txt } from "@/components/ui/Text";
 import { SKR_MINT } from "@/solana/config";
 import { useTokens } from "@/theme";
 import { formatCompactUsd, formatPriceUsd, formatSignedPercent } from "./format";
-import { useMarketToken } from "./hooks";
+import type { useMarketToken } from "./hooks";
 import { PoweredByCoingecko } from "./PoweredByCoingecko";
 
-export function SkrMarketCard({ focused }: { focused: boolean }) {
+export function SkrMarketCard({ quote }: { quote: ReturnType<typeof useMarketToken> }) {
   const router = useRouter();
   const { c, space, radius } = useTokens();
-  const { data, isPending, isError, refetch } = useMarketToken(SKR_MINT, focused);
+  const { data, isPending, isError, refetch } = quote;
   const token = data?.token;
   const change = token?.change24hPct;
   const changeColor = change == null || Number(change) === 0 ? c.text : Number(change) > 0 ? c.verified : c.tampered;

@@ -15,6 +15,8 @@ export interface SessionSigner {
   secretKey: Uint8Array;
 }
 
+export class SessionTransportError extends Error {}
+
 /** The exact bytes the server verifies. Must match server/src/session.ts sessionMessageBytes. */
 export function sessionMessage(did: string, challenge: string): Uint8Array {
   return new TextEncoder().encode(["Bond session v1", `did: ${did}`, `challenge: ${challenge}`].join("\n"));
@@ -29,16 +31,23 @@ export interface DeviceSession {
 
 async function mint(baseUrl: string, signer: SessionSigner): Promise<DeviceSession | undefined> {
   const f = getStreamingFetch();
+  const send: typeof f = async (url, init) => {
+    try {
+      return await f(url, init);
+    } catch {
+      throw new SessionTransportError();
+    }
+  };
   const controller = new AbortController();
   const { signal } = controller;
   const timer = setTimeout(() => controller.abort(), MINT_TIMEOUT_MS);
   try {
-    const ch = await f(joinUrl(baseUrl, "session/challenge"), { method: "GET", signal });
+    const ch = await send(joinUrl(baseUrl, "session/challenge"), { method: "GET", signal });
     if (!ch.ok) return undefined;
     const { challenge } = (await ch.json()) as { challenge?: unknown };
     if (signal.aborted || typeof challenge !== "string") return undefined;
     const signature = base64urlnopad.encode(signBytes(sessionMessage(signer.did, challenge), signer.secretKey));
-    const res = await f(joinUrl(baseUrl, "session"), {
+    const res = await send(joinUrl(baseUrl, "session"), {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ did: signer.did, challenge, signature }),
@@ -68,7 +77,8 @@ export function createDeviceSessions(
     }
   }
 
-  async function sessionToken(baseUrl: string, signer: SessionSigner | null, now = Date.now()) {
+  /** Share one mint per gateway and signer while preserving transport failures for market reads. */
+  async function requestSessionToken(baseUrl: string, signer: SessionSigner | null, now = Date.now()) {
     if (!signer) return undefined;
     if (cached?.baseUrl === baseUrl && cached.did === signer.did && cached.expiresAt - REFRESH_MARGIN_MS > now) {
       return cached.token;
@@ -84,14 +94,17 @@ export function createDeviceSessions(
         }
         return session?.token;
       })
-      .catch(() => undefined)
       .finally(() => { inflight.delete(key); });
     inflight.set(key, next);
     return next;
   }
 
-  return { sessionToken, invalidateSession };
+  function sessionToken(baseUrl: string, signer: SessionSigner | null, now?: number) {
+    return requestSessionToken(baseUrl, signer, now).catch(() => undefined);
+  }
+
+  return { sessionToken, requestSessionToken, invalidateSession };
 }
 
 export const deviceSessions = createDeviceSessions();
-export const { sessionToken, invalidateSession } = deviceSessions;
+export const { sessionToken, requestSessionToken, invalidateSession } = deviceSessions;
