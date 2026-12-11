@@ -1,15 +1,17 @@
 import { tool, type ToolSet } from "ai";
 import { z } from "zod";
 import type { MarketPoolListResponse } from "../market/discover-types.js";
+import { FIAT_CURRENCIES } from "../market/fiat.js";
 import { compareDecimals, decimal, isSolanaMint } from "../market/shape.js";
 import type { MarketService } from "../market/service.js";
-import { FIAT_CURRENCIES, getScoutFinance } from "./market-finance.js";
 
 const MAX_LOOKUP_MATCHES = 5;
 const MAX_CARD_POOLS = 5;
 const MAX_CHART_CANDLES = 24;
+const MAX_CARD_PNL_TOKENS = 5;
 const MAX_CARD_IMAGE_CHARS = 2_048;
 const MAX_ALERT_WINDOW_MINUTES = 24 * 60;
+const USDC_BASE_UNITS = 1_000_000n;
 
 const address = z.string().min(32).max(44).refine(isSolanaMint, "Expected a Solana address");
 const searchQuery = z.string().min(1).max(100).refine(
@@ -37,6 +39,21 @@ const alertInput = z.object({
 export type ScoutAlertRule = z.infer<typeof alertInput>;
 export type CreateScoutAlert = (rule: ScoutAlertRule, signal?: AbortSignal) => Promise<{ id: string }>;
 
+function decimalParts(value: string) {
+  const [whole, fraction = ""] = value.split(".");
+  return { units: BigInt(whole + fraction), scale: 10n ** BigInt(fraction.length) };
+}
+
+/** Convert validated inputs and round to the nearest USDC base unit. */
+function fiatToUsdc(amount: string, fiatPerUsdc: string): string {
+  const fiat = decimalParts(amount);
+  const rate = decimalParts(fiatPerUsdc);
+  const denominator = rate.units * fiat.scale;
+  const micros = (fiat.units * rate.scale * USDC_BASE_UNITS + denominator / 2n) / denominator;
+  const fraction = (micros % USDC_BASE_UNITS).toString().padStart(6, "0");
+  return `${micros / USDC_BASE_UNITS}.${fraction}`;
+}
+
 function cardImage(url: string | null): string | null {
   // URL normalization can expand the provider's original text through percent encoding.
   return url !== null && url.length <= MAX_CARD_IMAGE_CHARS ? url : null;
@@ -49,7 +66,7 @@ function poolCard<T extends MarketPoolListResponse>(list: T) {
   return { card: { kind: "pools" as const, ...list, pools } };
 }
 
-export function marketTools(market: MarketService, createAlert?: CreateScoutAlert, finance = getScoutFinance()): ToolSet {
+export function marketTools(market: MarketService, createAlert?: CreateScoutAlert): ToolSet {
   return {
     token_lookup: tool({
       description: "Find candidate Solana mints by cashtag, token name or mint address. Use the chosen mint with another tool to show its card.",
@@ -106,12 +123,19 @@ export function marketTools(market: MarketService, createAlert?: CreateScoutAler
     wallet_pnl: tool({
       description: "Show recorded realized and unrealized PnL for a public Solana wallet address. Ask the user for a wallet address if they haven't supplied one.",
       inputSchema: z.object({ address }).strict(),
-      execute: async ({ address }) => ({ card: { kind: "pnl", ...await finance.walletPnl(address) } }),
+      execute: async ({ address }) => {
+        const pnl = await market.walletPnl(address);
+        return { card: { kind: "pnl", ...pnl, topTokens: pnl.topTokens.slice(0, MAX_CARD_PNL_TOKENS) } };
+      },
     }),
     fiat_convert: tool({
       description: "Quote a positive fiat amount in USDC at the measured Coingecko rate. Returns a quote only and does not move funds.",
       inputSchema: z.object({ amount: fiatAmount, currency: z.enum(FIAT_CURRENCIES) }).strict(),
-      execute: async ({ amount, currency }) => ({ card: null, ...await finance.fiatConvert(currency, amount) }),
+      execute: async ({ amount, currency }) => {
+        const { rates, ...meta } = await market.fiat(currency);
+        const fiatPerUsdc = rates[currency].usdc;
+        return { card: null, currency, amount, fiatPerUsdc, amountUsdc: fiatToUsdc(amount, fiatPerUsdc), ...meta };
+      },
     }),
     ...(createAlert && {
       set_alert: tool({

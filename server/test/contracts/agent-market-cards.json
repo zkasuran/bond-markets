@@ -363,40 +363,51 @@
   "pnl": {
     "card": {
       "kind": "pnl",
-      "address": "DW4kp1UoKZgvgr8BRrgMRPWWhwvv4J4g3w4QJF6jfRPo",
-      "realizedPnlUsd": "17594987.341557916",
-      "unrealizedPnlUsd": "2059780.4059605608",
-      "tokenCount": 905,
-      "tokens": [
+      "address": "7jN6hUdNBdkK12wVM2iydxx9hzsxUhUppmr99Aeu6cKb",
+      "totalRealizedPnlUsd": "8673678.361937828",
+      "totalUnrealizedPnlUsd": "-1207685.5419156053",
+      "totalTokens": 14065,
+      "tokensRanked": 15,
+      "topTokens": [
         {
           "address": "So11111111111111111111111111111111111111112",
           "symbol": "SOL",
-          "realizedPnlUsd": "5970434.348940779",
-          "unrealizedPnlUsd": null
+          "realizedPnlUsd": "3079568.79965907",
+          "unrealizedPnlUsd": null,
+          "averageBuyPriceUsd": "152.096603512651739633405650860470703254",
+          "averageSellPriceUsd": "152.490101867307541516949876097146800759"
         },
         {
-          "address": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
-          "symbol": "USDC",
-          "realizedPnlUsd": "2518613.743498042",
-          "unrealizedPnlUsd": null
+          "address": "6p6xgHyF7AeE6TZkSmFsko444wqoP15icUSqi2jfGiPN",
+          "symbol": "TRUMP",
+          "realizedPnlUsd": "1126495.128926418",
+          "unrealizedPnlUsd": null,
+          "averageBuyPriceUsd": "4.639668753364584571307839065074463013",
+          "averageSellPriceUsd": "4.740378384044960131572855022"
         },
         {
-          "address": "ZBCNpuD7YMXzTHB2fhGkGi78MNsHGLRXUhRewNRm9RU",
-          "symbol": "ZBCN",
-          "realizedPnlUsd": "1830141.681529857",
-          "unrealizedPnlUsd": null
+          "address": "7vfCXTUXx5WJV5JADk17DUJ4ksgau7utNKj4b963voxs",
+          "symbol": "WETH",
+          "realizedPnlUsd": "880020.0568724527",
+          "unrealizedPnlUsd": null,
+          "averageBuyPriceUsd": "2511.100827636209216039191818875215994955",
+          "averageSellPriceUsd": "2342.007868029536781442432561209"
+        },
+        {
+          "address": "3b8X44fLF9ooXaUm3hhSgjpmVs6rZZ3pPoGnGahc3Uu7",
+          "symbol": "PRIME",
+          "realizedPnlUsd": "580384.8568740233",
+          "unrealizedPnlUsd": null,
+          "averageBuyPriceUsd": "0.0",
+          "averageSellPriceUsd": "1.015821910193840998988845052596926574"
         },
         {
           "address": "SKRbvo6Gf7GondiT3BbTfuRDPqLWei4j2Qy2NPGZhW3",
           "symbol": "SKR",
-          "realizedPnlUsd": "1157155.0587700623",
-          "unrealizedPnlUsd": null
-        },
-        {
-          "address": "9PR7nCP9DpcUotnDPVLUBUZKu5WAYkwrCUx9wDnSpump",
-          "symbol": "Ban",
-          "realizedPnlUsd": "1149301.1608316898",
-          "unrealizedPnlUsd": null
+          "realizedPnlUsd": "538301.103128196",
+          "unrealizedPnlUsd": null,
+          "averageBuyPriceUsd": "0.022519734656853975239899983",
+          "averageSellPriceUsd": "0.022743395608542958674319248"
         }
       ],
       "attribution": {

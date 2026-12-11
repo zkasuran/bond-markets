@@ -12,13 +12,12 @@ import { CoingeckoClient } from "../market/client.js";
 import { createMarketService } from "../market/service.js";
 import type { AdapterEvent } from "./events.js";
 import { streamAgent } from "./loop.js";
-import { createScoutFinance } from "./market-finance.js";
 import { marketTools, type CreateScoutAlert } from "./market-tools.js";
 import { SCOUT_SYSTEM_PROMPT } from "./scout.js";
 
 const jup = COINGECKO_MINTS.jup;
 const cardExamples = JSON.parse(readFileSync(new URL("../../test/contracts/agent-market-cards.json", import.meta.url), "utf8"));
-const walletSample = (readCoingeckoFixture("wallet_pnl_sample0") as {
+const walletSample = (readCoingeckoFixture("wallet_pnl_sample1") as {
   data: { id: string; attributes: { total_realized_pnl_usd: string; total_unrealized_pnl_usd: string; total_tokens: number } };
 }).data;
 
@@ -41,8 +40,7 @@ function toolStep(name: string, args: object, id = "market-call") {
 function fixtureMarket(options?: Parameters<typeof createFakeCoingecko>[0]) {
   const upstream = createFakeCoingecko(options);
   const client = new CoingeckoClient({ apiKey: randomUUID(), baseUrl: "https://fixture.invalid/api/v3", fetch: upstream.fetch });
-  const services = { client, now: () => CONTRACT_TIME };
-  return { market: createMarketService(services), finance: createScoutFinance(services), upstream };
+  return { market: createMarketService({ client, now: () => CONTRACT_TIME }), upstream };
 }
 
 async function collect(turn: AsyncIterable<AdapterEvent>) {
@@ -52,7 +50,7 @@ async function collect(turn: AsyncIterable<AdapterEvent>) {
 }
 
 async function runTool(name: string, args: object, createAlert?: CreateScoutAlert, options?: Parameters<typeof fixtureMarket>[0]) {
-  const { upstream, market, finance } = fixtureMarket(options);
+  const { upstream, market } = fixtureMarket(options);
   const model = new MockLanguageModelV4({ doStream: [
     toolStep(name, args),
     step([
@@ -62,7 +60,7 @@ async function runTool(name: string, args: object, createAlert?: CreateScoutAler
     ], "stop"),
   ] });
   const events = await collect(streamAgent({
-    model, tools: marketTools(market, createAlert, finance), maxSteps: 2,
+    model, tools: marketTools(market, createAlert), maxSteps: 2,
     messages: [{ role: "user", content: "Check the market" }],
   }));
   return { events, upstream, model };
@@ -145,10 +143,10 @@ test("wallet_pnl streams only the requested Solana wallet's PnL summary", async 
   const { events, upstream } = await runTool("wallet_pnl", args);
   const result = successfulResult(events, "wallet_pnl", args);
   assert.deepEqual(result, cardExamples.pnl);
-  assert.deepEqual(cardExamples.pnl.card.realizedPnlUsd, walletSample.attributes.total_realized_pnl_usd);
-  assert.deepEqual(cardExamples.pnl.card.unrealizedPnlUsd, walletSample.attributes.total_unrealized_pnl_usd);
-  assert.equal(cardExamples.pnl.card.tokenCount, walletSample.attributes.total_tokens);
-  assert.ok(cardExamples.pnl.card.tokens.length <= 5);
+  const pnl = contract("wallet-pnl");
+  assert.deepEqual(result, { card: { kind: "pnl", ...pnl, topTokens: pnl.topTokens.slice(0, 5) } });
+  assert.equal(pnl.totalRealizedPnlUsd, walletSample.attributes.total_realized_pnl_usd);
+  assert.equal(pnl.totalUnrealizedPnlUsd, walletSample.attributes.total_unrealized_pnl_usd);
   assert.equal(upstream.calls.length, 1);
   assert.equal(upstream.calls[0].path, `/onchain/wallets/${walletSample.id}/pnl`);
   assert.equal(upstream.calls[0].url.searchParams.get("networks"), "solana");
@@ -157,13 +155,13 @@ test("wallet_pnl streams only the requested Solana wallet's PnL summary", async 
 test("fiat_convert streams an exact decimal USDC quote at the recorded rate", async () => {
   const args = { currency: "inr", amount: "500" };
   const { events, upstream } = await runTool("fiat_convert", args);
-  const { results: _results, ...meta } = contract("search");
+  const { rates, ...meta } = contract("fiat");
   assert.deepEqual(successfulResult(events, "fiat_convert", args), {
-    card: null, ...args, amountUsdc: "5.410084", fiatPerUsdc: "92.42", rateAt: "2026-12-11T12:10:45.000Z", ...meta,
+    card: null, ...args, amountUsdc: "5.410084", fiatPerUsdc: rates.inr.usdc, ...meta,
   });
   assert.equal(upstream.calls.length, 1);
   assert.equal(upstream.calls[0].path, "/simple/price");
-  assert.equal(upstream.calls[0].url.searchParams.get("ids"), "usd-coin");
+  assert.equal(upstream.calls[0].url.searchParams.get("ids"), "usd-coin,solana");
 });
 
 test("fiat_convert preserves six decimal places above the floating-point precision boundary", async () => {
@@ -224,12 +222,12 @@ test("set_alert rejects room overrides and bad rule parameters before writing", 
 });
 
 test("the loop stops Scout at Bond's hard step cap", async () => {
-  const { upstream, market, finance } = fixtureMarket();
+  const { upstream, market } = fixtureMarket();
   const model = new MockLanguageModelV4({
     doStream: Array.from({ length: MAX_AGENT_STEPS + 1 }, (_, i) => toolStep("trending_pools", {}, `call-${i}`)),
   });
   const events = await collect(streamAgent({
-    model, tools: marketTools(market, undefined, finance), maxSteps: MAX_AGENT_STEPS + 1,
+    model, tools: marketTools(market), maxSteps: MAX_AGENT_STEPS + 1,
     messages: [{ role: "user", content: "Keep checking trending pools" }],
   }));
   assert.equal(model.doStreamCalls.length, MAX_AGENT_STEPS);
