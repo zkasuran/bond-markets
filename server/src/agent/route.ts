@@ -8,7 +8,7 @@ import type { ModelMessage } from "ai";
 import { runAgentTurn } from "./loop.js";
 import { sseFor, errText } from "./events.js";
 import { MAX_AGENT_STEPS } from "../limits.js";
-import { authenticate } from "../session.js";
+import { authenticate, bearerFrom } from "../session.js";
 import type { CreateScoutAlert, ScoutAlertRule } from "./market-tools.js";
 import { SCOUT_HANDLE } from "./scout.js";
 
@@ -88,7 +88,7 @@ function scoutAlertCreator(
   create: AgentRouteOptions["createRoomAlert"],
 ): CreateScoutAlert | undefined {
   if (!room || room.length > 96 || /[^a-zA-Z0-9_-]/.test(room) || !create) return undefined;
-  const principal = authenticate(/^Bearer\s+(.+)$/i.exec(authorization ?? "")?.[1] ?? null);
+  const principal = authenticate(bearerFrom(authorization));
   if (principal?.kind !== "device") return undefined;
   return (rule, signal) => create({ room, did: principal.did }, rule, signal);
 }
