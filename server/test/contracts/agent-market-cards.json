@@ -1,0 +1,422 @@
+{
+  "token": {
+    "card": {
+      "kind": "token",
+      "token": {
+        "address": "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN",
+        "name": "Jupiter",
+        "symbol": "JUP",
+        "imageUrl": "https://coin-images.coingecko.com/coins/images/34188/large/jup.png?1704266489",
+        "coingeckoId": "jupiter-exchange-solana",
+        "priceUsd": "0.1915150748",
+        "change24hPct": "-4.67",
+        "volume24hUsd": "2604740.47704548",
+        "liquidityUsd": "3110454.47837893374986231204693639095070925825576922695509953548586869496581946915279866691065",
+        "fdvUsd": "1314077875.86362",
+        "marketCapUsd": "635709241.579567",
+        "topPool": {
+          "address": "C8Gr6AUuq9hEdSYJzoEpNcdjpojPZwqG5MtQbeouNNwg",
+          "name": "JUP / SOL",
+          "dex": "meteora",
+          "createdAt": "2024-03-19T03:11:43.000Z",
+          "ageSeconds": 86174297,
+          "liquidityUsd": "1329113.7163"
+        },
+        "gtScore": 89.6103896103896,
+        "spark": [
+          "0.19742542685598263",
+          "0.2032667512268836",
+          "0.20585305999201994",
+          "0.20768052806294593",
+          "0.205723423257237",
+          "0.20318329662870352",
+          "0.20032341680526525",
+          "0.2036575494073485",
+          "0.20153655632711057",
+          "0.20370154752762054",
+          "0.2040787884170468",
+          "0.202971734572632",
+          "0.20179803712136926",
+          "0.20381343050900963",
+          "0.20157573980872304",
+          "0.20539316895684173",
+          "0.20642066422305594",
+          "0.20600918924438633",
+          "0.20573632580608253",
+          "0.20548900416241908",
+          "0.20757351943081698",
+          "0.2034700366301185",
+          "0.20058100510479535",
+          "0.20205566186073232",
+          "0.2009638251469993",
+          "0.2008881370659044",
+          "0.2041064083728015",
+          "0.2013230532763855",
+          "0.20080654409483453",
+          "0.20089902056051365",
+          "0.19749897799222896",
+          "0.1997954974378455",
+          "0.20015520811210663",
+          "0.19600717379488847",
+          "0.19420474581291777",
+          "0.19335178609586756",
+          "0.1954053749675431",
+          "0.1935797943557422",
+          "0.19222093437616405",
+          "0.19416766510139655",
+          "0.19076106397500403",
+          "0.1903309948557937",
+          "0.19063908540309193",
+          "0.1897510544654542",
+          "0.19056851721214726",
+          "0.1908073485748389",
+          "0.19256977435428674",
+          "0.19151507483489524"
+        ]
+      },
+      "attribution": {
+        "text": "Powered by Coingecko API",
+        "url": "https://www.coingecko.com/en/api/?utm_source=bond-markets&utm_medium=referral"
+      },
+      "fetchedAt": "2026-12-11T12:30:00.000Z",
+      "asOf": "2026-12-11T12:30:00.000Z",
+      "stale": false
+    }
+  },
+  "safety": {
+    "card": {
+      "kind": "safety",
+      "address": "BDBqZm2Zya8nBFYCyHGK96dPXw8WQZ2aiUJgH7qjpump",
+      "symbol": "badd",
+      "verdict": "caution",
+      "reasons": [
+        {
+          "code": "liquidity",
+          "level": "caution",
+          "text": "The top pool has $1,827.60 in liquidity.",
+          "value": "1827.6081"
+        },
+        {
+          "code": "pool_age",
+          "level": "caution",
+          "text": "The top pool is 19 minutes old.",
+          "value": 1182
+        },
+        {
+          "code": "launchpad",
+          "level": "caution",
+          "text": "The token is still on its launch curve. Reported progress is 1.75%.",
+          "value": {
+            "completed": false,
+            "graduationPct": 1.75
+          }
+        },
+        {
+          "code": "honeypot",
+          "level": "unknown",
+          "text": "CoinGecko has not determined whether this token can block selling.",
+          "value": null
+        },
+        {
+          "code": "top_holder",
+          "level": "unknown",
+          "text": "The largest wallet's share of the supply is unknown.",
+          "value": null
+        },
+        {
+          "code": "top_ten_holders",
+          "level": "unknown",
+          "text": "The top 10 wallets' share of the supply is unknown.",
+          "value": null
+        },
+        {
+          "code": "holder_count",
+          "level": "unknown",
+          "text": "The number of wallets holding this token is unknown.",
+          "value": null
+        },
+        {
+          "code": "freeze_authority",
+          "level": "ok",
+          "text": "Freeze authority is off.",
+          "value": false
+        },
+        {
+          "code": "mint_authority",
+          "level": "ok",
+          "text": "Mint authority is off.",
+          "value": false
+        },
+        {
+          "code": "developer_holding",
+          "level": "ok",
+          "text": "CoinGecko reports the developer holds 0.18% of the supply.",
+          "value": "0.18"
+        },
+        {
+          "code": "sell_pressure_1h",
+          "level": "ok",
+          "text": "The top pool had 11 buys and 4 sells in the past hour.",
+          "value": {
+            "buys": 11,
+            "sells": 4
+          }
+        }
+      ],
+      "facts": {
+        "honeypot": null,
+        "freezeAuthority": false,
+        "mintAuthority": false,
+        "gtScore": 19.74025974025974,
+        "gtScoreDetails": {
+          "pool": 28.571,
+          "transaction": 0,
+          "creation": 0,
+          "info": 20,
+          "holders": 31.25
+        },
+        "holderCount": null,
+        "topHolderPct": null,
+        "topTenHoldersPct": null,
+        "developerHoldingPct": "0.18",
+        "marketCapUsd": null,
+        "fdvUsd": "6769.2468696941",
+        "topPool": {
+          "address": "CddQhzz3XuWxYWSBdSdYJAPvqce3MR3W6WSeQ4V5NCUw",
+          "name": "badd / SOL",
+          "dex": "pump-fun",
+          "createdAt": "2026-12-11T12:10:18.000Z",
+          "ageSeconds": 1182,
+          "liquidityUsd": "1827.6081",
+          "trades1h": {
+            "buys": 11,
+            "sells": 4
+          },
+          "trades24h": {
+            "buys": 11,
+            "sells": 4
+          }
+        },
+        "launchpad": {
+          "completed": false,
+          "graduationPct": 1.75
+        }
+      },
+      "attribution": {
+        "text": "Powered by Coingecko API",
+        "url": "https://www.coingecko.com/en/api/?utm_source=bond-markets&utm_medium=referral"
+      },
+      "fetchedAt": "2026-12-11T12:30:00.000Z",
+      "asOf": "2026-12-11T12:30:00.000Z",
+      "stale": false
+    }
+  },
+  "chart": {
+    "card": {
+      "kind": "chart",
+      "address": "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN",
+      "tf": "1h",
+      "candles": [
+        [
+          1796983200,
+          "0.19056851721214726",
+          "0.1917928852117258",
+          "0.19056851721214726",
+          "0.1908073485748389",
+          "43067.25042363903"
+        ],
+        [
+          1796986800,
+          "0.1908073485748389",
+          "0.19317166441603006",
+          "0.1908073485748389",
+          "0.19256977435428674",
+          "40969.52045061312"
+        ],
+        [
+          1796990400,
+          "0.19256977435428674",
+          "0.19256977435428674",
+          "0.19150355392525747",
+          "0.19151507483489524",
+          "20229.45041916245"
+        ]
+      ],
+      "attribution": {
+        "text": "Powered by Coingecko API",
+        "url": "https://www.coingecko.com/en/api/?utm_source=bond-markets&utm_medium=referral"
+      },
+      "fetchedAt": "2026-12-11T12:30:00.000Z",
+      "asOf": "2026-12-11T12:30:00.000Z",
+      "stale": false
+    }
+  },
+  "pools": {
+    "card": {
+      "kind": "pools",
+      "pools": [
+        {
+          "address": "A6KHMiFzn9AM7VKBtVP4fZNY9bCo2jP63R9dphaW1vrq",
+          "name": "Punch / SOL",
+          "dex": "pumpswap",
+          "createdAt": "2026-02-05T09:01:05.000Z",
+          "ageSeconds": 26710135,
+          "liquidityUsd": "460734.1684",
+          "baseToken": {
+            "address": "NV2RYH954cTJ3ckFUpvfqaQXU4ARqqDH3562nFSpump",
+            "name": "パンチ",
+            "symbol": "Punch",
+            "imageUrl": "https://coin-images.coingecko.com/coins/images/102171922/large/resized-custom_%281%29.jpg?1770780738",
+            "coingeckoId": "punch-2"
+          },
+          "priceUsd": "0.00483021748715545749910156838182297572277048793038661472102557375",
+          "change24hPct": "857.317",
+          "volume24hUsd": "9264408.25713869",
+          "safetyHint": null
+        },
+        {
+          "address": "DRAf8QxQY86h7yeHdo9GytXAF6GoTTT8oZjknwXV6dCS",
+          "name": "PENGUIN / SOL",
+          "dex": "pumpswap",
+          "createdAt": "2026-01-16T19:29:12.000Z",
+          "ageSeconds": 28400448,
+          "liquidityUsd": "124687.1179",
+          "baseToken": {
+            "address": "8Jx8AAHj86wbQgUTjGuj6GTTL5Ps3cqxKRTvpaJApump",
+            "name": "Nietzschean Penguin",
+            "symbol": "PENGUIN",
+            "imageUrl": "https://coin-images.coingecko.com/coins/images/71738/large/pxj105e7lnk78m1rao0mub8oosl3.?1769124404",
+            "coingeckoId": "nietzschean-penguin"
+          },
+          "priceUsd": "0.000542174033630565893936144717414288614795268635778776525551919875",
+          "change24hPct": "96.881",
+          "volume24hUsd": "160723.508829818",
+          "safetyHint": null
+        },
+        {
+          "address": "BMjsP7h1TerxAipU2sakiEw2T1NnriVhHYfSEK3CZ5Ds",
+          "name": "BITPE / SOL",
+          "dex": "pumpswap",
+          "createdAt": "2026-12-10T17:50:14.000Z",
+          "ageSeconds": 67186,
+          "liquidityUsd": "84004.6147",
+          "baseToken": {
+            "address": "4y9vKsAbgB4nZNQ8s2QxWm5BVN4hPexvhAFK56UPpump",
+            "name": "Bitcoin Pepe",
+            "symbol": "BITPE",
+            "imageUrl": "https://assets.geckoterminal.com/pkqjkzgi4vl3wwyfsjvjijsldzn6",
+            "coingeckoId": null
+          },
+          "priceUsd": "0.00145758141026086763081812335271492524114832073463059778510766786",
+          "change24hPct": "433.275",
+          "volume24hUsd": "2870552.2013106",
+          "safetyHint": "Pool is less than 24 hours old"
+        },
+        {
+          "address": "AaCGocTxrRjqqRPsncCAYBGZJPS2faqsJzdpDizFufss",
+          "name": "Punch / SOL",
+          "dex": "meteora",
+          "createdAt": "2026-02-19T17:18:55.000Z",
+          "ageSeconds": 25470665,
+          "liquidityUsd": "106290.1286",
+          "baseToken": {
+            "address": "NV2RYH954cTJ3ckFUpvfqaQXU4ARqqDH3562nFSpump",
+            "name": "パンチ",
+            "symbol": "Punch",
+            "imageUrl": "https://coin-images.coingecko.com/coins/images/102171922/large/resized-custom_%281%29.jpg?1770780738",
+            "coingeckoId": "punch-2"
+          },
+          "priceUsd": "0.00482908171976294214833530082404997334710492800539422733827448375",
+          "change24hPct": "230.69",
+          "volume24hUsd": "1564786.8436457",
+          "safetyHint": null
+        },
+        {
+          "address": "HdngvFTYVLFETcmv5ND3G3upH4yNR5r6NLyFUJtYD5mo",
+          "name": "TWO / SOL",
+          "dex": "pumpswap",
+          "createdAt": "2026-12-09T12:10:13.000Z",
+          "ageSeconds": 173987,
+          "liquidityUsd": "63411.9057",
+          "baseToken": {
+            "address": "7jHGjfwer6d7eMjvPuHJdxpRxsQk7TDZ7BxVyHEFpump",
+            "name": "TwoStrangers",
+            "symbol": "TWO",
+            "imageUrl": "https://coin-images.coingecko.com/coins/images/102180636/large/sje2wjw2pf30losm0bzis3h7mwup.?1796870949",
+            "coingeckoId": "twostrangers"
+          },
+          "priceUsd": "0.00063927493926859652979935657964322695756612859629908653760973804",
+          "change24hPct": "-67.524",
+          "volume24hUsd": "2352151.52837923",
+          "safetyHint": null
+        }
+      ],
+      "attribution": {
+        "text": "Powered by Coingecko API",
+        "url": "https://www.coingecko.com/en/api/?utm_source=bond-markets&utm_medium=referral"
+      },
+      "fetchedAt": "2026-12-11T12:30:00.000Z",
+      "asOf": "2026-12-11T12:30:00.000Z",
+      "stale": false
+    }
+  },
+  "pnl": {
+    "card": {
+      "kind": "pnl",
+      "address": "7jN6hUdNBdkK12wVM2iydxx9hzsxUhUppmr99Aeu6cKb",
+      "totalRealizedPnlUsd": "8673678.361937828",
+      "totalUnrealizedPnlUsd": "-1207685.5419156053",
+      "totalTokens": 14065,
+      "tokensRanked": 15,
+      "topTokens": [
+        {
+          "address": "So11111111111111111111111111111111111111112",
+          "symbol": "SOL",
+          "realizedPnlUsd": "3079568.79965907",
+          "unrealizedPnlUsd": null,
+          "averageBuyPriceUsd": "152.096603512651739633405650860470703254",
+          "averageSellPriceUsd": "152.490101867307541516949876097146800759"
+        },
+        {
+          "address": "6p6xgHyF7AeE6TZkSmFsko444wqoP15icUSqi2jfGiPN",
+          "symbol": "TRUMP",
+          "realizedPnlUsd": "1126495.128926418",
+          "unrealizedPnlUsd": null,
+          "averageBuyPriceUsd": "4.639668753364584571307839065074463013",
+          "averageSellPriceUsd": "4.740378384044960131572855022"
+        },
+        {
+          "address": "7vfCXTUXx5WJV5JADk17DUJ4ksgau7utNKj4b963voxs",
+          "symbol": "WETH",
+          "realizedPnlUsd": "880020.0568724527",
+          "unrealizedPnlUsd": null,
+          "averageBuyPriceUsd": "2511.100827636209216039191818875215994955",
+          "averageSellPriceUsd": "2342.007868029536781442432561209"
+        },
+        {
+          "address": "3b8X44fLF9ooXaUm3hhSgjpmVs6rZZ3pPoGnGahc3Uu7",
+          "symbol": "PRIME",
+          "realizedPnlUsd": "580384.8568740233",
+          "unrealizedPnlUsd": null,
+          "averageBuyPriceUsd": "0.0",
+          "averageSellPriceUsd": "1.015821910193840998988845052596926574"
+        },
+        {
+          "address": "SKRbvo6Gf7GondiT3BbTfuRDPqLWei4j2Qy2NPGZhW3",
+          "symbol": "SKR",
+          "realizedPnlUsd": "538301.103128196",
+          "unrealizedPnlUsd": null,
+          "averageBuyPriceUsd": "0.022519734656853975239899983",
+          "averageSellPriceUsd": "0.022743395608542958674319248"
+        }
+      ],
+      "attribution": {
+        "text": "Powered by Coingecko API",
+        "url": "https://www.coingecko.com/en/api/?utm_source=bond-markets&utm_medium=referral"
+      },
+      "fetchedAt": "2026-12-11T12:30:00.000Z",
+      "asOf": "2026-12-11T12:30:00.000Z",
+      "stale": false
+    }
+  }
+}

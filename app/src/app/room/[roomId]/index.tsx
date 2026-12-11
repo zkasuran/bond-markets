@@ -22,6 +22,7 @@ import { lastPaymentCounterparty } from "@/components/thread/receipt";
 import { BondMark } from "@/components/motion/BondMark";
 import { PressableScale } from "@/components/motion/PressableScale";
 import { useAndroidKeyboardInset } from "@/hooks/use-keyboard-inset";
+import { RoomWatchlist } from "@/market/RoomWatchlist";
 
 const EMPTY: never[] = [];
 
@@ -198,6 +199,8 @@ export default function RoomScreen() {
         </PressableScale>
       </View>
 
+      {room ? <RoomWatchlist key={rid} roomId={rid} nodes={nodes} /> : null}
+
       <KeyboardAvoidingView
         style={{ flex: 1, paddingBottom: keyboardInset }}
         // iOS only: Android is edge-to-edge, where this under-measures, so Android pads
@@ -249,6 +252,7 @@ export default function RoomScreen() {
 
         <Composer
           key={rid}
+          roomId={rid}
           agents={agents}
           replyingTo={replyTo}
           onCancelReply={() => setReplyTo(null)}

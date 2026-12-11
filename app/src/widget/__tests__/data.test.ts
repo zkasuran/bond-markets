@@ -9,7 +9,7 @@ jest.mock("expo-localization", () => ({ getLocales: () => [{ languageTag: "en-US
 const quotes = readMarketPrices(prices);
 const bonk = { address: quotes.prices[0].address, symbol: "BONK" };
 const jup = { address: quotes.prices[1].address, symbol: "JUP" };
-const sol = { address: "So11111111111111111111111111111111111111112", symbol: null };
+const sol = { address: "So11111111111111111111111111111111111111112" };
 const signal = new AbortController().signal;
 
 it("uses the first four distinct mints in watchlist order", () => {

@@ -140,6 +140,8 @@ export interface SyncClientOptions {
   onMembers?: (frame: Record<string, unknown>) => void | Promise<void>;
   /** Highest lamport already stored for the room, so hello only replays what is missing. */
   sinceLamport: () => number | Promise<number>;
+  /** Watch edits can be concurrent with the watermark. Ask for retained watch nodes too. */
+  replayWatch?: boolean;
   /** Builds a socket for a url. Defaults to the global WebSocket so a test can mock it. */
   socketFactory?: (url: string) => SocketLike;
   /** Jitter source for backoff, injectable so a test gets deterministic delays. */
@@ -347,7 +349,7 @@ export class SyncClient {
     }
     if (sock !== this.socket || sock.readyState !== WS_OPEN) return;
     try {
-      sock.send(JSON.stringify({ type: "hello", lastLamport: since }));
+      sock.send(JSON.stringify({ type: "hello", lastLamport: since, replayWatch: this.opts.replayWatch || undefined }));
     } catch {
       // The socket closed between the await then here. The down handler reconnects.
     }

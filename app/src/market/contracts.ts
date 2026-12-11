@@ -182,6 +182,7 @@ const readStock = object({
 
 export const MAX_PRICE_ADDRESSES = 30;
 export const readMarketPrices = object({ ...meta, prices: array(readPrice, MAX_PRICE_ADDRESSES) });
+export const readMarketPriceEvent = object({ address, priceUsd: decimal, at: timestamp });
 export const readMarketToken = object({ ...meta, token: readToken });
 export const readMarketOhlcv = object({
   ...meta, address, tf: literal(...MARKET_CHART_TIMEFRAMES), candles: array(readCandle, MAX_MARKET_CANDLES),
@@ -193,6 +194,13 @@ export const readMarketPriceAt = object({
 export const readMarketSearch = object({ ...meta, results: array(readSearchResult, 21) });
 export const readMarketSafety = object({
   ...meta, address, symbol: nullableText, verdict: safetyLevel, reasons: array(readSafetyReason, 32), facts: readSafetyFacts,
+});
+export const readMarketWalletPnl = object({
+  ...meta, address, totalRealizedPnlUsd: decimal, totalUnrealizedPnlUsd: decimal, totalTokens: number, tokensRanked: number,
+  topTokens: array(object({
+    address, symbol: nullableText, realizedPnlUsd: decimal, unrealizedPnlUsd: nullableDecimal,
+    averageBuyPriceUsd: nullableDecimal, averageSellPriceUsd: nullableDecimal,
+  }), 10),
 });
 export const readMarketPools = object({ ...meta, pools });
 export const readMarketScreen = object({ ...meta, preset: literal(...MARKET_SCREEN_PRESETS), pools });
@@ -209,6 +217,7 @@ export type MarketScreenResponse = ReturnType<typeof readMarketScreen>;
 export type MarketStocksResponse = ReturnType<typeof readMarketStocks>;
 export type MarketMeta = Pick<MarketPricesResponse, keyof typeof meta>;
 export type MarketPrice = ReturnType<typeof readPrice>;
+export type MarketPriceEvent = ReturnType<typeof readMarketPriceEvent>;
 export type MarketToken = ReturnType<typeof readToken>;
 export type MarketSearchResult = ReturnType<typeof readSearchResult>;
 export type MarketDiscoverPool = ReturnType<typeof pools>[number];

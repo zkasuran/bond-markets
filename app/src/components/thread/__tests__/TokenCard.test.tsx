@@ -49,6 +49,7 @@ function fakeMarket() {
       ...prices.prices[1], address, priceUsd: "0.000012345",
     })) })),
     ohlcv: unused, priceAt: unused, trending: unused, newPools: unused, screen: unused, stocks: unused,
+    walletPnl: unused, streamPrices: unused,
   } satisfies market.MarketClient;
   jest.spyOn(market, "createMarketClient").mockReturnValue(fake);
   return fake;
@@ -92,7 +93,7 @@ beforeEach(() => {
   const { did, secretKey } = generateKeypair();
   useBond.setState({ ready: true, storage: new MemoryStorage(), identity: { did, kind: "human", displayName: "Mira" },
     secretKey, rooms: [{ id: mockRoom, title: "Crew", createdAt: snapshot.snapshotAt }],
-    openRoomSync: async () => {}, closeRoomSync: () => {},
+    openRoomSync: async () => false, closeRoomSync: () => {},
   });
 });
 

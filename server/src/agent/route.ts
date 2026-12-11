@@ -3,11 +3,15 @@
 // bond adapter can consume them with no translation. Sits behind the same
 // bearer auth as the rest of /v1 (enforced in index.ts).
 import { parseClaims, issueSkillChallenge } from "./skills.js";
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { ModelMessage } from "ai";
 import { runAgentTurn } from "./loop.js";
 import { sseFor, errText } from "./events.js";
 import { MAX_AGENT_STEPS } from "../limits.js";
+import type { AlertEngine } from "../alerts/engine.js";
+import { AlertError, validRoom } from "../alerts/rules.js";
+import type { CreateScoutAlert } from "./market-tools.js";
+import { SCOUT_HANDLE } from "./scout.js";
 
 interface RawMessage {
   role?: string;
@@ -75,7 +79,29 @@ export function sanitizeHandle(raw: unknown): string | undefined {
   return /^[a-z][a-z0-9_]{2,19}$/.test(raw) ? raw : undefined;
 }
 
-export async function agentRoutes(app: FastifyInstance): Promise<void> {
+interface AgentRouteOptions {
+  alerts?: Pick<AlertEngine, "create">;
+}
+
+function scoutAlertCreator(
+  request: FastifyRequest,
+  room: string | undefined,
+  alerts: Pick<AlertEngine, "create">,
+): CreateScoutAlert | undefined {
+  const { principal } = request;
+  if (!validRoom(room) || principal?.kind !== "device") return undefined;
+  return async (rule) => {
+    try {
+      return await alerts.create(principal.did, { ...rule, room });
+    } catch (error) {
+      if (error instanceof AlertError) throw error;
+      request.log.error({ err: error }, "Scout alert storage failed");
+      throw new Error("Alert storage is unavailable. Try again shortly.");
+    }
+  };
+}
+
+export async function agentRoutes(app: FastifyInstance, options: AgentRouteOptions = {}): Promise<void> {
   // A short-lived, stateless freshness challenge for skill-claim proofs (F14 HIGH). The app
   // echoes it inside the wallet-ownership proof it signs, so a captured claim bundle cannot be
   // replayed after the window. No per-user state: it is an HMAC the server re-checks. Sits
@@ -105,6 +131,10 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
     const persona = sanitizePersona(body.persona);
     const agentName = sanitizeAgentName(body.agentName);
     const agentHandle = sanitizeHandle(body.agentHandle);
+    // Bond sends the open room as runId. Never take a room or owner from model arguments.
+    const createScoutAlert = agentHandle === SCOUT_HANDLE && options.alerts
+      ? scoutAlertCreator(request, runId, options.alerts)
+      : undefined;
     // The step count is clamped to the hard ceiling. A client that asks for more
     // (or a non-number) gets MAX_AGENT_STEPS, never an unbounded loop. The system
     // prompt is fixed on the server and is not read from the body.
@@ -150,6 +180,7 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
         persona,
         agentName,
         agentHandle,
+        createScoutAlert,
       })) {
         reply.raw.write(sseFor(event));
       }

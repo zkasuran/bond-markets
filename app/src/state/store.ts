@@ -44,6 +44,8 @@ import type { WalletBinding } from "../solana/binding";
 import { acceptInvite, createInvite, type IssuedInvite } from "../rooms/invite-api";
 import type { RoomInviteLink } from "../rooms/invite-links";
 import { mergeInviteRoster } from "../rooms/invite-roster";
+import { isWatchPayload, type WatchedToken, type WatchPayload } from "../model/watch";
+import { PERSONAL_WATCHLIST_KEY, readPersonalWatchlist, updatePersonalWatchlist } from "../market/personal-watchlist";
 
 const SYSTEM_PROMPT =
   "You are an agent inside Bond, a messaging app where humans and agents share a room. " +
@@ -156,6 +158,8 @@ async function buildSkillClaims(
 // serializable render state: it is wiring. Sync is additive and local-first, so a room with
 // no entry here still works entirely from the local log. See src/sync/client.ts.
 const syncClients = new Map<string, SyncClient>();
+const watchWrites = new Map<string, Promise<BondNode>>();
+let personalWatchWrite = Promise.resolve();
 
 // Relay a locally created node to the room's peers, when a socket is open. A no-op when sync
 // is off or the room has no client, so every call site stays a one-liner that is safe with
@@ -218,6 +222,7 @@ export interface BondState {
   onboarded: boolean;
   /** Live, read-only SKR mainnet view. Null before the first read. */
   skr: SkrTouchpointState | null;
+  personalWatchlist: WatchedToken[];
 
   init: () => Promise<void>;
   completeOnboarding: () => Promise<void>;
@@ -261,10 +266,12 @@ export interface BondState {
   /** Read the connected wallet's SKR balance and a live SKR price from mainnet. Read-only:
    *  no SKR moves and nothing is signed. Pass null to refresh the price with no balance. */
   refreshSkr: (ownerAddress: string | null) => Promise<void>;
+  setPersonalWatch: (change: WatchPayload) => Promise<void>;
+  postWatch: (roomId: string, change: WatchPayload) => Promise<BondNode>;
   /** Open the live /sync socket for a room so humans and agents on other devices become peers
    *  in the same room. Additive and local-first: if sync is unavailable or the socket fails,
-   *  the room still works entirely from the local log. Safe to call more than once per room. */
-  openRoomSync: (roomId: string) => Promise<void>;
+   *  the room still works entirely from the local log. Returns true if this call started a client. */
+  openRoomSync: (roomId: string) => Promise<boolean>;
   /** Close a room's /sync socket. Called when the room screen unmounts. */
   closeRoomSync: (roomId: string) => void;
 }
@@ -342,6 +349,7 @@ export const useBond = create<BondState>((set, get) => ({
   monthlyRuns: 0,
   onboarded: false,
   skr: null,
+  personalWatchlist: [],
 
   init: async () => {
     if (get().ready) return;
@@ -357,6 +365,7 @@ export const useBond = create<BondState>((set, get) => ({
     };
     const monthlyRuns = (await storage.getItem<number>(KEY_RUNS)) ?? 0;
     const onboarded = (await storage.getItem<boolean>("bond.onboarded")) ?? false;
+    const personalWatchlist = await readPersonalWatchlist(storage);
     const nodes: Record<string, BondNode[]> = {};
     for (const r of rooms) nodes[r.id] = await storage.nodesForRoom(r.id);
 
@@ -381,6 +390,7 @@ export const useBond = create<BondState>((set, get) => ({
       nodes,
       monthlyRuns,
       onboarded,
+      personalWatchlist,
       bridges: [bondBridge],
       ready: true,
     });
@@ -868,19 +878,57 @@ export const useBond = create<BondState>((set, get) => ({
     }
   },
 
+  setPersonalWatch: (change) => {
+    if (!isWatchPayload(change)) return Promise.reject(new Error("Check the token and try again."));
+    const write = personalWatchWrite.then(async () => {
+      const { storage, personalWatchlist } = get();
+      if (!storage) throw new Error("Wait for Bond to finish loading and try again.");
+      const next = updatePersonalWatchlist(personalWatchlist, change);
+      if (next === personalWatchlist) return;
+      await storage.setItem(PERSONAL_WATCHLIST_KEY, next);
+      set({ personalWatchlist: next });
+    });
+    personalWatchWrite = write.catch(() => undefined);
+    return write;
+  },
+
+  postWatch: async (roomId, change) => {
+    if (!isWatchPayload(change)) throw new Error("Check the token and try again.");
+    const previous = watchWrites.get(roomId) ?? Promise.resolve();
+    const write = previous.catch(() => undefined).then(async () => {
+      const { identity, secretKey, storage, rooms, nodes } = get();
+      if (!identity || !secretKey || !storage) throw new Error("Wait for Bond to finish loading and try again.");
+      if (!rooms.some(({ id }) => id === roomId)) throw new Error("Open a room on this device and try again.");
+      const node = createSignedNode({
+        roomId, parentId: null, author: identity, type: "watch", payload: change,
+        lamport: nextLamport(maxLamport(nodes[roomId] ?? [])),
+      }, secretKey);
+      await storage.append(node);
+      set((s) => ({ nodes: { ...s.nodes, [roomId]: [...(s.nodes[roomId] ?? []), node] } }));
+      broadcastNode(roomId, node);
+      return node;
+    });
+    watchWrites.set(roomId, write);
+    try {
+      return await write;
+    } finally {
+      if (watchWrites.get(roomId) === write) watchWrites.delete(roomId);
+    }
+  },
+
   openRoomSync: async (roomId) => {
-    if (!roomId) return;
+    if (!roomId) return false;
     // Load on room open and register before returning so an immediate unmount can close it.
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { isSyncAvailable, createSyncClient }: typeof import("../sync/client") = require("../sync/client");
-    if (!isSyncAvailable()) return;
-    if (syncClients.has(roomId)) return;
+    if (!isSyncAvailable() || syncClients.has(roomId)) return false;
     const cfg = defaultBondConfig();
     const client = createSyncClient({
       gatewayBaseUrl: cfg.baseUrl,
       token: undefined,
       getToken: cfg.getToken,
       roomId,
+      replayWatch: true,
       sinceLamport: async () => {
         const storage = get().storage;
         return storage ? storage.maxLamport(roomId) : 0;
@@ -907,6 +955,7 @@ export const useBond = create<BondState>((set, get) => ({
     });
     syncClients.set(roomId, client);
     client.start();
+    return true;
   },
 
   closeRoomSync: (roomId) => {

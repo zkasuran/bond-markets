@@ -4,10 +4,12 @@ import search from "../../../../server/test/contracts/market-search.json";
 import ohlcv from "../../../../server/test/contracts/market-ohlcv.json";
 import priceAt from "../../../../server/test/contracts/market-price-at.json";
 import safety from "../../../../server/test/contracts/market-safety.json";
+import walletPnl from "../../../../server/test/contracts/market-wallet-pnl.json";
 import trending from "../../../../server/test/contracts/market-trending.json";
 import newPools from "../../../../server/test/contracts/market-new.json";
 import screen from "../../../../server/test/contracts/market-screen.json";
 import stocks from "../../../../server/test/contracts/market-stocks.json";
+import streamPrice from "../../../../server/test/contracts/market-stream.json";
 import { setFetchImpl } from "../../bridge/net";
 import { invalidateSession } from "../../bridge/session";
 import { generateKeypair } from "../../identity/keys";
@@ -51,6 +53,7 @@ it("requests every market route with a shared device session and preserves every
     [`market/price-at?address=${mint}&ts=${quoteTime}`]: priceAt,
     "market/search?q=JUP": search,
     [`market/token/${otherMint}/safety`]: safety,
+    [`market/wallet/${walletPnl.address}/pnl`]: walletPnl,
     "market/trending": trending,
     "market/new": newPools,
     "market/screen?preset=big_volume": screen,
@@ -65,12 +68,17 @@ it("requests every market route with a shared device session and preserves every
   const received = await Promise.all([
     client.prices([mint, ...[...priceMints].reverse()]), client.token(mint),
     client.ohlcv(mint, "1h", 3), client.priceAt(mint, new Date(quoteTime * 1_000).toISOString()), client.search(" $JUP "),
-    client.safety(otherMint), client.trending(), client.newPools(), client.screen("big_volume"), client.stocks(),
+    client.safety(otherMint), client.walletPnl(walletPnl.address), client.trending(), client.newPools(), client.screen("big_volume"), client.stocks(),
   ]);
   expect(received).toStrictEqual(Object.values(responses));
   expect(calls.map(({ path }) => path).sort()).toEqual(Object.keys(responses).sort());
   expect(new Set(calls.map(({ auth }) => auth))).toEqual(new Set(["Bearer test-session-1"]));
   expect(minted()).toBe(1);
+});
+
+it("rejects PnL for a different wallet", async () => {
+  const { client } = fakeGateway(() => Response.json(walletPnl));
+  await expect(client.walletPnl(mint)).rejects.toMatchObject({ code: "bad_response" });
 });
 
 it("rejects a history response outside the requested candle or chart window", async () => {
@@ -85,6 +93,48 @@ it("resolves a pool by its address without accepting an unrelated search result"
   expect(await client.resolvePool(pool)).toEqual(search.results.find(({ poolAddress }) => poolAddress === pool));
   expect(await client.resolvePool(otherMint)).toBeNull();
   expect(calls.map(({ path }) => path)).toEqual([`market/search?q=${pool}`, `market/search?q=${otherMint}`]);
+});
+
+it("authenticates the SSE feed and emits only valid prices for subscribed mints", async () => {
+  const { client, calls, minted } = fakeGateway((path, init) => {
+    expect(path).toBe(`market/stream?addresses=${mint}`);
+    const headers = new Headers(init.headers);
+    expect(headers.get("accept")).toBe("text/event-stream");
+    if (headers.get("authorization") === "Bearer test-session-1") return new Response(null, { status: 401 });
+    const frames = [
+      ": connected\n\n", "event: price\ndata: not-json\n\n",
+      `event: price\ndata: ${JSON.stringify({ ...streamPrice, address: otherMint })}\n\n`,
+      `event: price\ndata: ${JSON.stringify({ ...streamPrice, priceUsd: "-1" })}\n\n`,
+      `event: price\r\ndata: ${JSON.stringify(streamPrice)}\r\n\r\n`,
+    ];
+    return new Response(frames.join(""), { headers: { "content-type": "text/event-stream; charset=utf-8" } });
+  });
+  const receive = jest.fn();
+  await client.streamPrices([mint, mint], new AbortController().signal, receive);
+  expect(receive.mock.calls).toEqual([[streamPrice]]);
+  expect(calls).toHaveLength(2);
+  expect(minted()).toBe(2);
+});
+
+it("cancels a stalled SSE body when its reader leaves", async () => {
+  const cancelled = jest.fn();
+  const controller = new AbortController();
+  const reading = Promise.withResolvers<void>();
+  const body = new ReadableStream<Uint8Array>({
+    pull() { reading.resolve(); },
+    cancel: cancelled,
+  }, { highWaterMark: 0 });
+  const { client } = fakeGateway(() => ({
+    ok: true, status: 200, headers: new Headers({ "content-type": "text/event-stream" }), body,
+  }) as Response);
+  const receive = jest.fn();
+  const result = client.streamPrices([mint], controller.signal, receive);
+  await reading.promise;
+  controller.abort();
+  await result;
+  expect(receive).not.toHaveBeenCalled();
+  expect(cancelled).toHaveBeenCalledTimes(1);
+  expect(body.locked).toBe(false);
 });
 
 it("encodes search input so a token name cannot add URL parameters", async () => {

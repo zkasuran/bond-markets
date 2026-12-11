@@ -23,6 +23,7 @@ import { Avatar } from "@/components/ui/Avatar";
 import { VerifiedBadge } from "@/components/ui/Badge";
 import { Txt } from "@/components/ui/Text";
 import { TypingDots } from "@/components/motion/Ambient";
+import { ellipsify } from "@/utils/ellipsify";
 import { parseMarkdownLite } from "./markdown";
 import { TokenCard } from "./TokenCard";
 import {
@@ -81,6 +82,7 @@ export const MessageNode = memo(function MessageNode({
   const author = node?.author ?? UNKNOWN_AUTHOR;
   const isAgent = author.kind === "agent";
   const verify = verifyNode(node);
+  const watch = verify === "verified" && author.kind === "human" && isType(node, "watch") ? node.payload : null;
   const railDepth = node?.type === "token_card" ? Math.min(row.depth, 3) : row.depth;
   const indent = railDepth * 16;
 
@@ -125,7 +127,13 @@ export const MessageNode = memo(function MessageNode({
           <Txt variant="caption" faint style={{ fontSize: 12 }}>{timeOf(node?.createdAt)}</Txt>
         </View>
 
-        {isType(node, "token_card") ? (
+        {watch ? (
+          <Txt variant="body" muted>
+            {watch.action === "add"
+              ? `Added ${watch.symbol ?? ellipsify(watch.address, 5)} to the room watchlist`
+              : `Removed ${ellipsify(watch.address, 5)} from the room watchlist`}
+          </Txt>
+        ) : isType(node, "token_card") ? (
           <TokenCard payload={node.payload} quote={tokenQuote} />
         ) : isPayment ? (
           <PaymentReceipt node={node} />
