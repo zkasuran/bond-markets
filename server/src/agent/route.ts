@@ -8,7 +8,7 @@ import type { ModelMessage } from "ai";
 import { runAgentTurn } from "./loop.js";
 import { sseFor, errText } from "./events.js";
 import { MAX_AGENT_STEPS } from "../limits.js";
-import { authenticate, bearerFrom } from "../session.js";
+import type { Principal } from "../session.js";
 import type { CreateScoutAlert, ScoutAlertRule } from "./market-tools.js";
 import { SCOUT_HANDLE } from "./scout.js";
 
@@ -84,12 +84,10 @@ interface AgentRouteOptions {
 
 function scoutAlertCreator(
   room: string | undefined,
-  authorization: string | undefined,
-  create: AgentRouteOptions["createRoomAlert"],
+  principal: Principal | null,
+  create: NonNullable<AgentRouteOptions["createRoomAlert"]>,
 ): CreateScoutAlert | undefined {
-  if (!room || room.length > 96 || /[^a-zA-Z0-9_-]/.test(room) || !create) return undefined;
-  const principal = authenticate(bearerFrom(authorization));
-  if (principal?.kind !== "device") return undefined;
+  if (!room || room.length > 96 || /[^a-zA-Z0-9_-]/.test(room) || principal?.kind !== "device") return undefined;
   return (rule, signal) => create({ room, did: principal.did }, rule, signal);
 }
 
@@ -124,8 +122,8 @@ export async function agentRoutes(app: FastifyInstance, options: AgentRouteOptio
     const agentName = sanitizeAgentName(body.agentName);
     const agentHandle = sanitizeHandle(body.agentHandle);
     // Bond sends the open room as runId. Never take a room or owner from model arguments.
-    const createScoutAlert = agentHandle === SCOUT_HANDLE
-      ? scoutAlertCreator(runId, request.headers.authorization, options.createRoomAlert)
+    const createScoutAlert = agentHandle === SCOUT_HANDLE && options.createRoomAlert
+      ? scoutAlertCreator(runId, request.getDecorator<Principal | null>("principal"), options.createRoomAlert)
       : undefined;
     // The step count is clamped to the hard ceiling. A client that asks for more
     // (or a non-number) gets MAX_AGENT_STEPS, never an unbounded loop. The system
