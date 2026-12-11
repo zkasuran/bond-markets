@@ -28,7 +28,7 @@ function TokenLogo({ token }: { token: MarketToken }) {
   );
 }
 
-function TokenQuote({ quote }: { quote: MarketTokenResponse }) {
+export function TokenQuote({ quote }: { quote: MarketTokenResponse }) {
   const { c, space } = useTokens();
   const { token } = quote;
   const change = Number(token.change24hPct);
@@ -90,7 +90,7 @@ function TokenStats({ token, safety, holdersLoading }: { token: MarketToken; saf
   );
 }
 
-function SafetyReport({ report }: { report: MarketSafetyResponse }) {
+export function SafetyReport({ report }: { report: MarketSafetyResponse }) {
   const { c, radius, space } = useTokens();
   const tone = { ok: c.verified, caution: c.warning, danger: c.tampered, unknown: c.textMuted };
   return (
