@@ -190,6 +190,10 @@ export default function WalletScreen() {
       setSendError("That recipient is not a valid Solana address.");
       return;
     }
+    if (cluster === "mainnet-beta" && to.toBase58() === address) {
+      setSendError("Choose a recipient other than the paying wallet.");
+      return;
+    }
     // Parse with the transfer's own decimal parser so the gate sees the real amount.
     let amountUsdc: number;
     try {
@@ -220,7 +224,9 @@ export default function WalletScreen() {
       const mint = new PublicKey(usdcMintForCluster(cluster));
       const built = await buildUsdcTransfer(connection, new PublicKey(address), to, sendAmount.trim(), { mint });
       if (useBond.getState().transactionCluster !== cluster) throw new Error("Transaction network changed. Review the new network and try again.");
-      const signature = await signAndSendTransaction(built.transaction, { authToken, chain: walletChainForCluster(cluster) });
+      const wallet = useWallet.getState();
+      if (wallet.connectedAddress !== address || !wallet.authToken) throw new Error("Wallet changed. Review the payment and try again.");
+      const signature = await signAndSendTransaction(built.transaction, { authToken: wallet.authToken, chain: walletChainForCluster(cluster) });
       setSendResult({ signature, cluster });
       setSendAmount("");
       if (useBond.getState().transactionCluster === cluster && useWallet.getState().connectedAddress === address) void refreshBalance();

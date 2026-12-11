@@ -167,6 +167,17 @@ it("sends and recovers on the chosen network when the setting changes after subm
   expect(verifyNode(room()[0])).toBe("verified");
 });
 
+it("stops raw payments to the paying wallet on Mainnet and allows the Devnet demo", async () => {
+  const { setTransactionCluster, sendPayment } = useBond.getState();
+  await setTransactionCluster("mainnet-beta");
+  await expect(sendPayment(roomId, null, from, "2")).rejects.toThrow(/paying wallet/);
+  expect(mockBuild).not.toHaveBeenCalled();
+  expect(mockSign).not.toHaveBeenCalled();
+  await setTransactionCluster("devnet");
+  expect((await sendPayment(roomId, null, from, "2")).payload).toMatchObject({ cluster: "devnet", from, to: from });
+  expect(mockSign).toHaveBeenCalledTimes(1);
+});
+
 it("requires the network in a signed bill before authorizing a payment", async () => {
   const { setTransactionCluster } = useBond.getState();
   await setTransactionCluster("mainnet-beta");

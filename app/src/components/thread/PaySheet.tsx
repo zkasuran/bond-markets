@@ -82,7 +82,8 @@ function PayForm({ visible, defaultRecipient, request, selfAddress, selfDid, mem
   const currencies = pricing ? [...new Set([pricing.phoneCurrency, ...FIAT_CHOICES, ...(split ? [] : ["USDC"])])] : [];
   const decimal = (text: string) => text.trim().replace(pricing?.decimalSeparator ?? ".", ".");
   const to = recipient.trim();
-  const validRecipient = isSolanaAddress(to) && (rawUsdc || to !== selfAddress);
+  const payingSelf = to === selfAddress && (!rawUsdc || cluster === "mainnet-beta");
+  const validRecipient = !payingSelf && isSolanaAddress(to);
 
   let uiAmount = "";
   let fiat: FiatAmount | undefined;
@@ -160,7 +161,9 @@ function PayForm({ visible, defaultRecipient, request, selfAddress, selfDid, mem
             </View> : null}
             {!split ? <View style={{ gap: space[1] }}>
               <PayField label="Recipient address" value={recipient} onChangeText={setRecipient} placeholder="Solana address" testID="pay-recipient-input" />
-              {to && !validRecipient ? <Txt variant="caption" color={c.warning}>Enter a valid Solana wallet address for the recipient.</Txt> : null}
+              {to && !validRecipient ? <Txt variant="caption" color={c.warning}>
+                {payingSelf ? "Choose a recipient other than the paying wallet." : "Enter a valid Solana wallet address for the recipient."}
+              </Txt> : null}
               {suggestion && to !== suggestion ? <Pressable testID="pay-recipient-suggestion" onPress={() => setRecipient(suggestion)}
                 accessibilityRole="button" accessibilityLabel={`Use suggested recipient ${shortMiddle(suggestion)}`} style={{ paddingVertical: space[1] }}>
                 <Txt variant="caption" color={c.brand}>Use recent address {shortMiddle(suggestion)}</Txt>

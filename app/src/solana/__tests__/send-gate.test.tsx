@@ -23,6 +23,7 @@ jest.mock("@solana/web3.js", () => ({
       if (!v) throw new Error("empty address");
       this.v = v;
     }
+    toBase58() { return this.v; }
   },
 }));
 
@@ -100,7 +101,7 @@ const bondState = jest.requireMock("@/state/store").__state;
 
 let mounted: TestRenderer.ReactTestRenderer | null = null;
 
-async function renderAndSend(): Promise<void> {
+async function renderAndSend(recipient = "RECIPIENTaddress2222"): Promise<void> {
   let tree: TestRenderer.ReactTestRenderer;
   await TestRenderer.act(async () => {
     tree = TestRenderer.create(<WalletScreen />);
@@ -110,7 +111,7 @@ async function renderAndSend(): Promise<void> {
   const root = tree!.root;
   const inputs = root.findAllByType(TextInput);
   await TestRenderer.act(async () => {
-    inputs[0].props.onChangeText("RECIPIENTaddress2222");
+    inputs[0].props.onChangeText(recipient);
     inputs[1].props.onChangeText("2");
     await tick();
   });
@@ -165,6 +166,14 @@ describe("wallet Send routed through the spend gate", () => {
     expect(buildUsdcTransfer).toHaveBeenCalledWith(expect.anything(), expect.anything(), expect.anything(), "2",
       { mint: expect.objectContaining({ v: USDC_MAINNET_MINT }) });
     expect(signAndSendTransaction).toHaveBeenCalledWith(expect.anything(), { authToken: "token", chain: "solana:mainnet" });
+  });
+
+  it("rejects a mainnet send to the paying wallet before prompting for approval", async () => {
+    bondState.transactionCluster = "mainnet-beta";
+    await renderAndSend("WALLETaddress1111");
+    expect(requireAuth).not.toHaveBeenCalled();
+    expect(signAndSendTransaction).not.toHaveBeenCalled();
+    expect(JSON.stringify(mounted!.toJSON())).toContain("Choose a recipient other than the paying wallet.");
   });
 });
 

@@ -59,7 +59,7 @@ beforeEach(async () => {
     asOf: fixture.asOf, stale: false }, refetch: jest.fn() }));
   send.mockClear().mockResolvedValue(undefined);
   useBond.setState({ ready: true, storage: new MemoryStorage(), identity: host, secretKey: owner.secretKey,
-    fiatCurrency: "device",
+    fiatCurrency: "device", transactionCluster: "devnet",
     rooms: [{ id: mockRoomId, title: "Lunch", createdAt: fixture.asOf }], nodes: { [mockRoomId]: [hello] },
     members: { [mockRoomId]: [{ ...host, role: "owner", joinedAt: fixture.asOf }] },
     sendPayment: send, openRoomSync: async () => false });
@@ -101,6 +101,17 @@ it("uses the saved currency for a fresh fiat quote and keeps a payment override 
   await tap("Close");
   await act(async () => { tree.root.findAllByProps({ testID: "composer-pay" })[0].props.onPress(); });
   expect(choice("EUR").props.selected).toBe(true);
+});
+
+it("blocks a direct Mainnet self-payment in the review sheet", async () => {
+  await act(async () => { await useBond.getState().setTransactionCluster("mainnet-beta"); });
+  await tap("USDC");
+  await input("Amount (USDC)", "2");
+  await input("Recipient address", recipient);
+  expect(button("Send USDC").props.disabled).toBe(true);
+  expect(renderedText()).toContain("Choose a recipient other than the paying wallet.");
+  await act(async () => { await useBond.getState().setTransactionCluster("devnet"); });
+  expect(button("Send USDC").props.disabled).toBe(false);
 });
 
 it("keeps a stale or missing rate out of the send path and supports a direct USDC transfer", async () => {

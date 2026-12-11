@@ -102,7 +102,9 @@ async function submitPayment(connection: Connection, get: GetState, identity: Id
   }
   const wallet = useWallet.getState();
   if (!wallet.connectedAddress || !wallet.authToken) throw new Error("Connect a wallet before sending USDC");
-  if (details && wallet.connectedAddress === to) throw new Error("Choose a recipient other than the paying wallet.");
+  if (wallet.connectedAddress === to && (details || cluster === "mainnet-beta")) {
+    throw new Error("Choose a recipient other than the paying wallet.");
+  }
   const from = new PublicKey(wallet.connectedAddress);
   const mint = usdcMintForCluster(cluster);
   const built = await buildUsdcTransfer(connection, from, new PublicKey(to), uiAmount, { mint: new PublicKey(mint) });
@@ -115,7 +117,9 @@ async function submitPayment(connection: Connection, get: GetState, identity: Id
   }
   if (details?.settleId) validate(); // A receipt may have arrived while the gate was open.
   if (get().transactionCluster !== cluster) throw new Error("Transaction network changed. Review the payment and try again.");
-  const signature = await signAndSendTransaction(built.transaction, { authToken: wallet.authToken, chain: walletChainForCluster(cluster) });
+  const latest = useWallet.getState();
+  if (latest.connectedAddress !== wallet.connectedAddress || !latest.authToken) throw new Error("Wallet changed. Review the payment and try again.");
+  const signature = await signAndSendTransaction(built.transaction, { authToken: latest.authToken, chain: walletChainForCluster(cluster) });
   const payload: Submission["payload"] = {
     cluster, mint, decimals: USDC_DECIMALS, asset: "USDC",
     amount: built.amountBaseUnits.toString(), from: wallet.connectedAddress, to, signature, status: "pending", memo,
