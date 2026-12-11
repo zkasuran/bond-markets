@@ -201,7 +201,7 @@ export default function RoomScreen() {
         enabled={Platform.OS === "ios"}
         keyboardVerticalOffset={Platform.OS === "ios" ? 8 : 0}
       >
-        <ThreadList key={`thread:${rid}`} rows={rows} initialIds={initialIds} streaming={streaming} onReply={setReplyTo} onToggleCollapse={toggleCollapse}>
+        <ThreadList key={`thread:${rid}`} rows={rows} nodes={nodes} initialIds={initialIds} streaming={streaming} onReply={setReplyTo} onToggleCollapse={toggleCollapse}>
           <RoomStarters agents={agents} marketSetup={!!room?.marketPreset} walletAddress={walletAddress} onSend={send} />
         </ThreadList>
 

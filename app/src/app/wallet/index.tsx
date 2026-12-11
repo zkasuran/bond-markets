@@ -4,7 +4,7 @@
 // view; executing a swap is mainnet and moves real funds, so this screen shows the quote
 // and leaves execution gated. Built on Bond's tokens and ui components.
 import { useCallback, useEffect, useState } from "react";
-import { Linking, Pressable, ScrollView, TextInput, View } from "react-native";
+import { Linking, Platform, Pressable, ScrollView, TextInput, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { PublicKey } from "@solana/web3.js";
 import { useRouter } from "expo-router";
@@ -30,6 +30,7 @@ import { getQuote, summarizeQuote, type QuoteSummary } from "@/solana/swap";
 import { signAndSendTransaction } from "@/solana/wallet";
 import { explorerTxUrl } from "@/solana/explorer";
 import { requireAuth } from "@/protection/gate";
+import { VerifySeeker } from "@/seeker/VerifySeeker";
 
 function SectionLabel({ children }: { children: string }) {
   const { space } = useTokens();
@@ -113,6 +114,7 @@ export default function WalletScreen() {
   const identity = useBond((s) => s.identity);
   const address = useWallet((s) => s.connectedAddress);
   const authToken = useWallet((s) => s.authToken);
+  const walletUriBase = useWallet((s) => s.walletUriBase);
   const binding = useWallet((s) => s.binding);
   const bindIdentity = useWallet((s) => s.bindIdentity);
   const loadStoredBinding = useWallet((s) => s.loadStoredBinding);
@@ -210,7 +212,7 @@ export default function WalletScreen() {
       }
       const connection = getConnection();
       const built = await buildUsdcTransfer(connection, new PublicKey(address), to, sendAmount.trim());
-      const signature = await signAndSendTransaction(built.transaction, { authToken });
+      const signature = await signAndSendTransaction(built.transaction, { authToken, walletUriBase });
       setSendResult(signature);
       setSendAmount("");
       void refreshBalance();
@@ -219,7 +221,7 @@ export default function WalletScreen() {
     } finally {
       setSending(false);
     }
-  }, [address, authToken, recipient, sendAmount, refreshBalance]);
+  }, [address, authToken, walletUriBase, recipient, sendAmount, refreshBalance]);
 
   const onQuote = useCallback(async () => {
     setSwapError(null);
@@ -298,6 +300,9 @@ export default function WalletScreen() {
               ) : (
                 <Button title="Bind wallet to identity" variant="secondary" onPress={() => void onBind()} />
               )}
+              {Platform.OS === "android" && authToken && binding?.did === identity.did && binding.walletAddress === address ? (
+                <VerifySeeker key={`${identity.did}:${address}`} identity={identity} address={address} />
+              ) : null}
             </Card>
           </View>
         ) : null}

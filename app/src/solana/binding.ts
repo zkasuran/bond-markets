@@ -179,6 +179,7 @@ export async function bindWalletToIdentity(
   const { signedPayload, connection: signingSession } = await wallet.signMessageWithSession(message, {
     authToken: conn.authToken,
     addressBase64: conn.addressBase64,
+    walletUriBase: conn.walletUriBase,
   });
   const walletSignature = extractSignature(signedPayload);
   const didSignature = signBytes(message, deviceSecretKey);

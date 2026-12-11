@@ -211,6 +211,7 @@ export interface ExecutePurchaseContext extends PurchaseOptions {
   buyer: PublicKey;
   /** MWA auth token from the connected wallet (solana/store). */
   authToken: string;
+  walletUriBase?: string;
   cluster?: Entitlement["cluster"];
   /** Inject a protection policy instead of loading it. Used by tests. */
   policy?: ProtectionPolicy;
@@ -245,7 +246,7 @@ export async function executeSkillPurchase(
   }
 
   const built = await buildSkillPurchaseTransaction(connection, ctx.buyer, skill, ctx);
-  const signature = await signAndSendTransaction(built.transaction, { authToken: ctx.authToken });
+  const signature = await signAndSendTransaction(built.transaction, { authToken: ctx.authToken, walletUriBase: ctx.walletUriBase });
 
   const confirmation = await connection.confirmTransaction(
     {

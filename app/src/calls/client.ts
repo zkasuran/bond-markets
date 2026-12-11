@@ -2,6 +2,7 @@ import { allowBearer, bondGatewayBaseUrl, getStreamingFetch, joinUrl } from "../
 import { invalidateSession, sessionToken, type SessionSigner } from "../bridge/session";
 import { MARKET_PRICE_AT_INTERVALS, MAX_UNIX_SECONDS, readMarketPriceAt, type MarketPriceAtResponse } from "../market/contracts";
 import { isCallPayload, type CallAnchor } from "../model/call";
+import { verifySeekerAttestation, type SeekerAttestation } from "../seeker/attestation";
 import { callHash, canonicalCall } from "./payload";
 
 const VERIFY_TIMEOUT_MS = 40_000;
@@ -84,6 +85,7 @@ export async function verifyCall(
   signer: SessionSigner | null,
   signal?: AbortSignal,
   gateway = bondGatewayBaseUrl(),
+  seeker?: { publicKey: string; attestation: SeekerAttestation },
 ): Promise<CallVerification> {
   if (!/^https?:\/\/[^/\\@?#\s]+(?:\/[^\\@?#\s]*)?\/v1$/i.test(gateway) || !allowBearer(gateway)) {
     throw new CallPendingError("Check the Bond server address before verifying this call.");
@@ -96,22 +98,31 @@ export async function verifyCall(
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   async function request() {
-    for (const retry of [false, true]) {
+    let refreshed = false;
+    let attestation = seeker && verifySeekerAttestation(seeker.attestation, seeker.publicKey, call.did, call.caller)
+      ? seeker.attestation : undefined;
+    for (;;) {
       const token = await sessionToken(gateway, signer);
       if (!token || controller.signal.aborted) throw new CallPendingError("Could not open a Bond session. Try checking again.");
       const response = await getStreamingFetch()(joinUrl(gateway, "calls/verify"), {
         method: "POST",
         headers: { accept: "application/json", authorization: `Bearer ${token}`, "content-type": "application/json" },
-        body: JSON.stringify({ call, signature, cluster }),
+        body: JSON.stringify({ call, signature, cluster, attestation }),
         signal: controller.signal,
       });
       if (response.status === 401) {
         void response.body?.cancel().catch(() => undefined);
         invalidateSession(token);
-        if (!retry) continue;
+        if (!refreshed) { refreshed = true; continue; }
         break;
       }
-      return readVerification(await readJson(response, controller.signal), response, anchor);
+      const data = await readJson(response, controller.signal);
+      if (attestation && response.status === 422 && (data as { error?: unknown } | null)?.error === "invalid_attestation") {
+        // A rotated issuer key can retire a badge. The independently signed call still counts.
+        attestation = undefined;
+        continue;
+      }
+      return readVerification(data, response, anchor);
     }
     throw new CallPendingError("Could not open a Bond session. Try checking again.");
   }
