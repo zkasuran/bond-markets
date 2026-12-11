@@ -32,6 +32,7 @@ import {
   type AgentProfile,
 } from "@/rooms/agents";
 import { useAndroidKeyboardInset } from "@/hooks/use-keyboard-inset";
+import { InvitePeople } from "@/rooms/InviteSheet";
 
 function roleTone(role: Role): "neutral" | "brand" | "agent" {
   if (role === "agent") return "agent";
@@ -286,6 +287,7 @@ export default function RoomSettingsScreen() {
             {formatDate(room.createdAt)}
           </Txt>
         </View>
+        <InvitePeople room={room} />
         {/* Permission model, one line */}
         <Card sunken style={{ flexDirection: "row", gap: space[3], alignItems: "center" }}>
           <View
