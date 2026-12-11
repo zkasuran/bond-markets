@@ -225,6 +225,10 @@ code { font-family: var(--mono); color: var(--ink); font-size: .94em; }
 }
 @media (max-width: 35rem) {
   :root { --bar-height: 6.2rem; }
+  h1 { font-size: clamp(2.1rem, 9.5vw, 2.75rem); }
+  .actions { gap: .35rem .75rem; }
+  .actions .button { padding-inline: 1rem; }
+  .actions .text-link { font-size: .92rem; }
   .bar-inner { display: grid; grid-template-columns: 1fr auto; gap: 0; padding-block: .25rem; }
   .brand { min-height: 44px; }
   .categories { grid-row: 2; grid-column: 1 / -1; justify-content: space-between; gap: 0; width: 100%; }
