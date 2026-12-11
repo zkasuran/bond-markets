@@ -151,9 +151,11 @@ test("oversized URLs, bodies and invalid identifiers stop before storage or upst
   for (const url of ["/v1/alerts", "/v1/calls/verify", "/v1/seeker/verify"]) {
     const res = await app.inject({ method: "POST", url, headers, payload: { padding: "a".repeat(8192) } });
     assert.equal(res.statusCode, 413);
+    assert.equal(res.json().code, "FST_ERR_CTP_BODY_TOO_LARGE");
     protectedHeaders(res.headers);
     const type = await app.inject({ method: "POST", url, headers: { ...headers, "content-type": "application/private-type" }, payload: "abc" });
     assert.equal(type.statusCode, 415);
+    assert.equal(type.json().code, "FST_ERR_CTP_INVALID_MEDIA_TYPE");
     assert.doesNotMatch(type.body, /private-type/);
     const bad = await app.inject({ method: "POST", url, headers: { ...headers, "content-type": "application/json" }, payload: "{" });
     assert.equal(bad.statusCode, 400);

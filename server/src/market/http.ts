@@ -24,7 +24,7 @@ export const marketApiRoutes: FastifyPluginAsync<{
       return reply.code(414).send({ error: "Request URL is too long." });
     }
     if (request.method !== "POST" && (Number(request.headers["content-length"]) > 0 || request.headers["transfer-encoding"])) {
-      return reply.code(413).send({ error: "This request does not accept a body." });
+      return reply.header("Connection", "close").code(413).send({ error: "This request does not accept a body." });
     }
   });
 
