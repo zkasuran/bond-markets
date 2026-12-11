@@ -1,6 +1,10 @@
 import type { FastifyPluginAsync, FastifyRequest } from "fastify";
 import { INVITE_TOKEN, ROOM_ID, type RoomInvites } from "./invites.js";
 import type { Principal } from "../session.js";
+import { mainnetSkrReader } from "../seeker/mainnet.js";
+import { roomHolderLookup, SkrAccessError, verifiedRoomWallet } from "./skr.js";
+
+const ROOM_BODY_BYTES = 2048;
 
 function device(request: FastifyRequest): string {
   const principal = request.getDecorator<Principal>("principal");
@@ -12,14 +16,43 @@ export const inviteRoutes: FastifyPluginAsync<{
   invites: RoomInvites;
   refreshMembers: (roomId: string) => void;
 }> = async (app, { invites, refreshMembers }) => {
-  app.post<{ Params: { id: string } }>("/v1/rooms/:id/invites", { bodyLimit: 2048 }, async (req, reply) => {
-    const invite = invites.issue(req.params.id, device(req), req.body);
+  const readSkr = mainnetSkrReader(process.env.SOLANA_MAINNET_RPC || "https://api.mainnet-beta.solana.com");
+  const lookupHolders = roomHolderLookup(readSkr);
+
+  app.post<{ Params: { id: string } }>("/v1/rooms/:id/skr-only", { bodyLimit: ROOM_BODY_BYTES }, async (req, reply) => {
+    const room = invites.createSkrRoom(req.params.id, device(req), req.body);
+    refreshMembers(room.roomId);
+    return reply.code(201).send(room);
+  });
+  app.post<{ Params: { id: string }; Body: { binding?: unknown } }>("/v1/rooms/:id/skr-holders",
+    { bodyLimit: ROOM_BODY_BYTES }, async (req) => {
+      const did = device(req);
+      const wallet = verifiedRoomWallet(req.body?.binding, did);
+      return lookupHolders(invites.badgeWallets(req.params.id, did, wallet), req.signal);
+    });
+  app.post<{ Params: { id: string }; Body: { binding?: unknown } }>("/v1/rooms/:id/invites", { bodyLimit: ROOM_BODY_BYTES }, async (req, reply) => {
+    const did = device(req);
+    const invite = invites.issue(req.params.id, did, req.body, verifiedRoomWallet(req.body?.binding, did));
     refreshMembers(invite.roomId);
     return reply.code(201).send(invite);
   });
-  app.post<{ Params: { token: string }; Body: { roomId?: unknown } }>("/v1/invites/:token/accept",
-    { bodyLimit: 512, logLevel: "silent" }, async (req) => {
-      const { room, ownerDid, newMember } = invites.accept(req.params.token, req.body?.roomId, device(req));
+  app.post<{ Params: { token: string }; Body: { roomId?: unknown; binding?: unknown } }>("/v1/invites/:token/accept",
+    { bodyLimit: ROOM_BODY_BYTES, logLevel: "silent" }, async (req) => {
+      const did = device(req);
+      const { token } = req.params;
+      const roomId = req.body?.roomId;
+      const required = invites.requiresSkr(token, roomId, did);
+      const wallet = verifiedRoomWallet(req.body?.binding, did);
+      let holdsSkr = false;
+      if (required) {
+        if (!wallet) throw new SkrAccessError("skr_binding_required");
+        try {
+          holdsSkr = await readSkr(wallet.walletAddress, req.signal);
+        } catch {
+          throw new SkrAccessError("skr_unavailable");
+        }
+      }
+      const { room, ownerDid, newMember } = invites.accept(token, roomId, did, wallet, holdsSkr);
       if (newMember) refreshMembers(room.id);
       return { room, ownerDid };
     });

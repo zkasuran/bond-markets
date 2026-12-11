@@ -6,7 +6,7 @@
 // one list. Agents are marked so they read apart at a glance. See DESIGN.md sec 6.
 import { useMemo, useState } from "react";
 import { Pressable, ScrollView, TextInput, View, type TextInputProps } from "react-native";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 
 import { Screen } from "@/components/ui/Screen";
@@ -34,6 +34,7 @@ import {
 import { useAndroidKeyboardInset } from "@/hooks/use-keyboard-inset";
 import { InvitePeople } from "@/rooms/InviteSheet";
 import { RoomDigestSetting } from "@/digest/RoomDigestSetting";
+import { useSkrHolders } from "@/rooms/use-skr-holders";
 
 function roleTone(role: Role): "neutral" | "brand" | "agent" {
   if (role === "agent") return "agent";
@@ -67,6 +68,8 @@ export default function RoomSettingsScreen() {
   const members = useBond((s) => s.members[roomId]) ?? NO_MEMBERS;
   const bridges = useBond((s) => s.bridges);
   const agentDirectory = useBond((s) => s.agents);
+  const focused = useIsFocused();
+  const skr = useSkrHolders(room?.id, focused);
 
   const keyboardInset = useAndroidKeyboardInset();
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -283,6 +286,7 @@ export default function RoomSettingsScreen() {
             Room
           </Txt>
           <Txt variant="title">{room.title}</Txt>
+          {room.skrOnly ? <Pill label="SKR holders only" tone="brand" /> : null}
           <Txt variant="caption" muted>
             {members.length} {members.length === 1 ? "member" : "members"} · created{" "}
             {formatDate(room.createdAt)}
@@ -322,11 +326,18 @@ export default function RoomSettingsScreen() {
             </Txt>
             <Pill label={String(members.length)} tone="neutral" />
           </View>
+          {skr.isError || skr.data?.unavailable ? (
+            <View style={{ gap: space[1], alignItems: "flex-start" }}>
+              <Txt variant="caption" color={c.warning}>Could not check all SKR badges.</Txt>
+              <Button title="Retry SKR badges" variant="ghost" onPress={() => void skr.refetch()} />
+            </View>
+          ) : null}
           <Card style={{ padding: 0, overflow: "hidden" }}>
             {ordered.map((m, i) => (
               <MemberRow
                 key={m.did}
                 member={m}
+                skrHolder={!skr.isError && skr.data?.holders.includes(m.did)}
                 first={i === 0}
                 editing={editingDid === m.did}
                 onToggleEdit={
@@ -527,6 +538,7 @@ export default function RoomSettingsScreen() {
 }
 function MemberRow({
   member,
+  skrHolder,
   first,
   bridgeName,
   bridgeConnected,
@@ -536,6 +548,7 @@ function MemberRow({
   onSave,
 }: {
   member: Membership;
+  skrHolder?: boolean;
   first: boolean;
   bridgeName?: string;
   bridgeConnected: boolean;
@@ -598,6 +611,7 @@ function MemberRow({
               ? `${member.handle ? `@${member.handle} · ` : ""}via ${bridgeName}`
               : shortDid(member.did)}
           </Txt>
+          {!isAgent && skrHolder ? <Pill label="SKR holders" tone="brand" /> : null}
           {isAgent && profile?.persona ? (
             <Txt variant="caption" muted numberOfLines={editing ? undefined : 1}>
               Persona: {profile.persona}

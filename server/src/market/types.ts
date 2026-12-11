@@ -74,6 +74,7 @@ export interface MarketToken extends TokenIdentity {
   liquidityUsd: string | null;
   fdvUsd: string | null;
   marketCapUsd: string | null;
+  holderCount: number | null;
   topPool: MarketPool | null;
   gtScore: number | null;
   /** Hourly USD closes ordered oldest to newest. */
