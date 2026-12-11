@@ -1,0 +1,8 @@
+{
+  "domain": "bond.test",
+  "statement": "Verify Seeker ownership for Bond Markets",
+  "uri": "https://bond.test",
+  "nonce": "61528ea38d1386505f1c6b000e264caf",
+  "issuedAt": "2026-12-11T13:40:37.890Z",
+  "expirationTime": "2026-12-11T13:50:37.890Z"
+}

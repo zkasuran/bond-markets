@@ -38,6 +38,11 @@ export function joinUrl(base: string, path: string): string {
   return base.replace(/\/+$/, "") + "/" + path.replace(/^\/+/, "");
 }
 
+/** The first-party Bond API root, including /v1. */
+export function bondGatewayBaseUrl(): string {
+  return (process.env.EXPO_PUBLIC_BOND_GATEWAY ?? "http://localhost:8080/v1").trim().replace(/\/+$/, "");
+}
+
 /**
  * Whether it is safe to attach a bearer token to this base URL. Only over TLS (https/wss),
  * or to a loopback host over plaintext (local dev). A remote http:// or ws:// endpoint would

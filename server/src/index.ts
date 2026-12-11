@@ -5,11 +5,12 @@ import Fastify from "fastify";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import fastifyStatic from "@fastify/static";
 import { config, assertStartupConfig } from "./config.js";
-import { authenticate, issueSession, issueSessionChallenge } from "./session.js";
+import { authenticate, bearerFrom, issueSession, issueSessionChallenge } from "./session.js";
 import { gatewayRoutes } from "./gateway.js";
 import { agentRoutes } from "./agent/route.js";
 import { callsRoutes } from "./calls/routes.js";
-import { marketRoutes } from "./market/routes.js";
+import { marketRoutes, type MarketRoutesOptions } from "./market/routes.js";
+import { seekerRoutes } from "./seeker/route.js";
 import { mountSync } from "./sync.js";
 import { buildCsp, hashesForDist } from "./csp.js";
 import { androidAssetLinks } from "./assetlinks.js";
@@ -41,12 +42,6 @@ function installCrashHandlers(): void {
   process.on("unhandledRejection", (reason) =>
     onFatal("unhandledRejection", reason, (c) => process.exit(c)),
   );
-}
-
-function bearerFrom(header?: string): string | null {
-  if (!header) return null;
-  const match = /^Bearer\s+(.+)$/i.exec(header);
-  return match ? match[1] : null;
 }
 
 // Static security headers for the hosted web build. The CSP is strict: scripts
@@ -88,7 +83,7 @@ const deviceLimiter = new KeyedRateLimiter(DEVICE_RATE_BURST, DEVICE_RATE_PER_SE
 
 // Build the configured Fastify app without listening, so a test can drive it with
 // inject and the process entry can listen on it.
-export async function buildApp(): Promise<FastifyInstance> {
+export async function buildApp(options: { market?: MarketRoutesOptions } = {}): Promise<FastifyInstance> {
   const app = Fastify({
     logger: true,
     // Chat context can be large, so lift the body limit well above the 1 MB
@@ -134,6 +129,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   });
 
   await app.register(async (secured) => {
+    secured.decorateRequest("principal", null);
     secured.addHook("onRequest", async (request, reply) => {
       if (!httpLimiter.allow(request.ip)) {
         return reply.code(429).send({ error: "rate limit exceeded" });
@@ -144,6 +140,7 @@ export async function buildApp(): Promise<FastifyInstance> {
       if (!principal) {
         return reply.code(401).send({ error: "unauthorized" });
       }
+      request.setDecorator("principal", principal);
       // A second budget per device identity, so one did cannot spend the whole per-IP
       // allowance of a shared network, and abuse is attributable to a key.
       if (principal.kind === "device" && !deviceLimiter.allow(principal.did)) {
@@ -153,7 +150,8 @@ export async function buildApp(): Promise<FastifyInstance> {
     await secured.register(gatewayRoutes);
     await secured.register(agentRoutes);
     await secured.register(callsRoutes);
-    await secured.register(marketRoutes);
+    await secured.register(marketRoutes, options.market ?? {});
+    await secured.register(seekerRoutes);
   });
 
   app.get("/health", async () => ({ ok: true }));

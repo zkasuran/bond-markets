@@ -60,6 +60,20 @@ describe("device session", () => {
     expect(srv.minted()).toBe(1);
   });
 
+  it("does not send an in-flight session to another gateway or device", async () => {
+    const device = generateKeypair();
+    const other = generateKeypair();
+    const secondBase = "https://other-bond.example/v1";
+    setFetchImpl(async (url, init) => {
+      const host = new URL(url).hostname;
+      if (url.endsWith("/challenge")) return json({ challenge: "c" });
+      const { did } = JSON.parse(init!.body!);
+      return json({ token: `${host}:${did}`, expiresAt: Date.now() + 60 * 60 * 1000 });
+    });
+    expect(await Promise.all([sessionToken(BASE, device), sessionToken(BASE, other), sessionToken(secondBase, device)]))
+      .toEqual([`bond.example:${device.did}`, `bond.example:${other.did}`, `other-bond.example:${device.did}`]);
+  });
+
   it("re-mints once the cached token is inside its refresh margin, or after invalidation", async () => {
     const srv = fakeServer();
     setFetchImpl(srv.fetchImpl as never);
