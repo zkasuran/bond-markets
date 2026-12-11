@@ -11,14 +11,14 @@ import {
 } from "./types.js";
 
 const SOLANA_PREFIX = "solana_";
-const MAX_DECIMAL_LENGTH = 256;
+export const MAX_DECIMAL_LENGTH = 256;
 const MAX_LABEL_LENGTH = 256;
 const MAX_IMAGE_URL_LENGTH = 2_048;
 const MAX_SEARCH_POOLS = 20;
 
 type JsonObject = Record<string, unknown>;
 
-function object(value: unknown): JsonObject | undefined {
+export function object(value: unknown): JsonObject | undefined {
   if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
   return value as JsonObject;
 }

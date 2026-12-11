@@ -8,16 +8,16 @@ import { COINGECKO_MINTS, createFakeCoingecko } from "./fake-coingecko.js";
 export const CONTRACT_TIME = Date.parse("2026-12-11T12:30:00.000Z");
 export const marketContracts = {
   "market-prices": `/v1/market/prices?addresses=${COINGECKO_MINTS.jup},${COINGECKO_MINTS.bonk}`,
+  "market-fiat": "/v1/market/fiat?currencies=inr,usd,eur",
   "market-token": `/v1/market/token/${COINGECKO_MINTS.jup}`,
   "market-search": "/v1/market/search?q=%24JUP",
 };
 
-export async function createMarketContractApp(): Promise<FastifyInstance> {
-  const fake = createFakeCoingecko();
+export async function createMarketContractApp(fake = createFakeCoingecko(), now = () => CONTRACT_TIME): Promise<FastifyInstance> {
   const client = new CoingeckoClient({ apiKey: randomUUID(), baseUrl: "https://fixture.invalid/api/v3", fetch: fake.fetch });
   const app = Fastify();
   // A fixed clock normalizes timestamps and pool age without hiding fields from the comparison.
-  await app.register(marketRoutes, { client, now: () => CONTRACT_TIME });
+  await app.register(marketRoutes, { client, now });
   return app;
 }
 

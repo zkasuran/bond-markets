@@ -25,6 +25,10 @@ export interface MarketPrice {
 
 export type MarketPricesResponse = MarketResponse<{ prices: MarketPrice[] }>;
 
+/** Units of the named fiat currency per one USDC or SOL. */
+export type MarketFiatRates = Record<string, { usdc: string; sol: string }>;
+export type MarketFiatResponse = MarketResponse<{ rates: MarketFiatRates }>;
+
 export interface MarketPool {
   address: string;
   name: string | null;

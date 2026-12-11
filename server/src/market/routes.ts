@@ -29,6 +29,10 @@ export async function marketRoutes(app: FastifyInstance, options: MarketServiceO
     return market.token(request.params.address);
   });
 
+  app.get<{ Querystring: { currencies?: unknown } }>("/v1/market/fiat", async (request) => {
+    return market.fiat(request.query.currencies);
+  });
+
   app.get<{ Querystring: { q?: unknown } }>("/v1/market/search", async (request) => {
     return market.search(request.query.q);
   });
