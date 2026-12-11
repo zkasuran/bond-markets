@@ -1,0 +1,35 @@
+{
+  "room": "crew-café",
+  "leaderboard": [
+    {
+      "rank": 1,
+      "caller": "J6VFYidhhT7Ty2AiEvJfXp7FNrwxHg44zEriNgkGzvRa",
+      "wallet": "J6VFYidhhT7Ty2AiEvJfXp7FNrwxHg44zEriNgkGzvRa",
+      "did": "did:key:z6MkfQT3cCdqhg7FtvGLHhWNqat1RLB44oZCWLJew7wQkVuz",
+      "sgtMint": null,
+      "calls": 1,
+      "resolved": 1,
+      "wins": 1,
+      "hitRatePct": "100",
+      "averageReturnPct": "4.66581171",
+      "bestReturnPct": "4.66581171"
+    },
+    {
+      "rank": 2,
+      "caller": "215N2W9Vig4HjkEhnV6BH3w1G82zEgaYS8R3MbUCdKxp",
+      "wallet": "215N2W9Vig4HjkEhnV6BH3w1G82zEgaYS8R3MbUCdKxp",
+      "did": "did:key:z6MkjY1hDkvUNTpcfAhn3zSx1SrCrNP43uwwx84hmyTRE1bG",
+      "sgtMint": null,
+      "calls": 1,
+      "resolved": 0,
+      "wins": 0,
+      "hitRatePct": null,
+      "averageReturnPct": null,
+      "bestReturnPct": null
+    }
+  ],
+  "attribution": {
+    "text": "Powered by Coingecko API",
+    "url": "https://www.coingecko.com/en/api/?utm_source=bond-markets&utm_medium=referral"
+  }
+}
