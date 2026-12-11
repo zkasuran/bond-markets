@@ -14,6 +14,7 @@ const UPSTREAM_REQUESTS_PER_SECOND = 5;
 const errorMessages = {
   rate_limited: "Market data is rate limited. Try again shortly.",
   not_found: "Market data was not found.",
+  no_candle: "No closed trading candle covers this time.",
   bad_request: "Check the market request and try again.",
   upstream: "Market data is temporarily unavailable.",
   timeout: "Market data took too long. Try again shortly.",
@@ -29,6 +30,7 @@ export class MarketError extends Error {
 }
 
 export type CoingeckoQuery = Readonly<Record<string, string | number | boolean | undefined>>;
+type NumberFormat = "number" | "source";
 
 export interface CoingeckoClientOptions {
   apiKey?: string;
@@ -110,7 +112,7 @@ export class CoingeckoClient {
     this.#now = options.now ?? Date.now;
   }
 
-  async get(path: string, query: CoingeckoQuery = {}): Promise<unknown> {
+  async get(path: string, query: CoingeckoQuery = {}, numbers: NumberFormat = "number"): Promise<unknown> {
     if (!this.#apiKey || !this.#baseUrl) throw new MarketError("upstream");
     if (!path.startsWith("/") || path.startsWith("//") || /[\\?#]/.test(path)) {
       throw new MarketError("bad_request");
@@ -123,7 +125,7 @@ export class CoingeckoClient {
 
     for (let attempt = 0; ; attempt += 1) {
       if (!this.#budget.take()) throw new MarketError("rate_limited");
-      const response = await this.request(url);
+      const response = await this.request(url, numbers);
       if (response.ok) return response.data;
 
       const { status, retryAfter } = response;
@@ -137,7 +139,7 @@ export class CoingeckoClient {
     }
   }
 
-  private async request(url: URL): Promise<Attempt> {
+  private async request(url: URL, numbers: NumberFormat): Promise<Attempt> {
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timeout = new Promise<never>((_resolve, reject) => {
@@ -148,7 +150,7 @@ export class CoingeckoClient {
     });
 
     try {
-      return await Promise.race([timeout, this.fetchJson(url, controller.signal)]);
+      return await Promise.race([timeout, this.fetchJson(url, controller.signal, numbers)]);
     } catch {
       // Fetch and JSON errors may contain upstream text. Never keep their message or cause.
       throw new MarketError(controller.signal.aborted ? "timeout" : "upstream");
@@ -157,7 +159,7 @@ export class CoingeckoClient {
     }
   }
 
-  private async fetchJson(url: URL, signal: AbortSignal): Promise<Attempt> {
+  private async fetchJson(url: URL, signal: AbortSignal, numbers: NumberFormat): Promise<Attempt> {
     const response = await this.#fetch(url, {
       method: "GET",
       headers: { accept: "application/json", "x-cg-pro-api-key": this.#apiKey },
@@ -171,11 +173,13 @@ export class CoingeckoClient {
 
     const text = await readBody(response, signal);
     if (text.includes(this.#apiKey)) throw new MarketError("upstream");
-    const data: unknown = JSON.parse(text, (name, value: unknown) => {
+    const data: unknown = JSON.parse(text, (name, value: unknown, context?: { source?: string }) => {
       // A provider can echo the key even in a successful response with JSON escapes.
       if (name.includes(this.#apiKey) || (typeof value === "string" && value.includes(this.#apiKey))) {
         throw new MarketError("upstream");
       }
+      // OHLCV prices are JSON numbers. Node 22 exposes their original bytes before float rounding.
+      if (numbers === "source" && typeof value === "number") return context?.source;
       return value;
     });
     return { ok: true, data };

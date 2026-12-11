@@ -124,7 +124,11 @@ test("a token card gets GT score from /info and does not invent a fresh token's 
   assert.equal(token.gtScore, 19.74025974025974);
   assert.equal(token.topPool?.dex, "pump-fun");
   assert.equal(token.change24hPct, "106.65");
-  assert.deepEqual(fake.calls.map(({ path }) => path), [`${SOLANA}/tokens/${mint}`, `${SOLANA}/tokens/${mint}/info`]);
+  assert.deepEqual(token.spark, []);
+  assert.deepEqual(fake.calls.map(({ path }) => path), [
+    `${SOLANA}/tokens/${mint}`, `${SOLANA}/tokens/${mint}/info`,
+    `${SOLANA}/tokens/${mint}/ohlcv/hour`, `${SOLANA}/pools/${token.topPool.address}/ohlcv/hour`,
+  ]);
   assert.equal(fake.calls[0].url.searchParams.get("include"), "top_pools");
 });
 

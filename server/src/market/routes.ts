@@ -5,6 +5,7 @@ import { createMarketService, getMarketService, MAX_PRICE_ADDRESSES, type Market
 const statusCodes: Record<MarketErrorCode, number> = {
   rate_limited: 429,
   not_found: 404,
+  no_candle: 404,
   bad_request: 400,
   upstream: 502,
   timeout: 504,
@@ -27,6 +28,14 @@ export async function marketRoutes(app: FastifyInstance, options: MarketServiceO
 
   app.get<{ Params: { address: string } }>("/v1/market/token/:address", async (request) => {
     return market.token(request.params.address);
+  });
+
+  app.get<{ Params: { address: string }; Querystring: { tf?: unknown; limit?: unknown } }>("/v1/market/token/:address/ohlcv", async (request) => {
+    return market.ohlcv(request.params.address, request.query.tf, request.query.limit);
+  });
+
+  app.get<{ Querystring: { address?: unknown; ts?: unknown } }>("/v1/market/price-at", async (request) => {
+    return market.priceAt(request.query.address, request.query.ts);
   });
 
   app.get<{ Querystring: { q?: unknown } }>("/v1/market/search", async (request) => {

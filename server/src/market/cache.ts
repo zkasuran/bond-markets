@@ -70,7 +70,7 @@ export class MarketCache<T> {
         return cachedValue(next, false);
       } catch (error) {
         if (error instanceof MarketError) {
-          if (error.code === "bad_request" || error.code === "not_found") {
+          if (error.code === "bad_request" || error.code === "not_found" || error.code === "no_candle") {
             this.entries.delete(key);
           } else if (entry && this.now() - entry.fetchedAt <= MAX_STALE_AGE_MS) {
             return cachedValue(entry, true);

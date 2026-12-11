@@ -11,6 +11,8 @@ export const marketContracts = {
   "market-prices": `/v1/market/prices?addresses=${COINGECKO_MINTS.jup},${COINGECKO_MINTS.bonk}`,
   "market-token": `/v1/market/token/${COINGECKO_MINTS.jup}`,
   "market-search": "/v1/market/search?q=%24JUP",
+  "market-ohlcv": `/v1/market/token/${COINGECKO_MINTS.jup}/ohlcv?tf=1h&limit=3`,
+  "market-price-at": `/v1/market/price-at?address=${COINGECKO_MINTS.jup}&ts=1796970507`,
   "market-safety": `/v1/market/token/${COINGECKO_MINTS.fresh}/safety`,
   "market-trending": "/v1/market/trending",
   "market-new": "/v1/market/new",
