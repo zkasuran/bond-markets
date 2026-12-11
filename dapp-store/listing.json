@@ -1,0 +1,17 @@
+{
+  "packageName": "com.zkasuran.bondmarkets",
+  "name": "Bond Markets",
+  "shortDescription": "Solana group chat with signed receipts",
+  "longDescription": "Bond Markets is a group chat for Solana trading crews. Share a token card to leave a signed record of its price at posting. Check a token before sharing it. Ask @scout about a pool or set an alert for when the price moves.\n\nConnect your wallet on Android through Mobile Wallet Adapter and sign calls on Solana devnet. Share wallet PnL or follow token prices on your home screen with the watchlist widget. Market data is powered by the CoinGecko API.",
+  "whatsNew": "Share signed token receipts, check token safety, sign devnet calls and follow your watchlist from the home screen.",
+  "apk": "../app/android/app/build/outputs/apk/release/app-release.apk",
+  "icon": "assets/icon.png",
+  "banner": "assets/banner.png",
+  "featureGraphic": "assets/feature-graphic.png",
+  "screenshots": [
+    { "file": "screenshots/01-room-receipts.png", "capture": "Room thread with a posted token card, its recorded price and the data credit." },
+    { "file": "screenshots/02-token-safety.png", "capture": "Token safety sheet with the verdict and the reasons behind it." },
+    { "file": "screenshots/03-signed-call.png", "capture": "Room thread with a confirmed devnet call receipt." },
+    { "file": "screenshots/04-watchlist.png", "capture": "Market tab with prices and price changes in the personal watchlist." }
+  ]
+}

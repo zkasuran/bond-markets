@@ -16,6 +16,7 @@ import { AlertReceiptCard } from "@/alerts/AlertReceiptCard";
 import { CallReceipt } from "@/calls/CallReceipt";
 import type { BondNode, Identity } from "@/model/node";
 import { isType } from "@/model/messages";
+import { StockCard } from "@/market/StockCard";
 import type { RenderRow } from "@/model/thread";
 import { isScoutAuthor } from "@/rooms/scout";
 import { verifyNode } from "@/identity/sign";
@@ -96,7 +97,7 @@ export const MessageNode = memo(function MessageNode({
   const watch = verify === "verified" && author.kind === "human" && isType(node, "watch") ? node.payload : null;
   const safety = verify === "verified" && author.kind === "human" && isType(node, "safety_card") ? node.payload : null;
   const scoutResult = node?.type === "tool_result" && isScoutAuthor(author);
-  const compactCard = node?.type === "token_card" || node?.type === "safety_card" || node?.type === "pnl_card" || node?.type === "call" || scoutResult;
+  const compactCard = node?.type === "token_card" || node?.type === "stock_card" || node?.type === "safety_card" || node?.type === "pnl_card" || node?.type === "call" || scoutResult;
   const railDepth = compactCard ? Math.min(row.depth, 3) : row.depth;
   const indent = railDepth * 16;
 
@@ -152,6 +153,9 @@ export const MessageNode = memo(function MessageNode({
           <SafetyCard payload={safety} />
         ) : isType(node, "token_card") ? (
           <TokenCard payload={node.payload} roomId={node.roomId} nodeId={node.id} />
+        ) : node.type === "stock_card" ? (
+          verify === "verified" && isType(node, "stock_card") ? <StockCard quote={node.payload} />
+            : <Txt variant="caption" color={c.tampered}>This stock quote could not be verified.</Txt>
         ) : node?.type === "call" ? (
           isType(node, "call") && verify === "verified" && node.payload.call.did === author.did && node.payload.call.room === node.roomId
             ? <CallReceipt payload={node.payload} author={author} />

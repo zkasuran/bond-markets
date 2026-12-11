@@ -142,7 +142,8 @@ interface MarketClientOptions {
   baseUrl?: string;
 }
 
-export function createMarketClient({ signer, baseUrl = bondGatewayBaseUrl(), sessions = deviceSessions }: MarketClientOptions) {
+/** Bounded reads from the first-party API using the device session. */
+export function createBondReader({ signer, baseUrl = bondGatewayBaseUrl(), sessions = deviceSessions }: MarketClientOptions) {
   const gateway = baseUrl.trim().replace(/\/+$/, "");
 
   async function request(path: string, accept: string, signal: AbortSignal): Promise<Response> {
@@ -152,7 +153,7 @@ export function createMarketClient({ signer, baseUrl = bondGatewayBaseUrl(), ses
     const send = async (token?: string) => {
       if (signal.aborted) throw new MarketClientError("cancelled");
       if (!token) throw new MarketClientError("session");
-      return getStreamingFetch()(joinUrl(gateway, `market/${path}`), {
+      return getStreamingFetch()(joinUrl(gateway, path), {
         method: "GET",
         headers: { accept, authorization: `Bearer ${token}` },
         signal,
@@ -199,6 +200,15 @@ export function createMarketClient({ signer, baseUrl = bondGatewayBaseUrl(), ses
     }
   }
 
+  return { get, request };
+}
+
+export function createMarketClient(options: MarketClientOptions) {
+  const reader = createBondReader(options);
+  function get<T>(path: string, read: (value: unknown) => T, signal?: AbortSignal, timeoutMs?: number) {
+    return reader.get(`market/${path}`, read, signal, timeoutMs);
+  }
+
   async function streamPrices(
     addresses: readonly string[], signal: AbortSignal, onPrice: (event: MarketPriceEvent) => void,
   ): Promise<void> {
@@ -210,7 +220,7 @@ export function createMarketClient({ signer, baseUrl = bondGatewayBaseUrl(), ses
     signal.addEventListener("abort", abort, { once: true });
     const timer = setTimeout(abort, REQUEST_TIMEOUT_MS);
     try {
-      const response = await request(`stream?addresses=${sorted.join(",")}`, "text/event-stream", controller.signal);
+      const response = await reader.request(`market/stream?addresses=${sorted.join(",")}`, "text/event-stream", controller.signal);
       clearTimeout(timer);
       const type = response.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase();
       if (!response.body || type !== "text/event-stream") {

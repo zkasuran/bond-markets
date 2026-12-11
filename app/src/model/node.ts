@@ -15,6 +15,7 @@ export type MessageType =
   | "card"
   | "token_card"
   | "safety_card"
+  | "stock_card"
   | "call"
   | "alert"
   | "handoff"

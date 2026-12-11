@@ -7,6 +7,7 @@ import fresh from "../../../../server/test/contracts/market-new.json";
 import prices from "../../../../server/test/contracts/market-prices.json";
 import screener from "../../../../server/test/contracts/market-screen.json";
 import search from "../../../../server/test/contracts/market-search.json";
+import stocks from "../../../../server/test/contracts/market-stocks.json";
 import stream from "../../../../server/test/contracts/market-stream.json";
 import token from "../../../../server/test/contracts/market-token.json";
 import skr from "../../../../server/test/contracts/market-token-skr.json";
@@ -24,6 +25,8 @@ import { formatCompactUsd, formatPriceUsd, formatSignedPercent } from "../format
 import { MarketTokenRow, MarketTokenSkeleton } from "../MarketTokenRow";
 import { readPersonalWatchlist } from "../personal-watchlist";
 import { RoomWatchlist } from "../RoomWatchlist";
+import { StockCard } from "../StockCard";
+import { PoweredByCoingecko } from "../PoweredByCoingecko";
 import { roomWatchlist } from "../room-watchlist";
 
 const mockPush = jest.fn();
@@ -95,6 +98,7 @@ beforeEach(() => {
     if (path.startsWith("/market/screen?preset=")) return Response.json({ ...screener, preset: path.split("=")[1] });
     const responses = new Map<string, unknown>([
       ["/market/trending", trending], ["/market/new", fresh], ["/market/search?q=JUP", search], [`/market/token/${jup}`, token],
+      ["/market/stocks", stocks],
       [`/market/token/${skr.token.address}`, skr],
     ]);
     const response = responses.get(path);
@@ -477,6 +481,68 @@ it("flashes live price changes according to the current reduce-motion setting", 
   expect(flashes()).toHaveLength(2);
   await act(async () => tree.unmount());
   expect(removeListener).toHaveBeenCalledTimes(1);
+});
+
+it("filters stock and commodity quotes locally and signs the selected venue into one room", async () => {
+  await render();
+  expect(requests).not.toContain("/market/stocks");
+  const beforeStocks = requests.length;
+  await tap("Stocks on Solana");
+  const cards = () => tree.root.findAllByType(StockCard);
+  expect(cards()).toHaveLength(2);
+  for (const card of cards()) expect(card.findAllByType(PoweredByCoingecko)).toHaveLength(1);
+  expect(text()).toContain("Gold (XAU)");
+  expect(text()).toContain("Reference / troy ounce");
+  expect(text()).toContain("Premium or discount unavailable");
+  expect(text()).not.toContain("0.00%");
+
+  await tap("Show 5 more Apple quotes");
+  expect(cards()).toHaveLength(7);
+  await tap("Show fewer Apple quotes");
+  expect(cards()).toHaveLength(2);
+  const input = tree.root.findAllByType(TextInput).find((field) => field.props.accessibilityLabel === "Search stocks and commodities")!;
+  await act(async () => input.props.onChangeText("no matching ticker"));
+  expect(cards()).toHaveLength(0);
+  expect(text()).toContain("Try another name or ticker.");
+  await act(async () => input.props.onChangeText("  $AaPLx   metEora "));
+  expect(cards()).toHaveLength(1);
+  expect(text()).not.toContain("Gold (XAU)");
+  const selected = stocks.stocks[0].markets.find((market) => market.dex === "meteora")!;
+  await tap(`Share Apple at ${formatPriceUsd(selected.priceUsd)} on ${selected.dexName}`);
+  await tap(otherRoom.title);
+  expect(requests.slice(beforeStocks)).toEqual(["/market/stocks"]);
+  // A refresh behind the picker must not replace the quote the sender selected.
+  const beforeRefresh = requests.length;
+  responseOverrides.set("/market/stocks", () => Response.json({ ...stocks, stocks: [] }));
+  await act(async () => tree.root.findByType(RefreshControl).props.onRefresh());
+  await advance(20);
+  expect(cards()).toHaveLength(0);
+  await sheetButton("Share to room");
+  const posted = await storage.nodesForRoom(otherRoom.id);
+  expect(posted).toHaveLength(1);
+  expect(posted[0]).toMatchObject({ type: "stock_card", payload: { name: "Apple", referencePriceUsd: null,
+    referenceUnit: "share", market: selected, asOf: stocks.asOf, attribution: stocks.attribution } });
+  expect(verifyNode(posted[0])).toBe("verified");
+  expect(await storage.nodesForRoom(room.id)).toEqual([]);
+  expect(mockNavigate).toHaveBeenCalledWith({ pathname: "/room/[roomId]", params: { roomId: otherRoom.id } });
+  expect(requests.slice(beforeRefresh).sort()).toEqual(["/market/stocks", `/market/token/${skr.token.address}`]);
+});
+
+it("retries failed stock reads and dates cached quotes", async () => {
+  const answer = holdResponse("/market/stocks");
+  await render();
+  await tap("Stocks on Solana");
+  expect(tree.root.findAllByProps({ accessibilityLabel: "Loading stock quotes" }).length).toBeGreaterThan(0);
+  await act(async () => answer(new Response(null, { status: 404 })));
+  await advance(20);
+  expect(tree.root.findAllByType(StockCard)).toHaveLength(0);
+  expect(text()).toContain("Market data was not found");
+  responseOverrides.set("/market/stocks", () => Response.json({ ...stocks, stale: true }));
+  const retry = tree.root.findAllByType(Button).find((button) => button.props.title === "Retry stock quotes")!;
+  await act(async () => retry.props.onPress());
+  await advance(20);
+  expect(text()).toContain("Cached quote as of 2026-12-11 12:30:00 UTC");
+  expect(tree.root.findAllByType(StockCard)).toHaveLength(2);
 });
 
 it("shows live stream prices, polls on disconnect and aborts a retried connection on exit", async () => {
