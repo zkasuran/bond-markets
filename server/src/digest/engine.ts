@@ -102,6 +102,7 @@ export class RoomDigests {
       const watched = this.store.watched(roomId);
       const priced = watched.slice(0, MAX_PRICE_ADDRESSES);
       const quote = priced.length ? await current(this.market.prices(priced.map(({ address }) => address))) : null;
+      if (this.store.settings(roomId)?.revision !== settings.revision) continue;
       const since = windowStart(now, settings.lastAt);
       const alerts = this.alerts.roomNodes(roomId, 0);
       const calls = await this.resolveCalls(roomId, now, async (row) => {

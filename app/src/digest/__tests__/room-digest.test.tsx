@@ -10,6 +10,8 @@ import { MARKET_ATTRIBUTION } from "@/market/contracts";
 import type { RoomDigestPayload } from "@/model/room-digest";
 import { createSignedNode } from "@/state/engine";
 import { useBond } from "@/state/store";
+import { MemoryStorage } from "@/store/memory";
+import * as sync from "@/sync/client";
 import disabled from "../../../../server/test/contracts/room-digest-disabled.json";
 import enabled from "../../../../server/test/contracts/room-digest-enabled.json";
 
@@ -109,7 +111,7 @@ it("does not offer the room-wide setting to a guest", async () => {
   expect(requests).not.toHaveBeenCalled();
 });
 
-it("renders the signed Scout digest as one agent message and rejects edits to its figures", () => {
+function signedDigest() {
   const signer = generateKeypair();
   const until = "2026-12-11T13:00:00.000Z";
   const payload: RoomDigestPayload = {
@@ -119,7 +121,11 @@ it("renders the signed Scout digest as one agent message and rejects edits to it
     alerts: { count: 0, fired: [] }, trending: null, attribution: MARKET_ATTRIBUTION,
   };
   const author = { kind: "agent" as const, did: signer.did, displayName: "Scout" };
-  const node = createSignedNode({ roomId: ROOM.id, parentId: null, author, type: "room_digest", lamport: 2, payload }, signer.secretKey);
+  return createSignedNode({ roomId: ROOM.id, parentId: null, author, type: "room_digest", lamport: Date.parse(until), payload }, signer.secretKey);
+}
+
+it("renders the signed Scout digest as one agent message and rejects edits to its figures", () => {
+  const node = signedDigest();
   const receipt = (entry: typeof node) => <MessageNode row={{ node: entry, depth: 0, hiddenCount: 0 }} streaming={false}
     onReply={jest.fn()} onToggleCollapse={jest.fn()} />;
   act(() => { tree = TestRenderer.create(receipt(node)); });
@@ -127,6 +133,25 @@ it("renders the signed Scout digest as one agent message and rejects edits to it
   for (const text of ["Scout", "AGENT", "Morning digest", "Watchlist", "JUP", "-4.67%", "Calls", "Alerts", "Top trending Solana pool", MARKET_ATTRIBUTION.text]) {
     expect(output).toContain(text);
   }
-  act(() => { tree!.update(receipt({ ...node, payload: { ...payload, alerts: { count: 8, fired: [] } } })); });
+  act(() => { tree!.update(receipt({ ...node, payload: { ...node.payload, alerts: { count: 8, fired: [] } } })); });
   expect(JSON.stringify(tree!.toJSON())).toContain("Digest receipt is invalid");
+});
+
+it("does not acknowledge unwitnessed chat when the phone already has a digest", async () => {
+  const watch = phone("member");
+  const digest = signedDigest();
+  const storage = new MemoryStorage();
+  await storage.appendMany([watch, digest]);
+  expect(await storage.maxLamport(ROOM.id)).toBe(digest.lamport);
+  useBond.setState({ storage, nodes: { [ROOM.id]: [watch, digest] } });
+  jest.spyOn(sync, "isSyncAvailable").mockReturnValue(true);
+  jest.spyOn(sync.SyncClient.prototype, "start").mockImplementation(() => {});
+  const create = jest.spyOn(sync, "createSyncClient");
+  try {
+    expect(await useBond.getState().openRoomSync(ROOM.id)).toBe(true);
+    const [{ sinceLamport }] = create.mock.calls[0];
+    await expect(sinceLamport()).resolves.toBe(watch.lamport);
+  } finally {
+    useBond.getState().closeRoomSync(ROOM.id);
+  }
 });

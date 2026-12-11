@@ -948,7 +948,12 @@ export const useBond = create<BondState>((set, get) => ({
       replayWatch: true,
       digestWatchEdits: () => digestWatchEdits(roomId, get().nodes[roomId] ?? []),
       sinceLamport: async () => {
-        const storage = get().storage;
+        const { storage, nodes } = get();
+        const local = nodes[roomId];
+        // Digests replay separately. Their timestamp-sized clock cannot acknowledge chat the phone never saw.
+        if (local?.some((node) => node.type === "room_digest")) {
+          return maxLamport(local.filter((node) => node.type !== "room_digest"));
+        }
         return storage ? storage.maxLamport(roomId) : 0;
       },
       onMembers: async (frame) => {
