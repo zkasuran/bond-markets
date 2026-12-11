@@ -7,12 +7,17 @@ import { formatPriceUsd } from "@/market/format";
 import { useMarketToken } from "@/market/hooks";
 import { PoweredByCoingecko } from "@/market/PoweredByCoingecko";
 import { isSolanaAddress } from "@/market/reference";
+import { TokenSafety } from "@/scan/TokenSafety";
 import { useTokens } from "@/theme";
 import { TokenAlertButton } from "@/alerts/AlertSheet";
 
 export default function TokenScreen() {
-  const { address, room } = useLocalSearchParams<{ address: string; room?: string }>();
+  const { address, room, section } = useLocalSearchParams<{ address: string; room?: string; section?: string }>();
   const mint = isSolanaAddress(address) ? address : null;
+  return section === "safety" ? <TokenSafety address={mint} /> : <TokenDetails mint={mint} roomId={room} />;
+}
+
+function TokenDetails({ mint, roomId }: { mint: string | null; roomId?: string }) {
   const quote = useMarketToken(mint);
   const router = useRouter();
   const { c, space } = useTokens();
@@ -30,7 +35,8 @@ export default function TokenScreen() {
           <PoweredByCoingecko />
         </> : null}
         {quote.error ? <Button title="Retry token lookup" onPress={() => void quote.refetch()} /> : null}
-        {mint ? <TokenAlertButton address={mint} roomId={room} name={quote.data?.token.symbol ?? undefined} /> : null}
+        {mint ? <Button title="Check token safety" variant="secondary" onPress={() => router.setParams({ section: "safety" })} /> : null}
+        {mint ? <TokenAlertButton address={mint} roomId={roomId} name={quote.data?.token.symbol ?? undefined} /> : null}
       </View>
     </Screen>
   );

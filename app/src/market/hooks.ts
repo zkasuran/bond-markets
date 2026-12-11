@@ -102,6 +102,11 @@ export function useMarketSafety(address?: string | null, poll = false) {
   return useMarketQuery(["safety", mint], SAFETY_FRESH_MS, (client, signal) => client.safety(mint, signal), isSolanaAddress(mint), poll);
 }
 
+export function useMarketWalletPnl(address?: string | null) {
+  const wallet = address ?? "";
+  return useMarketQuery(["wallet-pnl", wallet], TOKEN_FRESH_MS, (client, signal) => client.walletPnl(wallet, signal), isSolanaAddress(wallet));
+}
+
 export function useMarketSearch(query: string) {
   const term = normalizeSearchTerm(query);
   return useMarketQuery(["search", term], TOKEN_FRESH_MS, (client, signal) => client.search(term, signal), !!term);

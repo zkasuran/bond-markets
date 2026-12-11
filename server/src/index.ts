@@ -8,6 +8,7 @@ import { config, assertStartupConfig } from "./config.js";
 import { authenticate, bearerFrom, issueSession, issueSessionChallenge } from "./session.js";
 import { gatewayRoutes } from "./gateway.js";
 import { agentRoutes } from "./agent/route.js";
+import { callsRoutes } from "./calls/routes.js";
 import { marketRoutes, type MarketRoutesOptions } from "./market/routes.js";
 import { seekerRoutes } from "./seeker/route.js";
 import { AlertEngine } from "./alerts/engine.js";
@@ -157,6 +158,7 @@ export async function buildApp(
     });
     await secured.register(gatewayRoutes);
     await secured.register(agentRoutes, { alerts });
+    await secured.register(callsRoutes);
     await secured.register(marketRoutes, options.market ?? {});
     await secured.register(seekerRoutes);
     await secured.register(alertRoutes, { engine: alerts });

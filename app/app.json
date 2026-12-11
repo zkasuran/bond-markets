@@ -54,6 +54,15 @@
       ],
       "expo-router",
       [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow Bond Markets to scan QR codes for tokens, wallets, payments and room invites.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false,
+          "barcodeScannerEnabled": true
+        }
+      ],
+      [
         "expo-splash-screen",
         {
           "image": "./assets/images/splash-icon.png",
