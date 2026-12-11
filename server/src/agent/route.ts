@@ -8,6 +8,9 @@ import type { ModelMessage } from "ai";
 import { runAgentTurn } from "./loop.js";
 import { sseFor, errText } from "./events.js";
 import { MAX_AGENT_STEPS } from "../limits.js";
+import { authenticate } from "../session.js";
+import type { CreateScoutAlert, ScoutAlertRule } from "./market-tools.js";
+import { SCOUT_HANDLE } from "./scout.js";
 
 interface RawMessage {
   role?: string;
@@ -75,7 +78,22 @@ export function sanitizeHandle(raw: unknown): string | undefined {
   return /^[a-z][a-z0-9_]{2,19}$/.test(raw) ? raw : undefined;
 }
 
-export async function agentRoutes(app: FastifyInstance): Promise<void> {
+interface AgentRouteOptions {
+  createRoomAlert?: (scope: { room: string; did: string }, rule: ScoutAlertRule, signal?: AbortSignal) => Promise<{ id: string }>;
+}
+
+function scoutAlertCreator(
+  room: string | undefined,
+  authorization: string | undefined,
+  create: AgentRouteOptions["createRoomAlert"],
+): CreateScoutAlert | undefined {
+  if (!room || !/^[a-zA-Z0-9_-]{1,96}$/.test(room) || !create) return undefined;
+  const principal = authenticate(/^Bearer\s+(.+)$/i.exec(authorization ?? "")?.[1] ?? null);
+  if (principal?.kind !== "device") return undefined;
+  return (rule, signal) => create({ room, did: principal.did }, rule, signal);
+}
+
+export async function agentRoutes(app: FastifyInstance, options: AgentRouteOptions = {}): Promise<void> {
   // A short-lived, stateless freshness challenge for skill-claim proofs (F14 HIGH). The app
   // echoes it inside the wallet-ownership proof it signs, so a captured claim bundle cannot be
   // replayed after the window. No per-user state: it is an HMAC the server re-checks. Sits
@@ -105,6 +123,10 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
     const persona = sanitizePersona(body.persona);
     const agentName = sanitizeAgentName(body.agentName);
     const agentHandle = sanitizeHandle(body.agentHandle);
+    // Bond sends the open room as runId. Never take a room or owner from model arguments.
+    const createScoutAlert = agentHandle === SCOUT_HANDLE
+      ? scoutAlertCreator(runId, request.headers.authorization, options.createRoomAlert)
+      : undefined;
     // The step count is clamped to the hard ceiling. A client that asks for more
     // (or a non-number) gets MAX_AGENT_STEPS, never an unbounded loop. The system
     // prompt is fixed on the server and is not read from the body.
@@ -150,6 +172,7 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
         persona,
         agentName,
         agentHandle,
+        createScoutAlert,
       })) {
         reply.raw.write(sseFor(event));
       }

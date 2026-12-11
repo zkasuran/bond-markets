@@ -359,5 +359,53 @@
       "asOf": "2026-12-11T12:30:00.000Z",
       "stale": false
     }
+  },
+  "pnl": {
+    "card": {
+      "kind": "pnl",
+      "address": "DW4kp1UoKZgvgr8BRrgMRPWWhwvv4J4g3w4QJF6jfRPo",
+      "realizedPnlUsd": "17594987.341557916",
+      "unrealizedPnlUsd": "2059780.4059605608",
+      "tokenCount": 905,
+      "tokens": [
+        {
+          "address": "So11111111111111111111111111111111111111112",
+          "symbol": "SOL",
+          "realizedPnlUsd": "5970434.348940779",
+          "unrealizedPnlUsd": null
+        },
+        {
+          "address": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+          "symbol": "USDC",
+          "realizedPnlUsd": "2518613.743498042",
+          "unrealizedPnlUsd": null
+        },
+        {
+          "address": "ZBCNpuD7YMXzTHB2fhGkGi78MNsHGLRXUhRewNRm9RU",
+          "symbol": "ZBCN",
+          "realizedPnlUsd": "1830141.681529857",
+          "unrealizedPnlUsd": null
+        },
+        {
+          "address": "SKRbvo6Gf7GondiT3BbTfuRDPqLWei4j2Qy2NPGZhW3",
+          "symbol": "SKR",
+          "realizedPnlUsd": "1157155.0587700623",
+          "unrealizedPnlUsd": null
+        },
+        {
+          "address": "9PR7nCP9DpcUotnDPVLUBUZKu5WAYkwrCUx9wDnSpump",
+          "symbol": "Ban",
+          "realizedPnlUsd": "1149301.1608316898",
+          "unrealizedPnlUsd": null
+        }
+      ],
+      "attribution": {
+        "text": "Powered by Coingecko API",
+        "url": "https://www.coingecko.com/en/api/?utm_source=bond-markets&utm_medium=referral"
+      },
+      "fetchedAt": "2026-12-11T12:30:00.000Z",
+      "asOf": "2026-12-11T12:30:00.000Z",
+      "stale": false
+    }
   }
 }

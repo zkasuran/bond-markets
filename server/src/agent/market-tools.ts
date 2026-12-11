@@ -1,24 +1,46 @@
 import { tool, type ToolSet } from "ai";
 import { z } from "zod";
 import type { MarketPoolListResponse } from "../market/discover-types.js";
-import { isSolanaMint } from "../market/shape.js";
+import { compareDecimals, decimal, isSolanaMint } from "../market/shape.js";
 import type { MarketService } from "../market/service.js";
+import { FIAT_CURRENCIES, getScoutFinance } from "./market-finance.js";
 
 const MAX_LOOKUP_MATCHES = 5;
 const MAX_CARD_POOLS = 5;
 const MAX_CHART_CANDLES = 24;
+const MAX_ALERT_WINDOW_MINUTES = 24 * 60;
 
 const address = z.string().min(32).max(44).refine(isSolanaMint, "Expected a Solana address");
 const searchQuery = z.string().min(1).max(100).refine(
   (query) => !/\p{Cc}/u.test(query) && query.trim().replace(/^\$/, "").trim().length > 0,
   "Expected a token cashtag, name or Solana mint",
 );
+const fiatAmount = z.string().regex(/^(?:0|[1-9]\d{0,14})(?:\.\d{1,6})?$/).refine(
+  (value) => value === value.trim() && /[1-9]/.test(value), "Expected a positive fiat amount as a decimal string",
+);
+const alertInput = z.object({
+  address,
+  type: z.enum(["price_above", "price_below", "move_pct", "liquidity_drop_pct"]),
+  threshold: z.string().max(64).refine((value) => decimal(value) !== null && compareDecimals(value, "0") > 0,
+    "Expected a positive decimal string"),
+  windowMinutes: z.number().int().min(1).max(MAX_ALERT_WINDOW_MINUTES).optional(),
+}).strict().superRefine(({ type, windowMinutes, threshold }, ctx) => {
+  if ((type === "move_pct") !== (windowMinutes !== undefined)) {
+    ctx.addIssue({ code: "custom", path: ["windowMinutes"], message: "Only move_pct requires a window in minutes" });
+  }
+  if (type === "liquidity_drop_pct" && compareDecimals(threshold, "100") > 0) {
+    ctx.addIssue({ code: "custom", path: ["threshold"], message: "A liquidity drop cannot exceed 100%" });
+  }
+});
+
+export type ScoutAlertRule = z.infer<typeof alertInput>;
+export type CreateScoutAlert = (rule: ScoutAlertRule, signal?: AbortSignal) => Promise<{ id: string }>;
 
 function poolCard<T extends MarketPoolListResponse>(list: T) {
   return { card: { kind: "pools" as const, ...list, pools: list.pools.slice(0, MAX_CARD_POOLS) } };
 }
 
-export function marketTools(market: MarketService): ToolSet {
+export function marketTools(market: MarketService, createAlert?: CreateScoutAlert, finance = getScoutFinance()): ToolSet {
   return {
     token_lookup: tool({
       description: "Find candidate Solana mints by cashtag, token name or mint address. Use the chosen mint with another tool to show its card.",
@@ -68,6 +90,27 @@ export function marketTools(market: MarketService): ToolSet {
       description: "Show Solana pools matching a screener preset: liquid movers, fresh but liquid pools or large trading volume.",
       inputSchema: z.object({ preset: z.enum(["liquid_movers", "fresh_but_liquid", "big_volume"]) }).strict(),
       execute: async ({ preset }) => poolCard(await market.screen(preset)),
+    }),
+    wallet_pnl: tool({
+      description: "Show recorded realized and unrealized PnL for a public Solana wallet address. Ask the user for a wallet address if they haven't supplied one.",
+      inputSchema: z.object({ address }).strict(),
+      execute: async ({ address }) => ({ card: { kind: "pnl", ...await finance.walletPnl(address) } }),
+    }),
+    fiat_convert: tool({
+      description: "Quote a positive fiat amount in USDC at the measured Coingecko rate. Returns a quote only and does not move funds.",
+      inputSchema: z.object({ amount: fiatAmount, currency: z.enum(FIAT_CURRENCIES) }).strict(),
+      execute: async ({ amount, currency }) => ({ card: null, ...await finance.fiatConvert(currency, amount) }),
+    }),
+    ...(createAlert && {
+      set_alert: tool({
+        description: "Create an alert in this room when requested. Use USD for price thresholds or percent points for percentage thresholds. Supply windowMinutes for move_pct only.",
+        inputSchema: alertInput,
+        execute: async (rule, { abortSignal }) => {
+          abortSignal?.throwIfAborted();
+          const { id } = await createAlert(rule, abortSignal);
+          return { card: null, alert: { id, ...rule } };
+        },
+      }),
     }),
   };
 }
