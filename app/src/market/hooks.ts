@@ -41,6 +41,10 @@ export function useMarketPrices(addresses: readonly string[]) {
   return useMarketQuery(["prices", sorted], PRICE_FRESH_MS, (client, signal) => client.prices(sorted, signal), enabled);
 }
 
+export function useMarketFiat(currency: string, enabled = true) {
+  return useMarketQuery(["fiat", currency], 20_000, (client, signal) => client.fiat(currency, signal), enabled);
+}
+
 export function useMarketToken(address?: string | null) {
   const mint = address ?? "";
   return useMarketQuery(["token", mint], TOKEN_FRESH_MS, (client, signal) => client.token(mint, signal), isSolanaAddress(mint));
