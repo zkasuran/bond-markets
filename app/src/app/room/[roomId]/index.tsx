@@ -21,6 +21,7 @@ import { lastPaymentCounterparty } from "@/components/thread/receipt";
 import { BondMark } from "@/components/motion/BondMark";
 import { PressableScale } from "@/components/motion/PressableScale";
 import { useAndroidKeyboardInset } from "@/hooks/use-keyboard-inset";
+import { RoomWatchlist } from "@/market/RoomWatchlist";
 
 const EMPTY: never[] = [];
 
@@ -197,6 +198,8 @@ export default function RoomScreen() {
           <Ionicons name="options-outline" size={19} color={c.textMuted} />
         </PressableScale>
       </View>
+
+      {room ? <RoomWatchlist key={rid} roomId={rid} nodes={nodes} /> : null}
 
       <KeyboardAvoidingView
         style={{ flex: 1, paddingBottom: keyboardInset }}

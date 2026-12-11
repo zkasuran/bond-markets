@@ -263,8 +263,8 @@ export interface BondState {
   postWatch: (roomId: string, change: WatchPayload) => Promise<BondNode>;
   /** Open the live /sync socket for a room so humans and agents on other devices become peers
    *  in the same room. Additive and local-first: if sync is unavailable or the socket fails,
-   *  the room still works entirely from the local log. Safe to call more than once per room. */
-  openRoomSync: (roomId: string) => Promise<void>;
+   *  the room still works entirely from the local log. Returns true if this call started a client. */
+  openRoomSync: (roomId: string) => Promise<boolean>;
   /** Close a room's /sync socket. Called when the room screen unmounts. */
   closeRoomSync: (roomId: string) => void;
 }
@@ -881,19 +881,19 @@ export const useBond = create<BondState>((set, get) => ({
   },
 
   openRoomSync: async (roomId) => {
-    if (!roomId) return;
+    if (!roomId) return false;
     // Lazy-load the sync module so jest then the web export never pay for it unless a room is
     // actually opened. The client is created only where a WebSocket exists, so the app stays
     // local-first with sync off (jest has no WebSocket, so this returns early there).
     const { isSyncAvailable, createSyncClient } = await import("../sync/client");
-    if (!isSyncAvailable()) return;
-    if (syncClients.has(roomId)) return;
+    if (!isSyncAvailable() || syncClients.has(roomId)) return false;
     const cfg = defaultBondConfig();
     const client = createSyncClient({
       gatewayBaseUrl: cfg.baseUrl,
       token: undefined,
       getToken: cfg.getToken,
       roomId,
+      replayWatch: true,
       sinceLamport: async () => {
         const storage = get().storage;
         return storage ? storage.maxLamport(roomId) : 0;

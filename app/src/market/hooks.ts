@@ -80,16 +80,16 @@ export function useMarketPoolToken(address?: string | null) {
   return useMarketQuery(["pool", pool], TOKEN_FRESH_MS, (client, signal) => client.resolvePool(pool, signal), isSolanaAddress(pool));
 }
 
-export function useMarketTrending() {
-  return useMarketQuery(["trending"], TOKEN_FRESH_MS, (client, signal) => client.trending(signal));
+export function useMarketTrending(enabled = true) {
+  return useMarketQuery(["trending"], TOKEN_FRESH_MS, (client, signal) => client.trending(signal), enabled);
 }
 
-export function useMarketNewPools() {
-  return useMarketQuery(["new"], TOKEN_FRESH_MS, (client, signal) => client.newPools(signal));
+export function useMarketNewPools(enabled = true) {
+  return useMarketQuery(["new"], TOKEN_FRESH_MS, (client, signal) => client.newPools(signal), enabled);
 }
 
-export function useMarketScreen(preset: MarketScreenPreset) {
-  return useMarketQuery(["screen", preset], TOKEN_FRESH_MS, (client, signal) => client.screen(preset, signal));
+export function useMarketScreen(preset: MarketScreenPreset, enabled = true) {
+  return useMarketQuery(["screen", preset], TOKEN_FRESH_MS, (client, signal) => client.screen(preset, signal), enabled);
 }
 
 export function useMarketStocks() {

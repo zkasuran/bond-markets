@@ -1,0 +1,91 @@
+import { useRef, useState } from "react";
+import { Modal, Pressable, ScrollView, View } from "react-native";
+import { useRouter } from "expo-router";
+import { Button } from "@/components/ui/Button";
+import { Txt } from "@/components/ui/Text";
+import { tokenCardSnapshot } from "@/model/token-card";
+import { watchSymbol } from "@/model/watch";
+import { useBond } from "@/state/store";
+import { useTokens } from "@/theme";
+import { useMarketSession } from "./hooks";
+import { marketTokenLabel, type MarketRowToken } from "./MarketTokenRow";
+
+export function ShareTokenSheet({ token, initialRoomId, onClose }: { token: MarketRowToken; initialRoomId?: string; onClose: () => void }) {
+  const { c, radius, space } = useTokens();
+  const router = useRouter();
+  const { client } = useMarketSession();
+  const rooms = useBond((s) => s.rooms);
+  const [selected, setSelected] = useState(initialRoomId ?? (rooms.length === 1 ? rooms[0].id : null));
+  const [busy, setBusy] = useState<"share" | "watch" | null>(null);
+  const [error, setError] = useState<string>();
+  const sending = useRef(false);
+  const roomId = rooms.find(({ id }) => id === selected)?.id;
+
+  function dismiss() {
+    if (!sending.current) onClose();
+  }
+
+  async function submit(action: "share" | "watch") {
+    if (!roomId || sending.current) return;
+    sending.current = true;
+    setBusy(action);
+    setError(undefined);
+    const bond = useBond.getState();
+    let opened = false;
+    try {
+      if (action === "share") {
+        const quote = await client.token(token.address).catch(() => null);
+        const snapshot = quote && tokenCardSnapshot(quote);
+        opened = await bond.openRoomSync(roomId);
+        await bond.postText(roomId, null, snapshot ? "" : `Solana mint: \`${token.address}\``, undefined, {
+          tokenCard: snapshot ?? undefined, waitForReplies: false,
+        });
+      } else {
+        opened = await bond.openRoomSync(roomId);
+        await bond.postWatch(roomId, { action: "add", address: token.address, symbol: watchSymbol(token.symbol) });
+      }
+      onClose();
+      if (roomId !== initialRoomId) router.navigate({ pathname: "/room/[roomId]", params: { roomId } });
+    } catch {
+      if (opened) bond.closeRoomSync(roomId);
+      setError("Could not post to this room. Check your connection and try again.");
+    } finally {
+      sending.current = false;
+      setBusy(null);
+    }
+  }
+
+  return (
+    <Modal transparent onRequestClose={dismiss}>
+      <View style={{ flex: 1, justifyContent: "flex-end", backgroundColor: c.scrim }}>
+        <Pressable accessible={false} onPress={dismiss} style={{ flex: 1 }} />
+        <View accessibilityViewIsModal style={{ padding: space[5], paddingBottom: space[7], gap: space[3], backgroundColor: c.surface, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl }}>
+          <Txt variant="title" accessibilityRole="header" numberOfLines={1}>Share {marketTokenLabel(token)}</Txt>
+          <Txt variant="caption" muted>{rooms.length ? "Choose a room to post the token or add it to the room watchlist." : "Create a room first, then share this token from Market."}</Txt>
+          <ScrollView style={{ maxHeight: 240 }}>
+            {rooms.map((room) => (
+              <Pressable
+                key={room.id}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: selected === room.id, disabled: busy !== null }}
+                disabled={busy !== null}
+                onPress={() => setSelected(room.id)}
+                style={{ minHeight: 48, justifyContent: "center", paddingHorizontal: space[3], borderBottomWidth: 1, borderColor: c.border, backgroundColor: selected === room.id ? c.brandSoft : c.surface }}
+              >
+                <Txt variant="callout" numberOfLines={1}>{room.title}</Txt>
+              </Pressable>
+            ))}
+          </ScrollView>
+          {error ? <Txt variant="caption" color={c.tampered} accessibilityRole="alert">{error}</Txt> : null}
+          {rooms.length ? (
+            <>
+              <Button title="Share to room" disabled={!roomId || busy !== null} loading={busy === "share"} onPress={() => void submit("share")} />
+              <Button title="Add to room watchlist" variant="secondary" disabled={!roomId || busy !== null} loading={busy === "watch"} onPress={() => void submit("watch")} />
+            </>
+          ) : null}
+          <Button title="Close" variant="ghost" disabled={busy !== null} onPress={dismiss} />
+        </View>
+      </View>
+    </Modal>
+  );
+}

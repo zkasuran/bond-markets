@@ -22,6 +22,7 @@ import { Avatar } from "@/components/ui/Avatar";
 import { VerifiedBadge } from "@/components/ui/Badge";
 import { Txt } from "@/components/ui/Text";
 import { TypingDots } from "@/components/motion/Ambient";
+import { ellipsify } from "@/utils/ellipsify";
 import { parseMarkdownLite } from "./markdown";
 import {
   paymentView,
@@ -77,6 +78,7 @@ export const MessageNode = memo(function MessageNode({
   const author = node?.author ?? UNKNOWN_AUTHOR;
   const isAgent = author.kind === "agent";
   const verify = verifyNode(node);
+  const watch = verify === "verified" && author.kind === "human" && isType(node, "watch") ? node.payload : null;
   const indent = row.depth * 16;
 
   const isPayment = node?.type === "payment";
@@ -120,7 +122,13 @@ export const MessageNode = memo(function MessageNode({
           <Txt variant="caption" faint style={{ fontSize: 12 }}>{timeOf(node?.createdAt)}</Txt>
         </View>
 
-        {isPayment ? (
+        {watch ? (
+          <Txt variant="body" muted>
+            {watch.action === "add"
+              ? `Added ${watch.symbol ?? ellipsify(watch.address, 5)} to the room watchlist`
+              : `Removed ${ellipsify(watch.address, 5)} from the room watchlist`}
+          </Txt>
+        ) : isPayment ? (
           <PaymentReceipt node={node} />
         ) : isTool ? (
           <ToolCard node={node} />

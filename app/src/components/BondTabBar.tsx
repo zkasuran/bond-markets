@@ -17,6 +17,7 @@ type IconName = ComponentProps<typeof Ionicons>["name"];
 
 export const TAB_ICONS: Record<string, { on: IconName; off: IconName }> = {
   index: { on: "chatbubbles", off: "chatbubbles-outline" },
+  markets: { on: "stats-chart", off: "stats-chart-outline" },
   agents: { on: "sparkles", off: "sparkles-outline" },
   you: { on: "person-circle", off: "person-circle-outline" },
 };
