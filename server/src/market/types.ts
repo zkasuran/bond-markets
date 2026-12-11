@@ -43,6 +43,8 @@ export interface MarketWalletPnl {
   totalRealizedPnlUsd: string;
   totalUnrealizedPnlUsd: string;
   totalTokens: number;
+  /** Number of token rows the provider returned across the scanned pages. */
+  tokensRanked: number;
   topTokens: MarketWalletTokenPnl[];
 }
 

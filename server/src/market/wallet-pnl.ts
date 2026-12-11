@@ -23,8 +23,11 @@ function readPage(raw: unknown, address: string) {
     throw new MarketError("upstream");
   }
   const { total_tokens: count, networks, token_stats: rows } = attrs;
-  if (typeof count !== "number" || !Number.isSafeInteger(count) || count < 0 || !Array.isArray(rows) ||
-      rows.length > Math.min(count, PAGE_SIZE) || !Array.isArray(networks) || networks.length > 1 ||
+  if (typeof count !== "number" || !Number.isSafeInteger(count) || count < 0 ||
+      !Array.isArray(rows) || rows.length > Math.min(count, PAGE_SIZE)) {
+    throw new MarketError("upstream");
+  }
+  if (!Array.isArray(networks) || networks.length > 1 ||
       (count > 0 && networks.length === 0) || !networks.every((entry) => object(entry)?.network === "solana")) {
     throw new MarketError("upstream");
   }
@@ -76,7 +79,7 @@ async function loadWallet(client: Pick<CoingeckoClient, "get">, address: string)
   const deadline = performance.now() + MAX_SCAN_MS;
   const seen = new Set<string>();
   const top: RankedToken[] = [];
-  let totals: Omit<MarketWalletPnl, "address" | "topTokens"> | undefined;
+  let totals: Pick<MarketWalletPnl, "totalTokens" | "totalRealizedPnlUsd" | "totalUnrealizedPnlUsd"> | undefined;
   // The upstream default sort is by realized gain. A later page can contain the largest loss.
   for (let page = 1; performance.now() < deadline; page += 1) {
     const raw = await client.get(`/onchain/wallets/${address}/pnl`, {
@@ -85,8 +88,11 @@ async function loadWallet(client: Pick<CoingeckoClient, "get">, address: string)
     const { rows, ...pageTotals } = readPage(raw, address);
     totals ??= pageTotals;
     // A receipt must not splice pages from two different wallet snapshots.
-    if (pageTotals.totalTokens !== totals.totalTokens || pageTotals.totalRealizedPnlUsd !== totals.totalRealizedPnlUsd ||
-        pageTotals.totalUnrealizedPnlUsd !== totals.totalUnrealizedPnlUsd) throw new MarketError("upstream");
+    if (pageTotals.totalTokens !== totals.totalTokens ||
+        scaled(pageTotals.totalRealizedPnlUsd) !== scaled(totals.totalRealizedPnlUsd) ||
+        scaled(pageTotals.totalUnrealizedPnlUsd) !== scaled(totals.totalUnrealizedPnlUsd)) {
+      throw new MarketError("upstream");
+    }
     for (const row of rows) {
       const ranked = rankToken(row);
       const mint = ranked.token.address;
@@ -98,7 +104,7 @@ async function loadWallet(client: Pick<CoingeckoClient, "get">, address: string)
     top.splice(TOP_TOKENS);
     if (seen.size > totals.totalTokens) throw new MarketError("upstream");
     if (rows.length < PAGE_SIZE || seen.size === totals.totalTokens) {
-      return { address, ...totals, topTokens: top.map(({ token }) => token) };
+      return { address, ...totals, tokensRanked: seen.size, topTokens: top.map(({ token }) => token) };
     }
   }
   throw new MarketError("timeout");

@@ -31,6 +31,7 @@ export class MarketError extends Error {
 export type CoingeckoQuery = Readonly<Record<string, string | number | boolean | undefined>>;
 
 interface ReadOptions {
+  /** Return these numeric JSON fields as their exact decimal literals. */
   decimalFields?: ReadonlySet<string>;
   /** A continuation page can wait for one local token refill instead of restarting its whole scan. */
   waitForRefill?: boolean;

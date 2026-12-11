@@ -18,6 +18,7 @@ test("wallet receipts keep the two recorded wallets' totals and their ten larges
   const one = first.json<MarketWalletPnlResponse>();
   assert.equal(one.address, firstWallet);
   assert.equal(one.totalTokens, 905);
+  assert.equal(one.tokensRanked, 15);
   assert.equal(one.totalRealizedPnlUsd, "17594987.341557916");
   assert.equal(one.totalUnrealizedPnlUsd, "2059780.4059605608");
   assert.equal(one.topTokens.length, 10);
@@ -78,6 +79,7 @@ test("a loss on page two outranks a gain by one decimal place beyond double prec
   assert.equal(response.statusCode, 200);
   const wallet = response.json<MarketWalletPnlResponse>();
   assert.equal(wallet.totalTokens, 301);
+  assert.equal(wallet.tokensRanked, 301);
   assert.deepEqual(wallet.topTokens.map(({ symbol }) => symbol), ["T300", "T1", "T299", "T298", "T297", "T296", "T295", "T294", "T293", "T292"]);
   assert.deepEqual(fake.calls.map(({ url }) => url.searchParams.get("page")), ["1", "2"]);
 });
@@ -90,11 +92,30 @@ test("a wallet with no trades returns a timestamped receipt with zero totals", a
   assert.equal(response.statusCode, 200);
   const empty = response.json<MarketWalletPnlResponse>();
   assert.equal(empty.totalTokens, 0);
+  assert.equal(empty.tokensRanked, 0);
   assert.equal(empty.totalRealizedPnlUsd, "0.0");
   assert.equal(empty.totalUnrealizedPnlUsd, "0.0");
   assert.deepEqual(empty.topTokens, []);
   assert.equal(empty.asOf, "2026-12-11T12:30:00.000Z");
   assert.equal(empty.stale, false);
+});
+
+test("a partial wallet scan cannot publish a repeated token or combine different totals", async (t) => {
+  const pageOne = walletPage(Array.from({ length: 300 }, (_, i) => tokenRow(i)), 301);
+  const pageTwo = walletPage([tokenRow(300)], 301);
+  const fake = createFakeCoingecko({ respond: ({ url }) => Response.json(url.searchParams.get("page") === "1" ? pageOne : pageTwo) });
+  const app = await createMarketContractApp(fake);
+  t.after(() => app.close());
+  pageTwo.data.attributes.token_stats = [tokenRow(1)];
+  assert.equal((await app.inject(walletUrl(firstWallet))).statusCode, 502);
+  pageTwo.data.attributes.token_stats = [tokenRow(300)];
+  pageTwo.data.attributes.total_realized_pnl_usd = "0.00000000000000000001";
+  assert.equal((await app.inject(walletUrl(firstWallet))).statusCode, 502);
+  pageTwo.data.attributes.total_realized_pnl_usd = "0.000";
+  const recovered = await app.inject(walletUrl(firstWallet));
+  assert.equal(recovered.statusCode, 200);
+  assert.equal(recovered.json().tokensRanked, 301);
+  assert.equal(fake.calls.length, 6);
 });
 
 test("a missing wallet stays a 404 even when an older receipt is cached", async (t) => {
