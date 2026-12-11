@@ -7,6 +7,7 @@ import screener from "../../../../server/test/contracts/market-screen.json";
 import search from "../../../../server/test/contracts/market-search.json";
 import stream from "../../../../server/test/contracts/market-stream.json";
 import token from "../../../../server/test/contracts/market-token.json";
+import skr from "../../../../server/test/contracts/market-token-skr.json";
 import trending from "../../../../server/test/contracts/market-trending.json";
 import MarketScreen from "../../app/(tabs)/markets";
 import { bondGatewayBaseUrl, setFetchImpl } from "../../bridge/net";
@@ -16,7 +17,7 @@ import { generateKeypair } from "../../identity/keys";
 import { verifyNode } from "../../identity/sign";
 import { useBond } from "../../state/store";
 import { MemoryStorage } from "../../store/memory";
-import { formatPriceUsd, formatSignedPercent } from "../format";
+import { formatCompactUsd, formatPriceUsd, formatSignedPercent } from "../format";
 import { readPersonalWatchlist } from "../personal-watchlist";
 import { RoomWatchlist } from "../RoomWatchlist";
 import { roomWatchlist } from "../room-watchlist";
@@ -82,6 +83,7 @@ beforeEach(() => {
     if (path.startsWith("/market/screen?preset=")) return Response.json({ ...screener, preset: path.split("=")[1] });
     const responses = new Map<string, unknown>([
       ["/market/trending", trending], ["/market/new", fresh], ["/market/search?q=JUP", search], [`/market/token/${jup}`, token],
+      [`/market/token/${skr.token.address}`, skr],
     ]);
     const response = responses.get(path);
     if (!response) throw new Error(`Unexpected request: ${path}`);
@@ -145,13 +147,27 @@ async function enterCashtag() {
   await advance(1);
 }
 
+it("shows the SKR quote with four Coingecko stats and opens the SKR mint", async () => {
+  await render();
+  expect(requests).toContain(`/market/token/${skr.token.address}`);
+  expect(text()).toContain("SKR");
+  expect(text()).toContain(formatPriceUsd(skr.token.priceUsd));
+  expect(text()).toContain(formatSignedPercent(skr.token.change24hPct));
+  expect(text()).toContain(skr.token.holderCount.toLocaleString());
+  expect(text()).toContain(formatCompactUsd(skr.token.liquidityUsd));
+  const details = tree.root.findAllByType(Button).find(({ props }) => props.title === "View SKR details");
+  expect(details).toBeDefined();
+  await act(async () => { details!.props.onPress(); });
+  expect(mockPush).toHaveBeenCalledWith({ pathname: "/token/[address]", params: { address: skr.token.address } });
+});
+
 it("renders the watchlist and each discover view from contracts with signed changes and attribution", async () => {
   useBond.setState({ personalWatchlist: [{ address: bonk, symbol: "BONK" }] });
   await render();
   expect(text()).toContain(formatPriceUsd(prices.prices[0].priceUsd));
   expect(text()).toContain(formatSignedPercent(prices.prices[0].change24hPct));
   expect(text()).toContain(trending.pools[0].name);
-  expect(text().match(/Powered by Coingecko API/g)).toHaveLength(2);
+  expect(text().match(/Powered by Coingecko API/g)).toHaveLength(3);
   expect(requests).toContain(`/market/stream?addresses=${bonk}`);
   await tap("New pools");
   expect(text()).toContain(fresh.pools[0].name);
@@ -162,7 +178,7 @@ it("renders the watchlist and each discover view from contracts with signed chan
     "/market/screen?preset=liquid_movers", "/market/screen?preset=fresh_but_liquid", "/market/screen?preset=big_volume",
   ]);
   expect(text()).toContain(screener.pools[0].name);
-  expect(text().match(/Powered by Coingecko API/g)).toHaveLength(2);
+  expect(text().match(/Powered by Coingecko API/g)).toHaveLength(3);
 });
 
 it("autocompletes a cashtag, opens the selected mint and persists its personal watch toggle", async () => {
@@ -171,7 +187,7 @@ it("autocompletes a cashtag, opens the selected mint and persists its personal w
   expect(requests.filter((path) => path.startsWith("/market/search"))).toEqual(["/market/search?q=JUP"]);
   const suggestions = actions().map(({ props }) => props.accessibilityLabel).filter((label) => label.startsWith("Open Jup") || label === "Open JUP");
   expect(suggestions).toEqual(["Open JUP", "Open JupUSD", "Open JupSOL"]);
-  expect(text().match(/Powered by Coingecko API/g)).toHaveLength(3);
+  expect(text().match(/Powered by Coingecko API/g)).toHaveLength(4);
   await tap("Open JUP");
   expect(mockPush).toHaveBeenCalledWith({ pathname: "/token/[address]", params: { address: jup } });
   await tap("Add JUP to your watchlist");

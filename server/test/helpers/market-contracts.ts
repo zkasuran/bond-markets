@@ -12,6 +12,7 @@ export const marketContracts = {
   "market-fiat": "/v1/market/fiat?currencies=inr,usd,eur",
   "market-wallet-pnl": "/v1/market/wallet/7jN6hUdNBdkK12wVM2iydxx9hzsxUhUppmr99Aeu6cKb/pnl",
   "market-token": `/v1/market/token/${COINGECKO_MINTS.jup}`,
+  "market-token-skr": `/v1/market/token/${COINGECKO_MINTS.skr}`,
   "market-search": "/v1/market/search?q=%24JUP",
   "market-ohlcv": `/v1/market/token/${COINGECKO_MINTS.jup}/ohlcv?tf=1h&limit=3`,
   "market-price-at": `/v1/market/price-at?address=${COINGECKO_MINTS.jup}&ts=1796970507`,

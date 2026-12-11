@@ -14,6 +14,7 @@ import { MarketTokenList } from "./MarketTokenList";
 import { marketTokenLabel, MarketTokenRow, type MarketRowToken } from "./MarketTokenRow";
 import { MarketDiscovery } from "./MarketDiscovery";
 import { ShareTokenSheet } from "./ShareTokenSheet";
+import { SkrMarketCard } from "./SkrMarketCard";
 import { useWatchPrices } from "./use-watch-prices";
 
 export default function MarketScreen() {
@@ -55,6 +56,7 @@ export default function MarketScreen() {
           <Txt variant="body" muted>Track your tokens and bring fresh prices into a room.</Txt>
         </View>
         <MarketSearch renderRow={renderRow} />
+        <SkrMarketCard focused={focused} />
         <Card glow="brand" style={{ gap: space[3] }}>
           <Txt variant="heading">Check a token before you share it</Txt>
           <Txt muted>Scan a token for its safety report or a wallet to see its PnL.</Txt>
