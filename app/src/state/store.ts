@@ -5,6 +5,7 @@ import { create } from "zustand";
 import { ulid } from "ulidx";
 import type { BondNode, Identity } from "../model/node";
 import type { PayloadMap } from "../model/messages";
+import { isTokenCardPayload, type TokenCardSnapshot } from "../model/token-card";
 import type {
   AdapterKind,
   GatewayAdapter,
@@ -40,6 +41,9 @@ import { bondGatewayBaseUrl } from "../bridge/net";
 import { invalidateSession, sessionToken } from "../bridge/session";
 import { useWallet } from "../solana/store";
 import type { WalletBinding } from "../solana/binding";
+import { acceptInvite, createInvite, type IssuedInvite } from "../rooms/invite-api";
+import type { RoomInviteLink } from "../rooms/invite-links";
+import { mergeInviteRoster } from "../rooms/invite-roster";
 
 const SYSTEM_PROMPT =
   "You are an agent inside Bond, a messaging app where humans and agents share a room. " +
@@ -218,11 +222,14 @@ export interface BondState {
   init: () => Promise<void>;
   completeOnboarding: () => Promise<void>;
   createRoom: (title: string) => Promise<Room>;
+  inviteToRoom: (roomId: string, maxUses: number) => Promise<IssuedInvite>;
+  joinRoom: (link: RoomInviteLink) => Promise<Room>;
   postText: (
     roomId: string,
     parentId: string | null,
     body: string,
     mentions?: string[],
+    options?: { tokenCard?: TokenCardSnapshot; waitForReplies?: boolean },
   ) => Promise<BondNode>;
   connectBridge: (
     kind: AdapterKind,
@@ -417,7 +424,37 @@ export const useBond = create<BondState>((set, get) => ({
     return room;
   },
 
-  postText: async (roomId, parentId, body, mentions) => {
+  inviteToRoom: async (roomId, maxUses) => {
+    const { rooms, members, identity } = get();
+    const room = rooms.find((r) => r.id === roomId);
+    if (!room || !identity || !members[roomId]?.some((m) => m.did === identity.did && m.role === "owner")) {
+      throw new Error("Only the room owner can share an invite.");
+    }
+    return createInvite(defaultBondConfig(), room, maxUses);
+  },
+
+  joinRoom: async (link) => {
+    const { identity, storage } = get();
+    if (!identity || !storage) throw new Error("Wait for your device identity and try again.");
+    const { room, ownerDid } = await acceptInvite(defaultBondConfig(), link);
+    const self = selfMembership(identity);
+    const roster: Membership[] = [self, bondAgentMembership("bond")];
+    if (ownerDid !== self.did) {
+      self.role = "member";
+      roster.unshift({ did: ownerDid, displayName: "Room owner", kind: "human", role: "owner", joinedAt: room.createdAt });
+    }
+    set((s) => ({
+      rooms: s.rooms.some((r) => r.id === room.id) ? s.rooms : [room, ...s.rooms],
+      members: { ...s.members, [room.id]: s.members[room.id] ?? roster },
+    }));
+    // Persist membership before making the room visible at next launch. Repeat both writes
+    // on retry in case local storage failed after the server admitted this device.
+    await storage.setItem(KEY_MEMBERS, get().members);
+    await storage.setItem(KEY_ROOMS, get().rooms);
+    return room;
+  },
+
+  postText: async (roomId, parentId, body, mentions, { tokenCard, waitForReplies = true } = {}) => {
     const { identity, secretKey, storage } = get();
     if (!identity || !secretKey || !storage) throw new Error("Bond is not ready");
     const roomNodes = get().nodes[roomId] ?? [];
@@ -426,22 +463,21 @@ export const useBond = create<BondState>((set, get) => ({
     // device sees who was addressed, and only those agents reply.
     const roomMembers = get().members[roomId] ?? [];
     const merged = [...new Set([...(mentions ?? []), ...typedMentions(body, roomMembers)])];
-    const node = createSignedNode(
-      {
-        roomId,
-        parentId,
-        author: identity,
-        type: "text",
-        payload: { body, mentions: merged.length ? merged : mentions },
-        lamport,
-      },
-      secretKey,
-    );
+    const base = { roomId, parentId, author: identity, lamport };
+    const text = { body, mentions: merged.length ? merged : mentions };
+    if (tokenCard && !isTokenCardPayload(tokenCard)) throw new Error("Refresh the token quote and try again.");
+    const node = tokenCard
+      ? createSignedNode({ ...base, type: "token_card", payload: { ...tokenCard, ...text } }, secretKey)
+      : createSignedNode({ ...base, type: "text", payload: text }, secretKey);
     await storage.append(node);
     set((s) => ({ nodes: { ...s.nodes, [roomId]: [...(s.nodes[roomId] ?? []), node] } }));
     broadcastNode(roomId, node);
     const agents = agentMentions(node, roomMembers);
-    await Promise.all(agents.map((a) => get().runAgentTurn(roomId, node.id, a)));
+    const replies = agents.map((a) => get().runAgentTurn(roomId, node.id, a));
+    // A composer acknowledges a post once it is stored. A later agent failure must
+    // not leave that same message sitting in the draft for a second send.
+    if (waitForReplies) await Promise.all(replies);
+    else void Promise.allSettled(replies);
     return node;
   },
 
@@ -834,10 +870,9 @@ export const useBond = create<BondState>((set, get) => ({
 
   openRoomSync: async (roomId) => {
     if (!roomId) return;
-    // Lazy-load the sync module so jest then the web export never pay for it unless a room is
-    // actually opened. The client is created only where a WebSocket exists, so the app stays
-    // local-first with sync off (jest has no WebSocket, so this returns early there).
-    const { isSyncAvailable, createSyncClient } = await import("../sync/client");
+    // Load on room open and register before returning so an immediate unmount can close it.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { isSyncAvailable, createSyncClient }: typeof import("../sync/client") = require("../sync/client");
     if (!isSyncAvailable()) return;
     if (syncClients.has(roomId)) return;
     const cfg = defaultBondConfig();
@@ -849,6 +884,15 @@ export const useBond = create<BondState>((set, get) => ({
       sinceLamport: async () => {
         const storage = get().storage;
         return storage ? storage.maxLamport(roomId) : 0;
+      },
+      onMembers: async (frame) => {
+        const { members, identity, storage } = get();
+        const current = members[roomId];
+        if (!identity || !storage || !current) return;
+        const next = mergeInviteRoster(current, identity.did, frame);
+        if (current === next) return;
+        set({ members: { ...members, [roomId]: next } });
+        await storage.setItem(KEY_MEMBERS, get().members);
       },
       onRemoteNode: async (node) => {
         const storage = get().storage;

@@ -1,0 +1,55 @@
+import type { FastifyInstance, FastifyRequest } from "fastify";
+import type { RoomInvites } from "../rooms/invites.js";
+import type { Principal } from "../session.js";
+import { mountSync } from "../sync.js";
+import type { AlertEngine } from "./engine.js";
+import { AlertError } from "./rules.js";
+
+declare module "fastify" {
+  interface FastifyRequest { principal?: Principal | null }
+}
+
+function device(request: FastifyRequest): string {
+  if (request.principal?.kind !== "device") throw new AlertError(403, "Use a device session for alerts.");
+  return request.principal.did;
+}
+
+function cursor(since: unknown): number {
+  if (since === undefined) return 0;
+  if (typeof since === "string" && /^\d{1,16}$/.test(since) && Number.isSafeInteger(Number(since))) return Number(since);
+  throw new AlertError(400, "Use the numeric nextSince cursor from your inbox.");
+}
+
+export async function alertRoutes(app: FastifyInstance, { engine }: { engine: AlertEngine }): Promise<void> {
+  app.setErrorHandler((error: Error & { statusCode?: number }, req, reply) => {
+    if (error instanceof AlertError || (error.statusCode && error.statusCode < 500)) {
+      return reply.code(error.statusCode ?? 400).send({ error: error.message });
+    }
+    req.log.error({ err: error }, "Alert storage failed");
+    return reply.code(503).send({ error: "Alert storage is unavailable. Try again shortly." });
+  });
+  app.post("/v1/alerts", { bodyLimit: 2_048 }, async (req, reply) => {
+    const rule = await engine.create(device(req), req.body);
+    return reply.code(201).send({ rule });
+  });
+  app.get<{ Querystring: { room?: unknown } }>("/v1/alerts", async (req) => ({ rules: engine.list(device(req), req.query.room) }));
+  app.delete<{ Params: { id: string } }>("/v1/alerts/:id", async (req) => {
+    await engine.remove(device(req), req.params.id);
+    return { deleted: true };
+  });
+  app.get<{ Querystring: { since?: unknown } }>("/v1/alerts/inbox", async (req) => engine.inbox(device(req), cursor(req.query.since)));
+}
+
+export function attachAlertDelivery(app: FastifyInstance, engine: AlertEngine, invites?: RoomInvites): void {
+  if (invites) engine.setRoomAccess((room, did) => invites.canSync(room, did));
+  const hub = mountSync(app.server, {
+    deviceJoined: (room, did) => engine.join(room, did),
+    roomNodes: (room, since) => engine.roomNodes(room, since),
+  }, invites);
+  app.addHook("onReady", async () => { engine.start(); });
+  app.addHook("preClose", async () => {
+    for (const socket of hub.clients) socket.terminate();
+    hub.close();
+    await engine.stop();
+  });
+}

@@ -159,6 +159,8 @@ export default function RoomsScreen() {
         contentContainerStyle={{ paddingHorizontal: space[4], paddingBottom: space[8], gap: space[3] }}
         showsVerticalScrollIndicator={false}
       >
+        <Button title="Join a room" variant="secondary" left={<Ionicons name="qr-code-outline" size={18} color={c.text} />}
+          onPress={() => router.push("/join")} />
         {rooms.length === 0 ? (
           <Animated.View entering={enter.row(1)}>
             <Card style={{ alignItems: "center", gap: space[3], paddingVertical: space[8], paddingHorizontal: space[5] }}>

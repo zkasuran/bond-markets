@@ -6,9 +6,9 @@ import type { ChatMessage } from "../bridge/adapter";
 import { isType } from "../model/messages";
 import type { Membership } from "./roles";
 
-/** The agent members mentioned by a text node. */
+/** The agent members addressed by the message, including a token card's caption. */
 export function agentMentions(node: BondNode, members: Membership[]): Membership[] {
-  if (!isType(node, "text")) return [];
+  if (!isType(node, "text") && !isType(node, "token_card")) return [];
   const ids = new Set(node.payload.mentions ?? []);
   return members.filter((m) => m.kind === "agent" && ids.has(m.did));
 }
@@ -26,8 +26,8 @@ export function threadToChatMessages(
   const msgs: ChatMessage[] = [];
   if (systemPrompt) msgs.push({ role: "system", content: systemPrompt });
   for (const n of nodes) {
-    if (!isType(n, "text")) continue;
-    const body = n.payload.body.trim();
+    if (!isType(n, "text") && !isType(n, "token_card")) continue;
+    const body = n.payload.body?.trim();
     if (!body) continue;
     if (n.author.kind !== "agent") {
       msgs.push({ role: "user", content: body });

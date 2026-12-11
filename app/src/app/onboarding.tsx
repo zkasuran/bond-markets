@@ -7,7 +7,7 @@ import { useEffect, useState, type ComponentProps } from "react";
 import { Platform, Pressable, View } from "react-native";
 import * as Haptics from "expo-haptics";
 import { Ionicons } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import Animated, {
   Easing,
   FadeInLeft,
@@ -32,6 +32,7 @@ import { AmbientGlow } from "@/components/motion/Ambient";
 import { PressableScale } from "@/components/motion/PressableScale";
 import { didToSolanaAddress } from "@/identity/keys";
 import { useBond } from "@/state/store";
+import { inviteParams, joinRoute } from "@/rooms/invite-links";
 import { PinSheet } from "@/protection/PinPad";
 import { useProtection } from "@/protection/LockGate";
 import {
@@ -244,6 +245,7 @@ type Connect = "assistant" | "own";
 export default function Onboarding() {
   const { c, space } = useTokens();
   const router = useRouter();
+  const { room, t } = useLocalSearchParams();
   const identity = useBond((s) => s.identity);
 
   const [step, setStep] = useState(0);
@@ -273,7 +275,8 @@ export default function Onboarding() {
     setBusy(true);
     try {
       await useBond.getState().completeOnboarding();
-      router.replace("/");
+      const invite = inviteParams(room, t);
+      router.replace(invite ? joinRoute(invite) : "/");
     } finally {
       setBusy(false);
     }

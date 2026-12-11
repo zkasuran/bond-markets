@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Keyboard, KeyboardAvoidingView, Platform, ScrollView, type ScrollViewInstance, View } from "react-native";
+import { useEffect, useMemo, useState } from "react";
+import { Keyboard, KeyboardAvoidingView, Platform, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import Animated from "react-native-reanimated";
 import type { BondNode } from "@/model/node";
+import type { TokenCardSnapshot } from "@/model/token-card";
 import { buildForest, flattenForRender } from "@/model/thread";
 import { useBond } from "@/state/store";
 import { useWallet } from "@/solana/store";
@@ -14,7 +15,7 @@ import { Txt } from "@/components/ui/Text";
 import { Button } from "@/components/ui/Button";
 import { Avatar } from "@/components/ui/Avatar";
 import { PresenceDot } from "@/components/ui/PresenceDot";
-import { MessageNode } from "@/components/thread/MessageNode";
+import { ThreadList } from "@/components/thread/ThreadList";
 import { Composer } from "@/components/thread/Composer";
 import { PaySheet } from "@/components/thread/PaySheet";
 import { lastPaymentCounterparty } from "@/components/thread/receipt";
@@ -78,7 +79,6 @@ export default function RoomScreen() {
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [replyTo, setReplyTo] = useState<BondNode | null>(null);
   const [payOpen, setPayOpen] = useState(false);
-  const scrollRef = useRef<ScrollViewInstance>(null);
   // Nodes already in the room when it opened render in place; only new ones animate in,
   // so opening a long thread is instant and a fresh message still lands with life.
   const [initialIds] = useState(() => new Set(nodes.map((n) => n.id)));
@@ -92,10 +92,10 @@ export default function RoomScreen() {
     // Only open a live /sync subscription for a room this device already has. A deep link that
     // carries an unknown id (normalizeRoomId has already dropped a malformed one) must not drive
     // a subscription to an arbitrary room.
-    if (!bond.rooms.some((r) => r.id === rid)) return;
+    if (!room) return;
     void bond.openRoomSync(rid);
     return () => bond.closeRoomSync(rid);
-  }, [rid]);
+  }, [rid, room]);
 
   const forest = useMemo(() => buildForest(nodes), [nodes]);
   const rows = useMemo(() => flattenForRender(forest, collapsed), [forest, collapsed]);
@@ -107,10 +107,10 @@ export default function RoomScreen() {
     [nodes, walletAddress],
   );
 
-  const send = (body: string, mentions: string[]) => {
+  const send = async (body: string, mentions: string[], tokenCard?: TokenCardSnapshot) => {
     const parentId = replyTo?.id ?? null;
-    setReplyTo(null);
-    void useBond.getState().postText(rid, parentId, body, mentions);
+    await useBond.getState().postText(rid, parentId, body, mentions, { tokenCard, waitForReplies: false });
+    setReplyTo((current) => current?.id === parentId ? null : current);
   };
 
   const sendPayment = async (toAddress: string, uiAmount: string, memo?: string) => {
@@ -206,13 +206,7 @@ export default function RoomScreen() {
         enabled={Platform.OS === "ios"}
         keyboardVerticalOffset={Platform.OS === "ios" ? 8 : 0}
       >
-        <ScrollView
-          ref={scrollRef}
-          contentContainerStyle={{ paddingVertical: space[3], flexGrow: 1 }}
-          onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: true })}
-          keyboardShouldPersistTaps="handled"
-        >
-          {rows.length === 0 ? (
+        <ThreadList key={`thread:${rid}`} rows={rows} initialIds={initialIds} streaming={streaming} onReply={setReplyTo} onToggleCollapse={toggleCollapse}>
             <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: space[6], gap: space[4] }}>
               <Animated.View entering={enter.fade(80)} style={{ height: 104, justifyContent: "center" }}>
                 <BondMark size={42} animate rings breathe delay={200} />
@@ -251,21 +245,10 @@ export default function RoomScreen() {
                 </View>
               ) : null}
             </View>
-          ) : (
-            rows.map((row) => (
-              <Animated.View key={row.node.id} entering={initialIds.has(row.node.id) ? undefined : enter.message()}>
-                <MessageNode
-                  row={row}
-                  streaming={!!streaming[row.node.id]}
-                  onReply={setReplyTo}
-                  onToggleCollapse={toggleCollapse}
-                />
-              </Animated.View>
-            ))
-          )}
-        </ScrollView>
+        </ThreadList>
 
         <Composer
+          key={rid}
           agents={agents}
           replyingTo={replyTo}
           onCancelReply={() => setReplyTo(null)}
