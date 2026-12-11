@@ -1,0 +1,124 @@
+{
+  "stocks": [
+    {
+      "id": "apple",
+      "name": "Apple",
+      "symbol": "aapl",
+      "assetType": "stock",
+      "markets": [
+        {
+          "address": "XsbEhLAtcf6HdfpFZ5xEMdqW8nfAvcsP5bdudRLJzJp",
+          "coingeckoId": "apple-xstock",
+          "name": "Apple xStock",
+          "symbol": "aaplx",
+          "network": "solana",
+          "dex": "raydium-clmm",
+          "dexName": "Raydium (CLMM)",
+          "quoteCoingeckoId": "usd-coin",
+          "priceUsd": "341.11",
+          "volumeUsd": "124663",
+          "tradedAt": "2026-12-11T12:22:49.000Z"
+        },
+        {
+          "address": "XsbEhLAtcf6HdfpFZ5xEMdqW8nfAvcsP5bdudRLJzJp",
+          "coingeckoId": "apple-xstock",
+          "name": "Apple xStock",
+          "symbol": "aaplx",
+          "network": "solana",
+          "dex": "raydium-clmm",
+          "dexName": "Raydium (CLMM)",
+          "quoteCoingeckoId": "usd-coin",
+          "priceUsd": "341.43",
+          "volumeUsd": "115433",
+          "tradedAt": "2026-12-11T12:22:49.000Z"
+        },
+        {
+          "address": "AAPLEDt8RpzPgXyhvFzkMBofvFSQw9gpeMCoUdPdLnB8",
+          "coingeckoId": "apple-backpack-securities",
+          "name": "Apple (Backpack Securities)",
+          "symbol": "aapl",
+          "network": "solana",
+          "dex": "raydium-clmm",
+          "dexName": "Raydium (CLMM)",
+          "quoteCoingeckoId": "usd-coin",
+          "priceUsd": "340.99",
+          "volumeUsd": "35715",
+          "tradedAt": "2026-12-11T11:11:06.000Z"
+        },
+        {
+          "address": "XsbEhLAtcf6HdfpFZ5xEMdqW8nfAvcsP5bdudRLJzJp",
+          "coingeckoId": "apple-xstock",
+          "name": "Apple xStock",
+          "symbol": "aaplx",
+          "network": "solana",
+          "dex": "raydium-clmm",
+          "dexName": "Raydium (CLMM)",
+          "quoteCoingeckoId": "wrapped-solana",
+          "priceUsd": "342.73",
+          "volumeUsd": "344.25",
+          "tradedAt": "2026-12-11T10:04:47.000Z"
+        },
+        {
+          "address": "XsbEhLAtcf6HdfpFZ5xEMdqW8nfAvcsP5bdudRLJzJp",
+          "coingeckoId": "apple-xstock",
+          "name": "Apple xStock",
+          "symbol": "aaplx",
+          "network": "solana",
+          "dex": "pancakeswap-v3-solana",
+          "dexName": "Pancakeswap V3 (Solana)",
+          "quoteCoingeckoId": "wrapped-solana",
+          "priceUsd": "342.73",
+          "volumeUsd": "277.94",
+          "tradedAt": "2026-12-11T12:11:21.000Z"
+        },
+        {
+          "address": "XsbEhLAtcf6HdfpFZ5xEMdqW8nfAvcsP5bdudRLJzJp",
+          "coingeckoId": "apple-xstock",
+          "name": "Apple xStock",
+          "symbol": "aaplx",
+          "network": "solana",
+          "dex": "meteora",
+          "dexName": "Meteora",
+          "quoteCoingeckoId": "wrapped-solana",
+          "priceUsd": "342.73",
+          "volumeUsd": "203.76",
+          "tradedAt": "2026-12-11T09:34:52.000Z"
+        }
+      ],
+      "imageUrl": "https://coin-images.coingecko.com/coins/images/55586/large/Ticker_AAPL__Company_Name_Apple_Inc.__size_200x200_2x.png?1746807196",
+      "referenceUnit": "share",
+      "referencePriceUsd": null
+    },
+    {
+      "id": "gold",
+      "name": "Gold",
+      "symbol": "xau",
+      "assetType": "commodity",
+      "markets": [
+        {
+          "address": "AymATz4TCL9sWNEEV9Kvyz45CHVhDZ6kUgjTJPzLpU9P",
+          "coingeckoId": "tether-gold-tokens",
+          "name": "Tether Gold Tokens",
+          "symbol": "xaut0",
+          "network": "solana",
+          "dex": "meteora",
+          "dexName": "Meteora",
+          "quoteCoingeckoId": "tether",
+          "priceUsd": "3707.75",
+          "volumeUsd": "429415",
+          "tradedAt": "2026-12-11T12:26:18.000Z"
+        }
+      ],
+      "imageUrl": "https://coin-images.coingecko.com/coins/images/10481/large/logo.png?1774627372",
+      "referenceUnit": "troy_ounce",
+      "referencePriceUsd": null
+    }
+  ],
+  "attribution": {
+    "text": "Powered by Coingecko API",
+    "url": "https://www.coingecko.com/en/api/?utm_source=bond-markets&utm_medium=referral"
+  },
+  "fetchedAt": "2026-12-11T12:30:00.000Z",
+  "asOf": "2026-12-11T12:30:00.000Z",
+  "stale": false
+}

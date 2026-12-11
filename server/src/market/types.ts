@@ -34,7 +34,7 @@ export interface MarketPool {
   liquidityUsd: string | null;
 }
 
-interface TokenIdentity {
+export interface TokenIdentity {
   address: string;
   name: string | null;
   symbol: string | null;

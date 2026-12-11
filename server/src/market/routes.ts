@@ -29,6 +29,7 @@ export async function marketRoutes(app: FastifyInstance, options: MarketRoutesOp
     if (typeof addresses !== "string") throw new MarketError("bad_request");
     return market.prices(addresses.split(",", MAX_PRICE_ADDRESSES + 1).map((part) => part.trim()));
   });
+  registerMarketStream(app, market.prices, options.stream);
 
   app.get<{ Params: { address: string } }>("/v1/market/token/:address", async (request) => {
     return market.token(request.params.address);
@@ -42,5 +43,10 @@ export async function marketRoutes(app: FastifyInstance, options: MarketRoutesOp
     return market.safety(request.params.address);
   });
 
-  registerMarketStream(app, market.prices, options.stream);
+  app.get("/v1/market/trending", async () => market.trending());
+  app.get("/v1/market/new", async () => market.newPools());
+  app.get<{ Querystring: { preset?: unknown } }>("/v1/market/screen", async (request) => {
+    return market.screen(request.query.preset);
+  });
+  app.get("/v1/market/stocks", async () => market.stocks());
 }

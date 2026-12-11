@@ -1,0 +1,89 @@
+{
+  "catalog": [
+    {
+      "id": "gold",
+      "symbol": "xau",
+      "name": "Gold",
+      "asset_type": "commodity"
+    }
+  ],
+  "tokens": {
+    "apple": [
+      {
+        "id": "apple-xstock",
+        "symbol": "aaplx",
+        "name": "Apple xStock",
+        "platforms": {
+          "arbitrum-one": "0x9d275685dc284c8eb1c79f6aba7a63dc75ec890a",
+          "the-open-network": "EQDsjAwfKo-6FVZv2EYt-1CaZTY_ZL-pfkSId6jeQchNwmdo",
+          "ethereum": "0x9d275685dc284c8eb1c79f6aba7a63dc75ec890a",
+          "mantle": "0x9d275685dc284c8eb1c79f6aba7a63dc75ec890a",
+          "binance-smart-chain": "0x9d275685dc284c8eb1c79f6aba7a63dc75ec890a",
+          "solana": "XsbEhLAtcf6HdfpFZ5xEMdqW8nfAvcsP5bdudRLJzJp"
+        }
+      },
+      {
+        "id": "apple-coinbase-tokenized-stock",
+        "symbol": "aaplc",
+        "name": "Apple (Coinbase Tokenized Stock)",
+        "platforms": {
+          "base": "0xb200000000000000000000c2e324d24d7eecd1fb"
+        }
+      },
+      {
+        "id": "apple-backpack-securities",
+        "symbol": "aapl",
+        "name": "Apple (Backpack Securities)",
+        "platforms": {
+          "solana": "AAPLEDt8RpzPgXyhvFzkMBofvFSQw9gpeMCoUdPdLnB8"
+        }
+      }
+    ],
+    "gold": [
+      {
+        "id": "pax-gold",
+        "symbol": "paxg",
+        "name": "PAX Gold",
+        "platforms": {
+          "ethereum": "0x45804880de22913dafe09f4980848ece6ecbaf78",
+          "base": "0xe904aea5e1b110c9174728fa2effc8aed19e98ef",
+          "solana": "5GgRAEmv8ZxF2PR5hY72Qs5x1bnQ6UK2RbTPoqJ3wSwW"
+        }
+      },
+      {
+        "id": "tether-gold-tokens",
+        "symbol": "xaut0",
+        "name": "Tether Gold Tokens",
+        "platforms": {
+          "hyperevm": "0xf4d9235269a96aadafc9adae454a0618ebe37949",
+          "plasma": "0x1b64b9025eebb9a6239575df9ea4b9ac46d4d193",
+          "avalanche": "0x2775d5105276781b4b85ba6ea6a6653beed1dd32",
+          "monad": "0x01bff41798a0bcf287b996046ca68b395dbc1071",
+          "celo": "0xaf37e8b6c9ed7f6318979f56fc287d76c30847ff",
+          "ink": "0xf50258d3c1dd88946c567920b986a12e65b50dac",
+          "conflux": "0xacc6efbe554397b741baadecf0120780b858f5f4",
+          "binance-smart-chain": "0x21caef8a43163eea865baee23b9c2e327696a3bf",
+          "the-open-network": "EQA1R_LuQCLHlMgOo1S4G7Y7W1cd0FrAkbA10Zq7rddKxi9k",
+          "hyperliquid": "0xfd61ec89811ba3cf2ae12d0ed8ef1afd",
+          "stable": "0xb8ce59fc3717ada4c02eadf9682a9e934f625ebb",
+          "solana": "AymATz4TCL9sWNEEV9Kvyz45CHVhDZ6kUgjTJPzLpU9P",
+          "polygon-pos": "0xf1815bd50389c46847f0bda824ec8da914045d14",
+          "arbitrum-one": "0x40461291347e1ecbb09499f3371d3f17f10d7159"
+        }
+      },
+      {
+        "id": "vnx-gold",
+        "symbol": "vnxau",
+        "name": "VNX Gold",
+        "platforms": {
+          "ethereum": "0x6d57b2e05f26c26b549231c866bdd39779e4a488",
+          "etherlink": "0x93f5475da60143c50e8be3fed10c143b0cf8b9e9",
+          "tezos": "KT1LSH97386CURN9FgRNqdQJoHaHY6e1vxUv",
+          "base": "0xac3fe22294beaed9d1fd752323a6d06d12ff3098",
+          "solana": "9TPL8droGJ7jThsq4momaoz6uhTcvX2SeMqipoPmNa8R",
+          "polygon-pos": "0xc8bb8eda94931ca2f20ef43ea7dbd58e68400400"
+        }
+      }
+    ]
+  }
+}
