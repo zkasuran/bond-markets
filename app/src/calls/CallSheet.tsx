@@ -35,7 +35,9 @@ export function CallAction(props: CallActionProps) {
   );
 }
 
-function CallSheet({ token, symbol, roomId, parentId, onPosted, busy, setBusy, onClose }: CallActionProps & {
+export function CallSheet({ token, symbol, roomId, parentId, onPosted, initialDirection = "up", initialHorizon = "24h", busy, setBusy, onClose }: CallActionProps & {
+  initialDirection?: CallDirection;
+  initialHorizon?: CallHorizon;
   busy: boolean;
   setBusy: (value: boolean) => void;
   onClose: () => void;
@@ -45,8 +47,8 @@ function CallSheet({ token, symbol, roomId, parentId, onPosted, busy, setBusy, o
   const cluster = useBond((s) => s.callCluster);
   const rooms = useBond((s) => s.rooms);
   const walletReady = useWallet((s) => s.available && !!s.connectedAddress && !!s.authToken);
-  const [direction, setDirection] = useState<CallDirection>("up");
-  const [horizon, setHorizon] = useState<CallHorizon>("24h");
+  const [direction, setDirection] = useState<CallDirection>(initialDirection);
+  const [horizon, setHorizon] = useState<CallHorizon>(initialHorizon);
   const [note, setNote] = useState("");
   const [selectedRoom, setSelectedRoom] = useState<string>();
   const [error, setError] = useState<string>();

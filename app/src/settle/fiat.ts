@@ -11,6 +11,11 @@ export interface FiatAmount extends FiatRate {
   amount: string;
 }
 
+export function splitCurrencies(phoneCurrency?: string | null): string[] {
+  const phone = phoneCurrency?.toUpperCase() ?? "";
+  return [...new Set([/^[A-Z]{3}$/.test(phone) ? phone : "USD", "INR", "USD", "EUR", "GBP", "JPY"])];
+}
+
 export function currencyDigits(currency: string): number {
   if (!/^[A-Z]{3}$/.test(currency) || currency.length !== 3) throw new Error("Choose a fiat currency.");
   return new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions().maximumFractionDigits ?? 2;
