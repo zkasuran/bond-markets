@@ -23,14 +23,23 @@ const errorMessages = {
 export type MarketErrorCode = keyof typeof errorMessages;
 
 export class MarketError extends Error {
-  constructor(readonly code: MarketErrorCode) {
-    super(errorMessages[code]);
+  constructor(readonly code: MarketErrorCode, message = errorMessages[code]) {
+    super(message);
     this.name = "MarketError";
   }
 }
 
 export type CoingeckoQuery = Readonly<Record<string, string | number | boolean | undefined>>;
 type NumberFormat = "number" | "source";
+
+interface ReadOptions {
+  /** Source mode preserves every numeric literal, including positional candle values. */
+  numbers?: NumberFormat;
+  /** Return these numeric JSON fields as their exact decimal literals. */
+  decimalFields?: ReadonlySet<string>;
+  /** A continuation page can wait for one local token refill instead of restarting its whole scan. */
+  waitForRefill?: boolean;
+}
 
 export interface CoingeckoClientOptions {
   apiKey?: string;
@@ -112,7 +121,8 @@ export class CoingeckoClient {
     this.#now = options.now ?? Date.now;
   }
 
-  async get(path: string, query: CoingeckoQuery = {}, numbers: NumberFormat = "number"): Promise<unknown> {
+  async get(path: string, query: CoingeckoQuery = {}, readOptions: NumberFormat | ReadOptions = {}): Promise<unknown> {
+    const options: ReadOptions = typeof readOptions === "string" ? { numbers: readOptions } : readOptions;
     if (!this.#apiKey || !this.#baseUrl) throw new MarketError("upstream");
     if (!path.startsWith("/") || path.startsWith("//") || /[\\?#]/.test(path)) {
       throw new MarketError("bad_request");
@@ -124,8 +134,12 @@ export class CoingeckoClient {
     }
 
     for (let attempt = 0; ; attempt += 1) {
-      if (!this.#budget.take()) throw new MarketError("rate_limited");
-      const response = await this.request(url, numbers);
+      if (!this.#budget.take()) {
+        if (!options.waitForRefill) throw new MarketError("rate_limited");
+        await this.#sleep(Math.ceil(1_000 / UPSTREAM_REQUESTS_PER_SECOND));
+        if (!this.#budget.take()) throw new MarketError("rate_limited");
+      }
+      const response = await this.request(url, options);
       if (response.ok) return response.data;
 
       const { status, retryAfter } = response;
@@ -139,7 +153,7 @@ export class CoingeckoClient {
     }
   }
 
-  private async request(url: URL, numbers: NumberFormat): Promise<Attempt> {
+  private async request(url: URL, options: ReadOptions): Promise<Attempt> {
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timeout = new Promise<never>((_resolve, reject) => {
@@ -150,7 +164,7 @@ export class CoingeckoClient {
     });
 
     try {
-      return await Promise.race([timeout, this.fetchJson(url, controller.signal, numbers)]);
+      return await Promise.race([timeout, this.fetchJson(url, controller.signal, options)]);
     } catch {
       // Fetch and JSON errors may contain upstream text. Never keep their message or cause.
       throw new MarketError(controller.signal.aborted ? "timeout" : "upstream");
@@ -159,7 +173,7 @@ export class CoingeckoClient {
     }
   }
 
-  private async fetchJson(url: URL, signal: AbortSignal, numbers: NumberFormat): Promise<Attempt> {
+  private async fetchJson(url: URL, signal: AbortSignal, { numbers, decimalFields }: ReadOptions): Promise<Attempt> {
     const response = await this.#fetch(url, {
       method: "GET",
       headers: { accept: "application/json", "x-cg-pro-api-key": this.#apiKey },
@@ -173,13 +187,13 @@ export class CoingeckoClient {
 
     const text = await readBody(response, signal);
     if (text.includes(this.#apiKey)) throw new MarketError("upstream");
-    const data: unknown = JSON.parse(text, (name, value: unknown, context?: { source?: string }) => {
+    const data: unknown = JSON.parse(text, (name: string, value: unknown, context?: { source?: string }) => {
       // A provider can echo the key even in a successful response with JSON escapes.
       if (name.includes(this.#apiKey) || (typeof value === "string" && value.includes(this.#apiKey))) {
         throw new MarketError("upstream");
       }
-      // OHLCV prices are JSON numbers. Node 22 exposes their original bytes before float rounding.
-      if (numbers === "source" && typeof value === "number") return context?.source;
+      // Node 22 exposes the original JSON literal before a numeric price loses digits to a double.
+      if (typeof value === "number" && (numbers === "source" || decimalFields?.has(name))) return context?.source;
       return value;
     });
     return { ok: true, data };

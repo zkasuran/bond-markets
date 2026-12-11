@@ -25,6 +25,31 @@ export interface MarketPrice {
 
 export type MarketPricesResponse = MarketResponse<{ prices: MarketPrice[] }>;
 
+/** Units of the named fiat currency per one USDC or SOL. */
+export type MarketFiatRates = Record<string, { usdc: string; sol: string }>;
+export type MarketFiatResponse = MarketResponse<{ rates: MarketFiatRates }>;
+
+export interface MarketWalletTokenPnl {
+  address: string;
+  symbol: string | null;
+  realizedPnlUsd: string;
+  unrealizedPnlUsd: string | null;
+  averageBuyPriceUsd: string | null;
+  averageSellPriceUsd: string | null;
+}
+
+export interface MarketWalletPnl {
+  address: string;
+  totalRealizedPnlUsd: string;
+  totalUnrealizedPnlUsd: string;
+  totalTokens: number;
+  /** Number of token rows the provider returned across the scanned pages. */
+  tokensRanked: number;
+  topTokens: MarketWalletTokenPnl[];
+}
+
+export type MarketWalletPnlResponse = MarketResponse<MarketWalletPnl>;
+
 export interface MarketPool {
   address: string;
   name: string | null;
