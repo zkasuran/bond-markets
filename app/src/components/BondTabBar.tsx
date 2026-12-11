@@ -47,7 +47,7 @@ export function BondTabBar({ state, descriptors, emitter, navigateToTab, insets 
         paddingHorizontal: space[3],
       }}
     >
-      <View onLayout={onLayout} style={{ flexDirection: "row", height: 54 }}>
+      <View onLayout={onLayout} accessibilityRole="tablist" style={{ flexDirection: "row", minHeight: 54 }}>
         {width > 0 ? (
           <Animated.View
             pointerEvents="none"

@@ -164,12 +164,11 @@ export default function ProtectionScreen() {
       >
         <Pressable
           onPress={() => router.back()}
-          hitSlop={12}
           accessibilityRole="button"
           accessibilityLabel="Back"
           style={{
-            width: 36,
-            height: 36,
+            width: 44,
+            height: 44,
             borderRadius: radius.pill,
             backgroundColor: c.surfaceAlt,
             alignItems: "center",
@@ -345,9 +344,11 @@ function Segmented({
             key={m}
             onPress={() => onChange(m)}
             accessibilityRole="button"
+            accessibilityLabel={METHOD_META[m].label}
             accessibilityState={{ selected: active }}
             style={{
               flex: 1,
+              minHeight: 44,
               flexDirection: "row",
               alignItems: "center",
               justifyContent: "center",
@@ -395,8 +396,12 @@ function Chips({
             key={o}
             onPress={() => onChange(o)}
             accessibilityRole="button"
+            accessibilityLabel={format(o)}
             accessibilityState={{ selected: active }}
             style={{
+              minHeight: 44,
+              minWidth: 44,
+              justifyContent: "center",
               paddingHorizontal: space[4],
               paddingVertical: space[2],
               borderRadius: radius.pill,

@@ -65,6 +65,7 @@ function Field({
         {label.toUpperCase()}
       </Txt>
       <TextInput
+        accessibilityLabel={label}
         value={value}
         onChangeText={onChangeText}
         placeholder={placeholder}
@@ -354,12 +355,12 @@ export default function WalletScreen() {
                 </Txt>
                 <Pressable
                   onPress={() => void Linking.openURL(explorerTxUrl(sendResult.signature, sendResult.cluster)).catch(() => {})}
-                  hitSlop={6}
                   accessibilityRole="link"
-                  style={{ flexDirection: "row", alignItems: "center", gap: 4 }}
+                  accessibilityLabel={`View transaction on Solana Explorer (${transactionClusterLabel(sendResult.cluster)})`}
+                  style={{ minHeight: 44, flexDirection: "row", alignItems: "center", gap: 4 }}
                 >
                   <Ionicons name="open-outline" size={13} color={c.brand} />
-                  <Txt variant="caption" color={c.brand}>View on Solana Explorer ({transactionClusterLabel(sendResult.cluster)})</Txt>
+                  <Txt variant="caption" color={c.brand} style={{ flexShrink: 1 }}>View on Solana Explorer ({transactionClusterLabel(sendResult.cluster)})</Txt>
                 </Pressable>
               </View>
             ) : null}

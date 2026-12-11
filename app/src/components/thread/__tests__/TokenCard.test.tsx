@@ -1,6 +1,7 @@
 import { environmentManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
-import { FlatList, Linking, StyleSheet, Text, TextInput } from "react-native";
+import { FlatList, Linking, Modal, StyleSheet, Text, TextInput } from "react-native";
+import { activate, byRole, expectTouchTarget, setLargePhoneText } from "../../../../test/accessibility";
 import { Image } from "expo-image";
 import { Polyline } from "react-native-svg";
 import RoomScreen from "@/app/room/[roomId]/index";
@@ -19,6 +20,7 @@ import type { RenderRow } from "@/model/thread";
 import { tokenCardSnapshot } from "@/model/token-card";
 import { useBond } from "@/state/store";
 import { MemoryStorage } from "@/store/memory";
+import { paletteForScheme } from "@/theme";
 import history from "../../../../../server/test/contracts/calls.json";
 import pricesJson from "../../../../../server/test/contracts/market-prices.json";
 import safetyJson from "../../../../../server/test/contracts/market-safety.json";
@@ -150,10 +152,15 @@ it.each(["light", "dark"])("renders the signed baseline and live market data in 
     "Liquidity", "FDV", "24h volume", "$3.11M", "$1.31B", "$2.60M", "Top pool: JUP / SOL · meteora", "Safety: caution",
     "2026-12-11 12:30:00 UTC", "Quote as of 2026-12-11 12:31:01 UTC", "Token details as of 2026-12-11 12:31:02 UTC",
     "Safety as of 2026-12-11 12:31:03 UTC", "Verified"]) expect(out).toContain(value);
+  const spoken = byRole(tree.root, "link", "Open JUP token details").props.accessibilityValue.text;
+  expect(spoken).toContain("Quote as of 2026-12-11 12:31:01 UTC");
+  expect(spoken).toContain("Token details as of 2026-12-11 12:31:02 UTC");
+  expect(spoken).toContain("Safety as of 2026-12-11 12:31:03 UTC");
   expectSingleMarketCredit(tree.root.findByProps({ testID: "token-card" }));
   const textColor = (s: string) => StyleSheet.flatten(tree.root.findAllByType(Text).find((n) => n.props.children === s)!.props.style).color;
-  expect(textColor("Since posted +23.45%")).toBe(scheme === "light" ? "#078A5C" : "#3BF0A6");
-  expect(textColor("24h -4.67%")).toBe(scheme === "light" ? "#E0294A" : "#FF5C7A");
+  const palette = paletteForScheme(scheme === "light" ? "light" : "dark");
+  expect(textColor("Since posted +23.45%")).toBe(palette.verified);
+  expect(textColor("24h -4.67%")).toBe(palette.tampered);
   expect(tree.root.findByType(Polyline).props.points.split(" ")).toHaveLength(token.token.spark.length);
   expect(Image.getCachePathAsync).toHaveBeenCalledWith(token.token.imageUrl);
   expect(tree.root.findByType(Image).props).toMatchObject({ source: { uri: "file:///cache/jupiter.png" }, cachePolicy: "memory-disk" });
@@ -220,6 +227,48 @@ it("names a resolved caller from a matching signed room post and links to the me
   expect(link).toHaveBeenCalledWith(`https://explorer.solana.com/tx/${anchor.signature}?cluster=devnet`);
   await act(async () => useBond.setState({ nodes: { [mockRoom]: [{ ...original, author: { ...original.author, displayName: "Someone else" } }] } }));
   expect(labels()).toContain(body);
+});
+
+it("reads the receipt in order and opens replies and payment by accessible name", async () => {
+  const restore = setLargePhoneText();
+  try {
+    fakeMarket();
+    const scout = generateKeypair();
+    const device = useBond.getState();
+    const parent: BondNode = { ...card(snapshot.address), collapsedByDefault: true,
+      author: { did: scout.did, kind: "agent", displayName: "Scout" } };
+    parent.sig = signNode(parent, scout.secretKey);
+    const child: BondNode = { ...parent, id: "reply", parentId: parent.id, collapsedByDefault: false, lamport: 2,
+      author: device.identity!, type: "text", payload: { body: "Thanks Scout" } };
+    child.sig = signNode(child, device.secretKey!);
+    await openRoom([parent, child]);
+    await showRows([0]);
+    await until(() => tree.root.findAllByType(Polyline).length > 0);
+    const screen = tree.root;
+    expect(byRole(screen, "header", "Crew").props.numberOfLines).toBeUndefined();
+    expectTouchTarget(byRole(screen, "button", "Back"));
+    expectTouchTarget(byRole(screen, "button", "Room settings"));
+    const link = byRole(screen, "link", "Open JUP token details");
+    expect(link.props.accessibilityValue.text).toMatch(/Live price: \$0\.00001235.*Since posted \+23\.45%.*Posted price \$0\.00001000.*Safety: caution.*Liquidity: \$3\.11M/);
+    expect(byRole(screen, "textbox", "Room message").props.value).toBe("");
+    expect(byRole(screen, "button", "Send message").props.accessibilityState.disabled).toBe(true);
+    await activate(screen, "button", "Show 1 reply to Scout");
+    await activate(screen, "button", "Reply to Mira");
+    expectTouchTarget(byRole(screen, "button", "Cancel reply"));
+    await activate(screen, "button", "Cancel reply");
+    await activate(screen, "button", "Send USDC or split a bill");
+    const sheet = screen.findByType(Modal);
+    expect(byRole(sheet, "header", "Settle up")).toBeDefined();
+    await activate(sheet, "button", "Split a bill");
+    await activate(sheet, "button", "INR");
+    expect(byRole(sheet, "button", "INR").props.accessibilityState.selected).toBe(true);
+    expectTouchTarget(byRole(sheet, "button", "INR"));
+    expectTouchTarget(byRole(sheet, "textbox", "Bill total (INR)"));
+    expect(byRole(sheet, "textbox", "Bill total (INR)").props.value).toBe("");
+    expect(byRole(sheet, "button", "Request split").props.accessibilityState.disabled).toBe(true);
+    await activate(sheet, "button", "Close");
+    expect(screen.findAllByType(Modal)).toHaveLength(0);
+  } finally { await act(async () => restore()); }
 });
 
 it("prices 20 visible cards in one request and changes the batch when the viewport moves", async () => {

@@ -78,23 +78,24 @@ export function SafetyRoomActions({ report }: { report: MarketSafetyResponse }) 
       {picker ? (
         <Modal transparent onRequestClose={cancel}>
           <View style={{ flex: 1, backgroundColor: c.scrim, justifyContent: "flex-end" }}>
-            <View accessibilityViewIsModal style={{ maxHeight: "75%", gap: space[3], padding: space[5],
-              paddingBottom: space[7], borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, backgroundColor: c.surface }}>
+            <ScrollView accessibilityViewIsModal style={{ maxHeight: "92%", flexGrow: 0,
+              borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, backgroundColor: c.surface }}
+              contentContainerStyle={{ gap: space[3], padding: space[5], paddingBottom: space[7] }}>
               <Txt variant="title" accessibilityRole="header">Choose a room</Txt>
               <Txt variant="caption" muted>
                 {picker.action === "share" ? "Pick where to post this safety card." : "Pick where to draft your question for @scout."}
               </Txt>
               {rooms.length ? (
-                <ScrollView contentContainerStyle={{ gap: space[2] }}>
+                <View style={{ gap: space[2] }}>
                   {rooms.map(({ id, title }) => (
                     <Button key={id} title={picker.action === "scout" && !findRoomScout(members[id]) ? `Add @scout to ${title}` : title}
                       variant="secondary" onPress={() => void pickRoom(id)} loading={pendingRoom === id} disabled={pendingRoom !== null} />
                   ))}
-                </ScrollView>
+                </View>
               ) : <Txt variant="caption" muted>Create or join a room first.</Txt>}
               {error ? <Txt variant="caption" accessibilityRole="alert" color={c.tampered}>{error}</Txt> : null}
               <Button title="Cancel" variant="ghost" onPress={cancel} disabled={pendingRoom !== null} />
-            </View>
+            </ScrollView>
           </View>
         </Modal>
       ) : null}

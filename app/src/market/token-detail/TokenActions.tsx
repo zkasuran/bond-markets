@@ -76,20 +76,21 @@ export function TokenActions({ quote, refreshQuote }: {
       {sharing ? (
         <Modal transparent onRequestClose={closeShare}>
           <View style={{ flex: 1, backgroundColor: c.scrim, justifyContent: "flex-end" }}>
-            <View accessibilityViewIsModal style={{ maxHeight: "75%", gap: space[3], padding: space[5],
-              paddingBottom: space[7], borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, backgroundColor: c.surface }}>
+            <ScrollView accessibilityViewIsModal style={{ maxHeight: "92%", flexGrow: 0,
+              borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, backgroundColor: c.surface }}
+              contentContainerStyle={{ gap: space[3], padding: space[5], paddingBottom: space[7] }}>
               <Txt variant="title" accessibilityRole="header">Share to a room</Txt>
               {rooms.length > 0 ? (
-                <ScrollView contentContainerStyle={{ gap: space[2] }}>
+                <View style={{ gap: space[2] }}>
                   {rooms.map((room) => (
                     <Button key={room.id} title={room.title} variant="secondary" onPress={() => void share(room.id)}
                       loading={pendingRoom === room.id} disabled={pendingRoom !== null} testID={`token-share-room-${room.id}`} />
                   ))}
-                </ScrollView>
+                </View>
               ) : <Txt variant="caption" muted>Create or join a room first.</Txt>}
               {shareError ? <Txt variant="caption" color={c.tampered} accessibilityLiveRegion="polite">{shareError}</Txt> : null}
               <Button title="Cancel" variant="ghost" onPress={closeShare} disabled={pendingRoom !== null} />
-            </View>
+            </ScrollView>
           </View>
         </Modal>
       ) : null}

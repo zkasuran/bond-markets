@@ -65,11 +65,13 @@ export function ShareTokenSheet(props: ShareTarget & { initialRoomId?: string; o
   return (
     <Modal transparent onRequestClose={dismiss}>
       <View style={{ flex: 1, justifyContent: "flex-end", backgroundColor: c.scrim }}>
-        <Pressable accessible={false} onPress={dismiss} style={{ flex: 1 }} />
-        <View accessibilityViewIsModal style={{ padding: space[5], paddingBottom: space[7], gap: space[3], backgroundColor: c.surface, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl }}>
-          <Txt variant="title" accessibilityRole="header" numberOfLines={1}>Share {stock ? `${stock.name} quote` : marketTokenLabel(token)}</Txt>
+        <Pressable accessible={false} focusable={false} importantForAccessibility="no" onPress={dismiss} style={{ flex: 1 }} />
+        <ScrollView accessibilityViewIsModal keyboardShouldPersistTaps="handled"
+          style={{ maxHeight: "92%", flexGrow: 0, backgroundColor: c.surface, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl }}
+          contentContainerStyle={{ padding: space[5], paddingBottom: space[7], gap: space[3] }}>
+          <Txt variant="title" accessibilityRole="header">Share {stock ? `${stock.name} quote` : marketTokenLabel(token)}</Txt>
           <Txt variant="caption" muted>{rooms.length ? "Choose a room to post the token or add it to the room watchlist." : "Create a room first, then share this token from Market."}</Txt>
-          <ScrollView style={{ maxHeight: 240 }}>
+          <View accessibilityRole="radiogroup" accessibilityLabel="Room">
             {rooms.map((room) => (
               <Pressable
                 key={room.id}
@@ -80,10 +82,10 @@ export function ShareTokenSheet(props: ShareTarget & { initialRoomId?: string; o
                 onPress={() => setSelected(room.id)}
                 style={{ minHeight: 48, justifyContent: "center", paddingHorizontal: space[3], borderBottomWidth: 1, borderColor: c.border, backgroundColor: selected === room.id ? c.brandSoft : c.surface }}
               >
-                <Txt variant="callout" numberOfLines={1}>{room.title}</Txt>
+                <Txt variant="callout">{room.title}</Txt>
               </Pressable>
             ))}
-          </ScrollView>
+          </View>
           {error ? <Txt variant="caption" color={c.tampered} accessibilityRole="alert">{error}</Txt> : null}
           {rooms.length ? (
             <>
@@ -92,7 +94,7 @@ export function ShareTokenSheet(props: ShareTarget & { initialRoomId?: string; o
             </>
           ) : null}
           <Button title="Close" variant="ghost" disabled={busy !== null} onPress={dismiss} />
-        </View>
+        </ScrollView>
       </View>
     </Modal>
   );

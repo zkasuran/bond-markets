@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
-import { Linking, StyleSheet, Text } from "react-native";
+import { Linking, Modal, StyleSheet, Text } from "react-native";
+import { activate, byRole, expectTouchTarget, setLargePhoneText } from "../../../../test/accessibility";
 import { Image } from "expo-image";
 import { Polyline } from "react-native-svg";
 import TokenScreen from "@/app/token/[address]";
@@ -11,6 +12,7 @@ import { generateKeypair } from "@/identity/keys";
 import { verifyNode } from "@/identity/sign";
 import { useBond } from "@/state/store";
 import { MemoryStorage } from "@/store/memory";
+import { paletteForScheme } from "@/theme";
 import ohlcv from "../../../../../server/test/contracts/market-ohlcv.json";
 import safety from "../../../../../server/test/contracts/market-safety-jup.json";
 import token from "../../../../../server/test/contracts/market-token.json";
@@ -169,7 +171,7 @@ it.each(["light", "dark"])("renders all six attributed sections from recorded co
   expect(tree!.root.findAllByType(Polyline)[0].props.points.split(" ")).toHaveLength(ohlcv.candles.length);
   expect(tree!.root.findAllByProps({ testID: "holder-bar-Top 10 holders" })[0].props.style.width).toBe("64.7052%");
   const change = tree!.root.findAllByType(Text).find((item) => item.props.children === "24h -4.67%")!;
-  expect(StyleSheet.flatten(change.props.style).color).toBe(scheme === "light" ? "#E0294A" : "#FF5C7A");
+  expect(StyleSheet.flatten(change.props.style).color).toBe(paletteForScheme(scheme === "light" ? "light" : "dark").tampered);
   await act(async () => control("token-check-safety").props.onPress());
   expect(mockSetParams).toHaveBeenCalledWith({ section: "safety" });
 });
@@ -229,6 +231,43 @@ it("does not fetch for a malformed address", async () => {
   await render();
   expect(texts()).toContain("Invalid token address");
   expect(fetch).not.toHaveBeenCalled();
+});
+
+it("reads stats at double text size and operates the chart, call and alert sheets by role", async () => {
+  const restore = setLargePhoneText();
+  try {
+    serve();
+    await render();
+    await until(() => texts().includes("Jupiter") && texts().includes("Close $0.191515"));
+    const screen = tree!.root;
+    expect(byRole(screen, "header", "Jupiter").props.numberOfLines).toBeUndefined();
+    const liquidity = byRole(screen, "text", "Liquidity: $3.11M");
+    expect(StyleSheet.flatten(liquidity.props.style).flexBasis).toBe("100%");
+    const chart = () => byRole(screen, "adjustable", "Candle close");
+    const latest = chart().props.accessibilityValue.text;
+    await act(async () => chart().props.onAccessibilityAction({ nativeEvent: { actionName: "decrement" } }));
+    expect(chart().props.accessibilityValue.text).not.toBe(latest);
+    await act(async () => chart().props.onAccessibilityAction({ nativeEvent: { actionName: "increment" } }));
+    expect(chart().props.accessibilityValue.text).toBe(latest);
+    await activate(screen, "button", "Call it");
+    const call = screen.findByType(Modal);
+    expect(byRole(call, "header", "Call it")).toBeDefined();
+    await activate(call, "radio", "Down");
+    expect(byRole(call, "radio", "Down").props.accessibilityState.checked).toBe(true);
+    expect(byRole(call, "radio", "Up").props.accessibilityState.checked).toBe(false);
+    expect(byRole(call, "button", "Sign and post call").props.accessibilityState.disabled).toBe(true);
+    await activate(call, "button", "Close");
+    await activate(screen, "button", "Set alert");
+    const alert = screen.findByType(Modal);
+    expect(byRole(alert, "header", "Room alerts")).toBeDefined();
+    expectTouchTarget(byRole(alert, "radio", "Price move"));
+    await activate(alert, "radio", "Price move");
+    expect(byRole(alert, "textbox", "Window in minutes").props.value).toBe("15");
+    await act(async () => byRole(alert, "textbox", "Threshold (%)").props.onChangeText("10"));
+    expect(byRole(alert, "button", "Create alert").props.accessibilityState.disabled).toBe(false);
+    await activate(alert, "button", "Close");
+    expect(screen.findAllByType(Modal)).toHaveLength(0);
+  } finally { await act(async () => restore()); }
 });
 
 it("shares the refreshed signed receipt into the selected room and opens the top pool", async () => {

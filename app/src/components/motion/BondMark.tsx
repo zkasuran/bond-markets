@@ -8,7 +8,6 @@ import Animated, {
   Easing,
   ReduceMotion,
   useAnimatedStyle,
-  useReducedMotion,
   useSharedValue,
   withDelay,
   withRepeat,
@@ -18,6 +17,7 @@ import Animated, {
   type SharedValue,
 } from "react-native-reanimated";
 import { spring, AMBIENT_CYCLES } from "@/theme/motion";
+import { useReduceMotion } from "./MotionPreferences";
 
 export const MARK = { human: "#14F195", agent: "#9945FF", lens: "#F4FFF9" } as const;
 
@@ -38,7 +38,7 @@ export function BondMark({
   breathe?: boolean;
   delay?: number;
 }) {
-  const reduced = useReducedMotion();
+  const reduced = useReduceMotion();
   const o = size * OVERLAP;
   const width = size * 2 - o;
   const run = animate && !reduced;
@@ -48,13 +48,13 @@ export function BondMark({
   const pulse = useSharedValue(1);
 
   useEffect(() => {
-    if (!run) return;
+    if (!run) { join.set(1); lens.set(1); return; }
     join.set(withDelay(delay, withSpring(1, { ...spring.bouncy, reduceMotion: ReduceMotion.System })));
     lens.set(withDelay(delay + 380, withTiming(1, { duration: 360, easing: Easing.out(Easing.cubic) })));
   }, [run, delay, join, lens]);
 
   useEffect(() => {
-    if (!breathe || reduced) return;
+    if (!breathe || reduced) { pulse.set(1); return; }
     pulse.set(
       withDelay(
         delay + 900,
@@ -82,7 +82,7 @@ export function BondMark({
   const wholeStyle = useAnimatedStyle(() => ({ transform: [{ scale: pulse.get() }] }));
 
   return (
-    <View style={{ width, height: size, alignItems: "center", justifyContent: "center" }}>
+    <View aria-hidden style={{ width, height: size, alignItems: "center", justifyContent: "center" }}>
       {rings && !reduced ? (
         <>
           <Ring size={size} width={width} delay={delay + 700} />
@@ -124,12 +124,10 @@ export function BondMark({
 }
 
 function Ring({ size, width, delay }: { size: number; width: number; delay: number }) {
-  const reduced = useReducedMotion();
   const t = useSharedValue(0);
   useEffect(() => {
-    if (reduced) return;
     t.set(withDelay(delay, withRepeat(withTiming(1, { duration: 2400, easing: Easing.out(Easing.quad) }), AMBIENT_CYCLES)));
-  }, [delay, reduced, t]);
+  }, [delay, t]);
   return <RingView t={t} size={size} width={width} />;
 }
 

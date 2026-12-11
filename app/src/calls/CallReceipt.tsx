@@ -16,7 +16,7 @@ export function CallExplorerLink({ signature, cluster }: Pick<CallAnchor, "signa
   const { c, space } = useTokens();
   return (
     <Pressable accessibilityRole="link" accessibilityLabel={`View call on Solana Explorer (${callClusterLabel(cluster)})`}
-      style={{ flexDirection: "row", alignItems: "center", gap: space[1], minHeight: 32 }}
+      style={{ flexDirection: "row", alignItems: "center", gap: space[1], minHeight: 44 }}
       onPress={() => void Linking.openURL(explorerTxUrl(signature, cluster)).catch(() => undefined)}>
       <Ionicons name="open-outline" size={14} color={c.brand} />
       <Txt variant="caption" style={{ flexShrink: 1 }} color={c.brand}>{`Solana Explorer · ${callClusterLabel(cluster)}`}</Txt>
@@ -39,10 +39,10 @@ export function CallReceipt({ payload, author }: { payload: CallNodePayload; aut
     <Card style={{ gap: space[2] }}>
       <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space[2] }}>
         <Ionicons name={call.direction === "up" ? "arrow-up" : "arrow-down"} color={directionColor} size={16} />
-        <Txt variant="heading" numberOfLines={1} style={{ flexShrink: 1 }}>{symbol ?? mint}</Txt>
+        <Txt variant="heading" accessibilityRole="header" style={{ flexShrink: 1 }}>{symbol ?? mint}</Txt>
         <Txt variant="caption" color={directionColor}>{`${direction} · ${call.horizon}`}</Txt>
       </View>
-      {symbol ? <Txt variant="mono" muted numberOfLines={1}>{mint}</Txt> : null}
+      {symbol ? <Txt variant="mono" muted>{mint}</Txt> : null}
       <Txt variant="label" accessibilityLiveRegion="polite" color={verified ? c.verified : rejected ? c.tampered : c.warning}>
         {verified ? "Call verified" : rejected ? "Call rejected" : "Call pending"}
       </Txt>

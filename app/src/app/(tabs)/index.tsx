@@ -51,6 +51,7 @@ function NewRoomButton({ open, onPress }: { open: boolean; onPress: () => void }
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={open ? "Close new room" : "New room"}
+      accessibilityState={{ expanded: open }}
       pressedScale={0.9}
       style={{
         width: 46,
@@ -149,6 +150,7 @@ export default function RoomsScreen() {
           <Card glow="brand" style={{ gap: space[3] }}>
             <Txt variant="label" color={c.brand}>New room</Txt>
             <TextInput
+              accessibilityLabel="Room name"
               value={title}
               onChangeText={setTitle}
               placeholder="Room name"
@@ -172,7 +174,7 @@ export default function RoomsScreen() {
                 <Txt variant="callout">SKR holders only</Txt>
                 <Txt variant="caption" muted>Invitees must hold SKR in their bound wallet to join.</Txt>
               </View>
-              <Switch accessibilityLabel="SKR holders only" disabled={savingRoom} value={skrOnly} onValueChange={setSkrOnly}
+              <Switch accessibilityLabel="SKR holders only" style={{ minHeight: 44 }} disabled={savingRoom} value={skrOnly} onValueChange={setSkrOnly}
                 trackColor={{ false: c.border, true: c.brand }} />
             </View>
             {createError ? <Txt variant="caption" color={c.tampered} accessibilityRole="alert">{createError}</Txt> : null}

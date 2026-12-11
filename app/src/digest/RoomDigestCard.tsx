@@ -27,7 +27,7 @@ function TokenLink({ address, room, label, children }: PropsWithChildren<{ addre
   return (
     <Pressable accessibilityRole="link" accessibilityHint="Open token details" style={{ minHeight: 44, paddingVertical: space[1], justifyContent: "center" }}
       onPress={() => router.push({ pathname: "/token/[address]", params: { address, room } })}>
-      <Txt variant="callout" color={c.verified} numberOfLines={2}>{label}</Txt>
+      <Txt variant="callout" color={c.verified}>{label}</Txt>
       {children}
     </Pressable>
   );

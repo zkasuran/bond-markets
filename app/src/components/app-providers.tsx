@@ -5,6 +5,7 @@ import { NetworkProvider } from '@/features/network/network-provider'
 import { useNetwork } from '@/features/network/use-network'
 import { APP_IDENTITY } from '@/constants/app-identity'
 import { isOffline, onNetworkChange } from '@/utils/network-state'
+import { MotionPreferences } from '@/components/motion/MotionPreferences'
 
 const queryClient = new QueryClient()
 export function AppProviders({ children }: PropsWithChildren) {
@@ -20,7 +21,7 @@ export function AppProviders({ children }: PropsWithChildren) {
   return (
     <QueryClientProvider client={queryClient}>
       <NetworkProvider>
-        <SolanaNetworkProvider>{children}</SolanaNetworkProvider>
+        <MotionPreferences><SolanaNetworkProvider>{children}</SolanaNetworkProvider></MotionPreferences>
       </NetworkProvider>
     </QueryClientProvider>
   )

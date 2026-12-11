@@ -58,11 +58,12 @@ function AlertBanner() {
           dismiss();
         }}>
           <Txt variant="label" color={c.brand} accessibilityLiveRegion="polite">Room alert</Txt>
-          <Txt variant="callout" numberOfLines={2}>{alertConditionText(notice.payload)}</Txt>
+          <Txt variant="callout">{alertConditionText(notice.payload)}</Txt>
           <Txt variant="mono" muted>{`${token.slice(0, 6)}…${token.slice(-4)} · ${formatPriceUsd(priceUsd)}`}</Txt>
           <Txt variant="caption" muted>{`As of ${formatMarketTime(asOf)}`}</Txt>
         </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel="Dismiss price alert" hitSlop={12} onPress={dismiss}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Dismiss price alert" onPress={dismiss}
+          style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
           <Ionicons name="close" size={24} color={c.textMuted} />
         </Pressable>
       </View>

@@ -25,7 +25,7 @@ export function Avatar({
   const initials = (name.trim().slice(0, 2) || "?").toUpperCase();
   const isAgent = kind === "agent";
   return (
-    <View style={{ width: size, height: size }}>
+    <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ width: size, height: size }}>
       <View
         style={{
           width: size,
@@ -38,7 +38,7 @@ export function Avatar({
           borderColor: ring,
         }}
       >
-        <Txt color={inkOnAccent(c)} style={{ fontSize: size * 0.36, lineHeight: size * 0.44, fontWeight: "700", letterSpacing: -0.3 }}>
+        <Txt allowFontScaling={false} color={inkOnAccent(c)} style={{ fontSize: size * 0.36, lineHeight: size * 0.44, fontWeight: "700", letterSpacing: -0.3 }}>
           {initials}
         </Txt>
       </View>

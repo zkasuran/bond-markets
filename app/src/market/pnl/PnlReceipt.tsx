@@ -31,7 +31,7 @@ export function PnlReceipt({ payload: { snapshot } }: { payload: PnlCardPayload 
   return (
     <Card style={{ padding: space[3], gap: space[3] }}>
       <View style={{ gap: space[1] }}>
-        <Txt variant="heading">Proof of PnL</Txt>
+        <Txt variant="heading" accessibilityRole="header">Proof of PnL</Txt>
         <Txt variant="caption" color={c.verified}>Wallet binding verified</Txt>
         <Txt variant="mono" muted accessibilityLabel={snapshot.address}>{shortWalletAddress(snapshot.address)}</Txt>
         <Txt variant="caption" muted>{`Shared snapshot · ${pnlTime(snapshot.asOf)}`}</Txt>

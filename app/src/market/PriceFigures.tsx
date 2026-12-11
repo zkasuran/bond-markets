@@ -17,7 +17,8 @@ export const Sparkline = memo(function Sparkline({ values }: { values: readonly 
   }).join(" ");
   const color = series[series.length - 1] < series[0] ? c.tampered : c.brand;
   return (
-    <Svg width="100%" height={32} viewBox="0 0 200 32" preserveAspectRatio="none" accessibilityLabel="Recent price history">
+    <Svg accessible accessibilityRole="image" width="100%" height={32} viewBox="0 0 200 32" preserveAspectRatio="none"
+      accessibilityLabel={`Recent price history: from ${values[0]} to ${values[values.length - 1]} USD`}>
       <Polyline points={points} stroke={color} strokeWidth={2} fill="none" strokeLinejoin="round" />
     </Svg>
   );

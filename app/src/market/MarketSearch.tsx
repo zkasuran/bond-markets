@@ -41,8 +41,9 @@ export function MarketSearchInput({ value, onChangeText }: { value: string; onCh
   const { c, space, radius, font } = useTokens();
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: space[2], paddingHorizontal: space[3], borderRadius: radius.lg, borderWidth: 1, borderColor: c.borderStrong, backgroundColor: c.surface }}>
-      <Ionicons name="search-outline" size={20} color={c.textMuted} />
+      <Ionicons aria-hidden name="search-outline" size={20} color={c.textMuted} />
       <TextInput
+        accessibilityRole="search"
         accessibilityLabel="Search Solana tokens"
         placeholder="Search $JUP, token name or mint"
         placeholderTextColor={c.textFaint}

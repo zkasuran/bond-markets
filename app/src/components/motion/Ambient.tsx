@@ -7,7 +7,6 @@ import { Image } from "expo-image";
 import Animated, {
   Easing,
   useAnimatedStyle,
-  useReducedMotion,
   useSharedValue,
   withDelay,
   withRepeat,
@@ -16,6 +15,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { useTokens } from "@/theme";
 import { AMBIENT_CYCLES, enter } from "@/theme/motion";
+import { useReduceMotion } from "./MotionPreferences";
 
 /** Three dots that rise and fall in sequence: an agent composing its turn. */
 export function TypingDots({ color, size = 6 }: { color?: string; size?: number }) {
@@ -23,6 +23,7 @@ export function TypingDots({ color, size = 6 }: { color?: string; size?: number 
   const tint = color ?? c.agent;
   return (
     <View
+      accessible
       accessibilityLabel="Agent is thinking"
       style={{ flexDirection: "row", alignItems: "center", gap: size * 0.7, height: size * 3.4 }}
     >
@@ -34,10 +35,10 @@ export function TypingDots({ color, size = 6 }: { color?: string; size?: number 
 }
 
 function Dot({ index, color, size }: { index: number; color: string; size: number }) {
-  const reduced = useReducedMotion();
+  const reduced = useReduceMotion();
   const t = useSharedValue(0);
   useEffect(() => {
-    if (reduced) return;
+    if (reduced) { t.set(0); return; }
     t.set(
       withDelay(
         index * 140,
@@ -78,14 +79,12 @@ export function PulseDot({
   busy?: boolean;
 }) {
   const { c } = useTokens();
-  const reduced = useReducedMotion();
+  const reduced = useReduceMotion();
   const tint = color ?? c.online;
   const t = useSharedValue(0);
   useEffect(() => {
-    if (!(live || busy) || reduced) return;
+    if (!(live || busy) || reduced) { t.set(1); return; }
     t.set(withRepeat(withTiming(1, { duration: 1800, easing: Easing.out(Easing.quad) }), busy ? -1 : AMBIENT_CYCLES));
-    // Settle back to the plain dot when a busy pulse ends.
-    return () => t.set(withTiming(1, { duration: 300 }));
   }, [live, busy, reduced, t]);
   const ring = useAnimatedStyle(() => ({
     opacity: (1 - t.get()) * 0.55,
@@ -119,10 +118,10 @@ export function AmbientGlow({
   style?: StyleProp<ViewStyle>;
 }) {
   const { scheme } = useTokens();
-  const reduced = useReducedMotion();
+  const reduced = useReduceMotion();
   const t = useSharedValue(0);
   useEffect(() => {
-    if (reduced) return;
+    if (reduced) { t.set(0); return; }
     t.set(
       withRepeat(
         withSequence(
@@ -142,7 +141,7 @@ export function AmbientGlow({
     transform: [{ translateX: 30 - t.get() * 60 }, { translateY: -t.get() * 50 }, { scale: 1.1 - t.get() * 0.12 }],
   }));
   return (
-    <View pointerEvents="none" style={[{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, overflow: "hidden" }, style]}>
+    <View aria-hidden pointerEvents="none" style={[{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, overflow: "hidden" }, style]}>
       <Animated.View style={[{ position: "absolute", top: -140, left: -160, width: 460, height: 460, opacity: base }, a]}>
         <Image source={GLOW_MINT} style={{ width: "100%", height: "100%" }} contentFit="contain" />
       </Animated.View>

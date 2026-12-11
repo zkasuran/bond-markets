@@ -19,7 +19,7 @@ function Amount({ label, value, exact = false }: { label: string; value: string 
   const prefix = sign > 0 ? "+" : "";
   const display = exact && value !== null ? `${prefix}${value} USD` : formatSignedUsd(value);
   return (
-    <View style={{ flexGrow: 1, flexBasis: 100, gap: 2 }}>
+    <View accessible accessibilityLabel={`${label}: ${display}`} style={{ flexGrow: 1, flexBasis: 100, gap: 2 }}>
       <Txt variant="caption" muted>{label}</Txt>
       <Txt variant="mono" color={color} style={{ fontVariant: ["tabular-nums"] }} selectable>
         {display}
@@ -54,7 +54,7 @@ export function PnlMovers({ data, title = "Top movers", limit = data.topTokens.l
         const label = token.symbol?.replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, "").trim() || shortWalletAddress(token.address);
         return (
           <View key={token.address} style={{ gap: space[1], borderTopWidth: 1, borderTopColor: c.border, paddingTop: space[2] }}>
-            <Txt variant="callout" numberOfLines={1}>{label}</Txt>
+            <Txt variant="callout">{label}</Txt>
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[2] }}>
               <Amount label="Realized" value={token.realizedPnlUsd} />
               <Amount label="Unrealized" value={token.unrealizedPnlUsd} />

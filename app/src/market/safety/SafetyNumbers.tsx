@@ -1,6 +1,7 @@
 import { View } from "react-native";
 import { Card } from "@/components/ui/Card";
 import { Txt } from "@/components/ui/Text";
+import { useLargeText } from "@/hooks/use-large-text";
 import { useTokens } from "@/theme";
 import type { MarketSafetyResponse } from "../contracts";
 import { formatPoolAge, formatPriceUsd } from "../format";
@@ -19,6 +20,7 @@ function trades(counts: TradeCounts | undefined) {
 
 export function SafetyNumbers({ facts }: { facts: Facts }) {
   const { c, radius, space } = useTokens();
+  const largeText = useLargeText();
   const { topPool, gtScore, launchpad } = facts;
   const stats = [
     ["Money available to trade", topPool?.liquidityUsd == null ? UNKNOWN : formatPriceUsd(topPool.liquidityUsd)],
@@ -38,7 +40,7 @@ export function SafetyNumbers({ facts }: { facts: Facts }) {
       <Txt variant="heading" accessibilityRole="header">Key numbers</Txt>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[2] }}>
         {stats.map(([label, value]) => (
-          <View key={label} style={{ flexBasis: "46%", flexGrow: 1, backgroundColor: c.surfaceAlt,
+          <View key={label} accessible accessibilityLabel={`${label}: ${value}`} style={{ flexBasis: largeText ? "100%" : "46%", flexGrow: 1, backgroundColor: c.surfaceAlt,
             borderRadius: radius.sm, padding: space[2], gap: space[1] }}>
             <Txt variant="caption" muted>{label}</Txt>
             <Txt variant="mono" style={{ fontVariant: ["tabular-nums"] }}>{value}</Txt>

@@ -3,7 +3,6 @@ import { Linking, Pressable, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import Animated, {
   useAnimatedStyle,
-  useReducedMotion,
   useSharedValue,
   withRepeat,
   withSequence,
@@ -24,13 +23,14 @@ import { PoweredByCoingecko } from "@/market/PoweredByCoingecko";
 import type { RenderRow } from "@/model/thread";
 import { isScoutAuthor } from "@/rooms/scout";
 import { verifyNode } from "@/identity/sign";
-import { useTokens } from "@/theme";
+import { touchTarget, useTokens } from "@/theme";
 import { spring } from "@/theme/motion";
 import { Avatar } from "@/components/ui/Avatar";
 import { VerifiedBadge } from "@/components/ui/Badge";
 import { SeekerBadge } from "@/seeker/SeekerBadge";
 import { Txt } from "@/components/ui/Text";
 import { TypingDots } from "@/components/motion/Ambient";
+import { useReduceMotion } from "@/components/motion/MotionPreferences";
 import { isVerifiedPnlCard } from "@/model/pnl-card";
 import { PnlReceipt } from "@/market/pnl/PnlReceipt";
 import { ellipsify } from "@/utils/ellipsify";
@@ -69,14 +69,14 @@ function bodyText(node: BondNode): string {
 /** The streaming caret: a soft blink at the end of an agent's growing reply. */
 function Caret() {
   const { c } = useTokens();
-  const reduced = useReducedMotion();
+  const reduced = useReduceMotion();
   const o = useSharedValue(1);
   useEffect(() => {
-    if (reduced) return;
+    if (reduced) { o.set(1); return; }
     o.set(withRepeat(withSequence(withTiming(0.15, { duration: 420 }), withTiming(1, { duration: 420 })), -1));
   }, [reduced, o]);
   const style = useAnimatedStyle(() => ({ opacity: o.get() }));
-  return <Animated.Text style={[{ color: c.brand, fontSize: 16 }, style]}> ▍</Animated.Text>;
+  return <Animated.Text aria-hidden style={[{ color: c.brand, fontSize: 16 }, style]}> ▍</Animated.Text>;
 }
 
 export const MessageNode = memo(function MessageNode({
@@ -102,9 +102,11 @@ export const MessageNode = memo(function MessageNode({
   const safety = verify === "verified" && author.kind === "human" && isType(node, "safety_card") ? node.payload : null;
   const scoutResult = node?.type === "tool_result" && isScoutAuthor(author);
   const resolution = isAgent && verify === "verified" ? readScoutResolution(node) : null;
-  const compactCard = node?.type === "token_card" || node?.type === "stock_card" || node?.type === "safety_card" || node?.type === "pnl_card" || node?.type === "call" || scoutResult;
-  const railDepth = compactCard ? Math.min(row.depth, 3) : row.depth;
+  const railDepth = Math.min(row.depth, 3);
   const indent = railDepth * 16;
+  const seeker = seekerMember && verify === "verified" && author.kind === "human";
+  const time = timeOf(node?.createdAt);
+  const metadata = [author.displayName, author.kind, `Signature ${verify}`, seeker && "Seeker", time].filter(Boolean).join(", ");
 
   const isPayment = node?.type === "payment";
   const isTool = node?.type === "tool_call" || node?.type === "tool_result";
@@ -135,7 +137,7 @@ export const MessageNode = memo(function MessageNode({
       </View>
 
       <View style={{ flex: 1, paddingLeft: space[3], gap: 4 }}>
-        <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: space[2] }}>
+        <View accessible accessibilityLabel={metadata} style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: space[2] }}>
           <Txt variant="callout" color={isAgent ? c.agent : c.text}>
             {author.displayName}
           </Txt>
@@ -147,8 +149,8 @@ export const MessageNode = memo(function MessageNode({
             </View>
           ) : null}
           <VerifiedBadge state={verify} />
-          {seekerMember && verify === "verified" && author.kind === "human" ? <SeekerBadge /> : null}
-          <Txt variant="caption" faint style={{ fontSize: 12 }}>{timeOf(node?.createdAt)}</Txt>
+          {seeker ? <SeekerBadge /> : null}
+          <Txt variant="caption" faint style={{ fontSize: 12 }}>{time}</Txt>
         </View>
 
         {watch ? (
@@ -209,13 +211,12 @@ export const MessageNode = memo(function MessageNode({
           </View>
         )}
 
-        <View style={{ flexDirection: "row", alignItems: "center", gap: space[4], marginTop: 2 }}>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space[4], marginTop: 2 }}>
           <Pressable
             onPress={() => onReply(node)}
-            hitSlop={8}
             accessibilityRole="button"
             accessibilityLabel={`Reply to ${author.displayName}`}
-            style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 4, opacity: pressed ? 0.6 : 1 })}
+            style={({ pressed }) => ({ ...touchTarget, flexDirection: "row", alignItems: "center", gap: 4, opacity: pressed ? 0.6 : 1 })}
           >
             <Ionicons name="return-down-forward" size={13} color={c.textFaint} />
             <Txt variant="caption" faint>Reply</Txt>
@@ -223,8 +224,11 @@ export const MessageNode = memo(function MessageNode({
           {row.hiddenCount > 0 ? (
             <Pressable
               onPress={() => onToggleCollapse(node.id)}
-              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel={`Show ${row.hiddenCount} ${row.hiddenCount === 1 ? "reply" : "replies"} to ${author.displayName}`}
+              accessibilityState={{ expanded: false }}
               style={{
+                ...touchTarget,
                 flexDirection: "row",
                 alignItems: "center",
                 gap: 4,
@@ -259,9 +263,9 @@ function toneColors(
 function PartyRow({ label, value }: { label: string; value: string }) {
   const { space } = useTokens();
   return (
-    <View style={{ flexDirection: "row", justifyContent: "space-between", gap: space[2] }}>
+    <View accessible style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", gap: space[2] }}>
       <Txt variant="caption" faint>{label}</Txt>
-      <Txt variant="mono" muted numberOfLines={1} style={{ maxWidth: "70%", fontSize: 12 }}>
+      <Txt variant="mono" muted style={{ flexShrink: 1, fontSize: 12 }}>
         {value || "unknown"}
       </Txt>
     </View>
@@ -300,7 +304,7 @@ function PaymentReceipt({ node }: { node: BondNode }) {
     >
       <View style={{ height: 3, backgroundColor: settled ? c.brand : status.fg, opacity: settled ? 1 : 0.5 }} />
       <View style={{ padding: space[3] + 2, gap: space[2] }}>
-        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between" }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: space[1] + 2 }}>
             <View style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: c.brandSoft, alignItems: "center", justifyContent: "center" }}>
               <Ionicons name="arrow-up" size={13} color={c.brand} />
@@ -341,12 +345,12 @@ function PaymentReceipt({ node }: { node: BondNode }) {
         {v.explorerUrl ? (
           <Pressable
             onPress={openExplorer}
-            hitSlop={6}
             accessibilityRole="link"
-            style={{ flexDirection: "row", alignItems: "center", gap: 4 }}
+            accessibilityLabel={`View ${v.networkLabel} payment signature on Solana Explorer`}
+            style={{ ...touchTarget, flexDirection: "row", alignItems: "center", gap: 4 }}
           >
             <Ionicons name="open-outline" size={13} color={c.brand} />
-            <Txt variant="caption" color={c.brand}>
+            <Txt variant="caption" color={c.brand} style={{ flexShrink: 1 }}>
               {settled
                 ? `View on Solana Explorer (${v.networkLabel})`
                 : `Check the sender's signature on Solana Explorer (${v.networkLabel})`}
@@ -417,7 +421,10 @@ function ToolCard({ node, scoutResult }: { node: BondNode; scoutResult: boolean 
       accessibilityLabel={view.marketCard ? `${open ? "Hide" : "Show"} ${view.marketCard.kind} tool details`
         : `${call ? "Tool call" : "Tool result"} ${view.name}, ${open ? "hide" : "show"} details`}
       accessibilityState={{ expanded: open }}
+      accessibilityValue={{ text: [open ? body : view.summary, view.disclaimer].filter(Boolean).join(". ") }}
+      disabled={!body}
       style={({ pressed }) => ({
+        ...touchTarget,
         backgroundColor: c.surfaceAlt,
         borderWidth: 1,
         borderColor: c.border,
@@ -441,7 +448,7 @@ function ToolCard({ node, scoutResult }: { node: BondNode; scoutResult: boolean 
           {call ? "called" : view.marketCard ? "Tool details" : view.isError ? "tool error" : "returned"}
         </Txt>
         {call ? (
-          <Txt variant="mono" color={c.text} numberOfLines={1} style={{ flexShrink: 1, fontSize: 12 }}>
+          <Txt variant="mono" color={c.text} style={{ flexShrink: 1, fontSize: 12 }}>
             {view.name}
           </Txt>
         ) : null}

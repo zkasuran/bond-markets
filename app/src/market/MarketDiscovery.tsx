@@ -44,13 +44,13 @@ export function MarketDiscovery({ section, setSection, preset, setPreset }: Retu
   return (
     <View style={{ gap: space[3] }}>
       <Txt variant="title" accessibilityRole="header">Discover</Txt>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[2] }}>
+      <View accessibilityRole="tablist" accessibilityLabel="Discover lists" style={{ flexDirection: "row", flexWrap: "wrap", gap: space[2] }}>
         {(Object.keys(SECTIONS) as DiscoverySection[]).map((item) => (
           <Choice key={item} label={SECTIONS[item]} selected={item === section} onPress={() => setSection(item)} />
         ))}
       </View>
       {section === "screen" ? (
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[2] }}>
+        <View accessibilityRole="tablist" accessibilityLabel="Screener presets" style={{ flexDirection: "row", flexWrap: "wrap", gap: space[2] }}>
           {(Object.keys(PRESETS) as MarketScreenPreset[]).map((item) => (
             <Choice key={item} label={PRESETS[item]} selected={item === preset} onPress={() => setPreset(item)} />
           ))}

@@ -177,8 +177,8 @@ export default function MarketDetailScreen() {
         {router.canGoBack() ? (
           <Pressable
             onPress={() => router.back()}
-            hitSlop={12}
-            style={{ flexDirection: "row", alignItems: "center", gap: space[1] }}
+            accessibilityRole="button" accessibilityLabel="Back to market"
+            style={{ minHeight: 44, flexDirection: "row", alignItems: "center", gap: space[1] }}
           >
             <Ionicons name="chevron-back" size={20} color={c.brand} />
             <Txt variant="callout" color={c.brand}>
@@ -297,12 +297,12 @@ export default function MarketDetailScreen() {
                           explorerTxUrl(entitlement.signature as string, SOLANA_CLUSTER),
                         ).catch(() => {})
                       }
-                      hitSlop={6}
                       accessibilityRole="link"
-                      style={{ flexDirection: "row", alignItems: "center", gap: 4 }}
+                      accessibilityLabel="View purchase on Solana Explorer"
+                      style={{ minHeight: 44, flexDirection: "row", alignItems: "center", gap: 4 }}
                     >
                       <Ionicons name="open-outline" size={13} color={c.brand} />
-                      <Txt variant="caption" color={c.brand}>View on Solana Explorer (devnet)</Txt>
+                      <Txt variant="caption" color={c.brand} style={{ flexShrink: 1 }}>View on Solana Explorer (devnet)</Txt>
                     </Pressable>
                   </View>
                 ) : null}

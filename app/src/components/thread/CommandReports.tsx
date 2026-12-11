@@ -17,7 +17,7 @@ export function CommandPanel({ title, onClose, children }: { title: string; onCl
   return (
     <Modal transparent onRequestClose={onClose}>
       <View style={{ flex: 1, justifyContent: "flex-end", backgroundColor: c.scrim }}>
-        <Pressable accessible={false} style={{ flex: 1 }} onPress={onClose} />
+        <Pressable accessible={false} focusable={false} importantForAccessibility="no" style={{ flex: 1 }} onPress={onClose} />
         <SafeAreaView edges={["bottom"]} style={{ maxHeight: "88%", borderTopLeftRadius: radius.xl,
           borderTopRightRadius: radius.xl, backgroundColor: c.surface }}>
           <ScrollView accessibilityViewIsModal keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space[4], gap: space[3] }}>

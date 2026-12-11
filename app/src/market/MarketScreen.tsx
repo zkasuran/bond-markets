@@ -19,7 +19,7 @@ import { ShareTokenSheet } from "./ShareTokenSheet";
 import { SkrMarketCard } from "./SkrMarketCard";
 import { StocksOnSolana } from "./StocksOnSolana";
 import { useMarketToken } from "./hooks";
-import { useMarketReduceMotion } from "./use-market-reduce-motion";
+import { useReduceMotion } from "@/components/motion/MotionPreferences";
 import { useWatchPrices } from "./use-watch-prices";
 
 export default function MarketScreen() {
@@ -37,7 +37,7 @@ export default function MarketScreen() {
   const skrQuote = useMarketToken(SKR_MINT, focused);
   const search = useMarketTabSearch();
   const discovery = useMarketDiscovery();
-  const reducedMotion = useMarketReduceMotion();
+  const reducedMotion = useReduceMotion();
   const paused = quotes.paused || search.query.isPaused || discovery.query.isPaused || skrQuote.isPaused;
 
   async function refresh() {
@@ -138,7 +138,10 @@ export default function MarketScreen() {
           <View style={{ gap: space[4] }}>
             <View style={{ gap: space[1] }}>
               <Txt variant="label" color={c.brand}>Solana markets</Txt>
-              <Txt variant="display" accessibilityRole="header">Market</Txt>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between" }}>
+                <Txt variant="display" accessibilityRole="header">Market</Txt>
+                <Button title="Refresh" accessibilityLabel="Refresh market quotes" variant="ghost" disabled={paused} loading={refreshing} onPress={() => void refresh()} />
+              </View>
               <Txt variant="body" muted>Track your tokens and bring fresh prices into a room.</Txt>
             </View>
             <MarketSearchInput value={search.input} onChangeText={search.setInput} />

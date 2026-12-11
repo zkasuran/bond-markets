@@ -8,6 +8,7 @@ import { buildForest, flattenForRender } from "@/model/thread";
 import { useBond } from "@/state/store";
 import { useWallet } from "@/solana/store";
 import { useTokens } from "@/theme";
+import { useLargeText } from "@/hooks/use-large-text";
 import { Screen } from "@/components/ui/Screen";
 import { Txt } from "@/components/ui/Text";
 import { Button } from "@/components/ui/Button";
@@ -65,6 +66,7 @@ export function ErrorBoundary({ error, retry }: { error: Error; retry: () => Pro
 
 export default function RoomScreen() {
   const keyboardInset = useAndroidKeyboardInset();
+  const largeText = useLargeText();
   const { c, space } = useTokens();
   const { roomId, safetyMint } = useLocalSearchParams<{ roomId: string; safetyMint?: string }>();
   const rid = normalizeRoomId(roomId);
@@ -112,15 +114,10 @@ export default function RoomScreen() {
     setReplyTo(null);
   };
 
-  const toggleCollapse = useCallback((id: string) =>
-    setCollapsed((s) => {
-      const next = new Set(s);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    }), []);
+  // flattenForRender uses a !id override to open a branch collapsed by its author.
+  const showReplies = useCallback((id: string) => setCollapsed((s) => new Set(s).add("!" + id)), []);
 
-  const iconButton = { width: 38, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center", backgroundColor: c.surfaceAlt } as const;
+  const iconButton = { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", backgroundColor: c.surfaceAlt } as const;
 
   // A link to a room this device does not have (removed, or a bad id) must not open an empty,
   // writable room. Wait for the store to load, then say so, like room settings does.
@@ -159,27 +156,27 @@ export default function RoomScreen() {
           backgroundColor: c.bg,
         }}
       >
-        <PressableScale onPress={back} hitSlop={10} accessibilityRole="button" accessibilityLabel="Back" style={iconButton}>
+        <PressableScale onPress={back} accessibilityRole="button" accessibilityLabel="Back" style={iconButton}>
           <Ionicons name="chevron-back" size={22} color={c.text} />
         </PressableScale>
         <View style={{ flex: 1 }}>
-          <Txt variant="heading" numberOfLines={1}>{room?.title ?? "Room"}</Txt>
+          <Txt variant="heading" accessibilityRole="header" numberOfLines={largeText ? undefined : 1}>{room?.title ?? "Room"}</Txt>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
               {agents.length > 0 ? <PresenceDot color={activeReply ? c.agent : c.online} size={6} live busy={!!activeReply} /> : null}
-            <Txt variant="caption" faint>
+            <Txt variant="caption" faint style={{ flexShrink: 1 }}>
               {activeReply
                 ? `${activeReply.author.displayName} is working…`
                 : `${humans} ${humans === 1 ? "human" : "humans"} · ${agents.length} ${agents.length === 1 ? "agent" : "agents"}`}
             </Txt>
           </View>
         </View>
-        <View style={{ flexDirection: "row" }}>
+        {!largeText && <View style={{ flexDirection: "row" }}>
           {members.slice(0, 3).map((m, i) => (
             <View key={m.did} style={{ marginLeft: i === 0 ? 0 : -9 }}>
               <Avatar did={m.did} name={m.displayName} kind={m.kind} size={26} ring={c.bg} />
             </View>
           ))}
-        </View>
+        </View>}
         {room ? <PressableScale accessibilityRole="button" accessibilityLabel="Room calls"
           onPress={() => router.push({ pathname: "/room/[roomId]/calls", params: { roomId: rid } })}
           style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: space[2] }}>
@@ -187,7 +184,6 @@ export default function RoomScreen() {
         </PressableScale> : null}
         <PressableScale
           onPress={() => router.push({ pathname: "/room/[roomId]/settings", params: { roomId: rid } })}
-          hitSlop={10}
           accessibilityRole="button"
           accessibilityLabel="Room settings"
           style={iconButton}
@@ -206,7 +202,7 @@ export default function RoomScreen() {
         enabled={Platform.OS === "ios"}
         keyboardVerticalOffset={Platform.OS === "ios" ? 8 : 0}
       >
-        <ThreadList key={`thread:${rid}`} rows={rows} nodes={nodes} initialIds={initialIds} streaming={streaming} onReply={setReplyTo} onToggleCollapse={toggleCollapse}>
+        <ThreadList key={`thread:${rid}`} rows={rows} nodes={nodes} initialIds={initialIds} streaming={streaming} onReply={setReplyTo} onToggleCollapse={showReplies}>
           <RoomStarters agents={agents} marketSetup={!!room?.marketPreset} walletAddress={walletAddress} onSend={send} />
         </ThreadList>
 

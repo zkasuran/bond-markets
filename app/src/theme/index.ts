@@ -7,6 +7,8 @@ import { useColorScheme } from "@/hooks/use-color-scheme";
 
 export const radius = { sm: 8, md: 12, lg: 18, xl: 26, pill: 999 } as const;
 
+export const touchTarget = { minWidth: 44, minHeight: 44 } as const;
+
 export const space = {
   0: 0,
   1: 4,
@@ -61,18 +63,18 @@ const light = {
   borderStrong: "#CDD3DC",
   text: "#0B0E13",
   textMuted: "#535C6B",
-  textFaint: "#8790A0",
-  brand: "#07A26C",
+  textFaint: "#5D6878",
+  brand: "#08734F",
   brandSoft: "#E3F7EE",
   onBrand: "#FFFFFF",
   agent: "#7A3CF0",
   agentSoft: "#F1EAFE",
-  human: "#0A8EA8",
-  verified: "#078A5C",
+  human: "#086C81",
+  verified: "#056E4B",
   verifiedSoft: "#E3F7EE",
-  tampered: "#E0294A",
+  tampered: "#BC2345",
   tamperedSoft: "#FDE8EC",
-  warning: "#B86E00",
+  warning: "#885200",
   online: "#12C784",
   glowBrand: "rgba(7,162,108,0.16)",
   glowAgent: "rgba(122,60,240,0.14)",
@@ -88,7 +90,7 @@ const dark: Record<keyof typeof light, string> = {
   borderStrong: "#2D3644",
   text: "#F2F5F9",
   textMuted: "#9AA5B5",
-  textFaint: "#667186",
+  textFaint: "#8996A7",
   brand: "#14F195",
   brandSoft: "#0B2A1E",
   onBrand: "#03140C",
@@ -139,7 +141,7 @@ const isDark = (palette: Palette) => palette.bg === dark.bg;
 export function colorForDid(did: string, palette: Palette): string {
   const hues = isDark(palette)
     ? [palette.human, palette.agent, palette.brand, "#F9A8D4", "#FDBA74", "#7DD3FC"]
-    : [palette.human, palette.agent, palette.brand, "#DB2777", "#EA580C", "#0284C7"];
+    : [palette.human, palette.agent, palette.brand, "#C82367", "#B9470E", "#036C9A"];
   let h = 0;
   for (let i = 0; i < did.length; i++) h = (h * 31 + did.charCodeAt(i)) >>> 0;
   return hues[h % hues.length];

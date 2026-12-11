@@ -44,8 +44,8 @@ export default function MarketScreen() {
         {router.canGoBack() ? (
           <Pressable
             onPress={() => router.back()}
-            hitSlop={12}
-            style={{ flexDirection: "row", alignItems: "center", gap: space[1] }}
+            accessibilityRole="button" accessibilityLabel="Back"
+            style={{ minHeight: 44, flexDirection: "row", alignItems: "center", gap: space[1] }}
           >
             <Ionicons name="chevron-back" size={20} color={c.brand} />
             <Txt variant="callout" color={c.brand}>
@@ -113,6 +113,7 @@ function FilterTab({
     <PressableScale
       onPress={onPress}
       accessibilityRole="tab"
+      accessibilityLabel={label}
       accessibilityState={{ selected: active }}
       pressedScale={0.94}
       style={{

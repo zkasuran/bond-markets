@@ -2,7 +2,7 @@ import { Pressable, TextInput, View } from "react-native";
 import { Txt } from "../components/ui/Text";
 import { MarketAsOf } from "../market/MarketAsOf";
 import { PoweredByCoingecko } from "../market/PoweredByCoingecko";
-import { useTokens } from "../theme";
+import { touchTarget, useTokens } from "../theme";
 import type { FiatRate } from "./fiat";
 
 export function RateNote({ rate, cached = false }: { rate: FiatRate; cached?: boolean }) {
@@ -19,7 +19,7 @@ export function Choice({ title, selected, onPress }: { title: string; selected: 
   const { c, radius, space } = useTokens();
   return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={title} accessibilityState={{ selected }}
-      style={{ paddingHorizontal: space[3], paddingVertical: space[2], borderRadius: radius.pill,
+      style={{ ...touchTarget, justifyContent: "center", alignItems: "center", paddingHorizontal: space[3], paddingVertical: space[2], borderRadius: radius.pill,
         backgroundColor: selected ? c.brandSoft : c.surfaceAlt, borderWidth: 1, borderColor: selected ? c.brand : c.border }}>
       <Txt variant="caption" color={selected ? c.brand : c.text}>{title}</Txt>
     </Pressable>
@@ -43,7 +43,7 @@ export function PayField({ label, value, onChangeText, decimal, placeholder, tes
       <TextInput testID={testID} accessibilityLabel={label} value={value} onChangeText={onChangeText}
         placeholder={placeholder} placeholderTextColor={c.textFaint} keyboardType={decimal ? "decimal-pad" : "default"}
         maxLength={decimal ? 32 : 256} autoCapitalize="none" autoCorrect={false}
-        style={{ backgroundColor: c.surfaceAlt, borderWidth: 1, borderColor: c.border, borderRadius: radius.md,
+        style={{ ...touchTarget, backgroundColor: c.surfaceAlt, borderWidth: 1, borderColor: c.border, borderRadius: radius.md,
           paddingVertical: space[2], paddingHorizontal: space[3], color: c.text, fontFamily: font.mono, fontSize: 15 }} />
     </View>
   );

@@ -66,6 +66,7 @@ function CloseChart({ candles }: { candles: MarketCandle[] }) {
           accessibilityValue={{ text: `${close} at ${time}` }}
           accessibilityActions={[{ name: "decrement", label: "Previous candle" }, { name: "increment", label: "Next candle" }]}
           onAccessibilityAction={({ nativeEvent: { actionName } }) => {
+            if (actionName !== "increment" && actionName !== "decrement") return;
             const next = Math.max(0, Math.min(candles.length - 1, index + (actionName === "increment" ? 1 : -1)));
             setSelectedTime(candles[next][0]);
           }}

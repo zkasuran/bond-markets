@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/Button";
 import { Txt } from "@/components/ui/Text";
 import { ALERT_KINDS, isAlertThreshold, isAlertWindow, MAX_ALERT_DECIMAL, MAX_ALERT_WINDOW, usesAlertWindow, type AlertKind } from "@/model/alert";
 import { useBond, type Room } from "@/state/store";
-import { families, useTokens } from "@/theme";
+import { families, touchTarget, useTokens } from "@/theme";
 import { createAlertClient } from "./client";
 import type { AlertRule } from "./contracts";
 import { alertConditionText } from "./description";
@@ -51,7 +51,7 @@ function RoomAlerts({ room, token, initialKind = "price_above", initialThreshold
   const timed = usesAlertWindow(kind);
   const thresholdLabel = timed ? "Threshold (%)" : "Threshold (USD)";
   const rules = query.data?.filter((rule) => rule.token === token) ?? [];
-  const inputStyle = { color: c.text, backgroundColor: c.surfaceAlt, borderColor: c.border, borderWidth: 1,
+  const inputStyle = { ...touchTarget, color: c.text, backgroundColor: c.surfaceAlt, borderColor: c.border, borderWidth: 1,
     borderRadius: radius.md, padding: space[3], fontSize: 16, fontFamily: families.mono } as const;
 
   async function change(id: string, work: () => Promise<void>) {
@@ -101,11 +101,11 @@ function RoomAlerts({ room, token, initialKind = "price_above", initialThreshold
   return (
     <>
       <Txt variant="caption" muted>Bond posts a signed receipt in this room when the condition is met.</Txt>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[2] }}>
+      <View accessibilityRole="radiogroup" accessibilityLabel="Alert condition" style={{ flexDirection: "row", flexWrap: "wrap", gap: space[2] }}>
         {ALERT_KINDS.map((choice) => (
           <Pressable key={choice} accessibilityRole="radio" accessibilityLabel={ALERT_KIND_LABELS[choice]} accessibilityState={{ checked: choice === kind }}
             disabled={busy !== null} onPress={() => setKind(choice)}
-            style={{ backgroundColor: choice === kind ? c.brandSoft : c.surfaceAlt, borderRadius: radius.pill,
+            style={{ ...touchTarget, justifyContent: "center", backgroundColor: choice === kind ? c.brandSoft : c.surfaceAlt, borderRadius: radius.pill,
               borderColor: choice === kind ? c.brand : c.border, borderWidth: 1, paddingHorizontal: space[3], paddingVertical: space[2] }}>
             <Txt variant="caption" color={choice === kind ? c.brand : c.text}>{ALERT_KIND_LABELS[choice]}</Txt>
           </Pressable>
@@ -128,8 +128,8 @@ function RoomAlerts({ room, token, initialKind = "price_above", initialThreshold
       {message ? <Txt variant="caption" accessibilityLiveRegion="polite" color={c.verified}>{message}</Txt> : null}
       <Button title="Create alert" testID="create-price-alert" onPress={create} loading={busy === "create"}
         disabled={!client || !threshold.trim() || (busy !== null && busy !== "create")} />
-      <Txt variant="heading">Your alerts for this token</Txt>
-      {query.isPending && client ? <View accessibilityLabel="Loading alerts" style={{ height: 36, borderRadius: radius.md, backgroundColor: c.surfaceSunken }} /> : null}
+      <Txt variant="heading" accessibilityRole="header">Your alerts for this token</Txt>
+      {query.isPending && client ? <View accessible accessibilityRole="progressbar" accessibilityLabel="Loading alerts" style={{ height: 36, borderRadius: radius.md, backgroundColor: c.surfaceSunken }} /> : null}
       {query.isError ? <>
         <Txt variant="caption" color={c.tampered}>{query.error.message}</Txt>
         <Button title="Retry loading alerts" variant="secondary" onPress={() => void query.refetch()} />
@@ -139,7 +139,7 @@ function RoomAlerts({ room, token, initialKind = "price_above", initialThreshold
         <View key={rule.id} style={{ flexDirection: "row", alignItems: "center", gap: space[2], backgroundColor: c.surfaceAlt,
           borderRadius: radius.md, paddingLeft: space[3] }}>
           <Txt variant="caption" style={{ flex: 1 }}>{alertConditionText(rule)}</Txt>
-          <Button title="Remove" testID={`remove-alert-${rule.id}`} variant="ghost" onPress={() => remove(rule.id)}
+          <Button title="Remove" accessibilityLabel={`Remove alert: ${alertConditionText(rule)}`} testID={`remove-alert-${rule.id}`} variant="ghost" onPress={() => remove(rule.id)}
             loading={busy === rule.id} disabled={busy !== null && busy !== rule.id} />
         </View>
       ))}
@@ -162,14 +162,14 @@ export function AlertSheet({ token, roomId, name, close, initialKind, initialThr
   return (
     <Modal visible transparent onRequestClose={close}>
       <View style={{ flex: 1, justifyContent: "flex-end", backgroundColor: c.scrim }}>
-        <SafeAreaView edges={["bottom"]} style={{ maxHeight: "90%", backgroundColor: c.surface,
+        <SafeAreaView accessibilityViewIsModal edges={["bottom"]} style={{ maxHeight: "90%", backgroundColor: c.surface,
           borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl }}>
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space[5], gap: space[3] }}>
-            <Txt variant="label" color={c.brand}>Room alerts</Txt>
-            <Txt variant="title" numberOfLines={2}>{name || `${token.slice(0, 6)}…${token.slice(-4)}`}</Txt>
+            <Txt variant="label" accessibilityRole="header" color={c.brand}>Room alerts</Txt>
+            <Txt variant="title">{name || `${token.slice(0, 6)}…${token.slice(-4)}`}</Txt>
             {room ? <>
               <View style={{ flexDirection: "row", alignItems: "center", gap: space[2] }}>
-                <Txt variant="callout" numberOfLines={2} style={{ flex: 1 }}>{room.title}</Txt>
+                <Txt variant="callout" style={{ flex: 1 }}>{room.title}</Txt>
                 {rooms.length > 1 ? <Button title="Change room" variant="ghost" onPress={() => setSelected(undefined)} /> : null}
               </View>
               <RoomAlerts key={room.id} room={room} token={token} initialKind={initialKind} initialThreshold={initialThreshold} />

@@ -29,6 +29,7 @@ export function VerifiedBadge({ state }: { state: VerifyResult }) {
   }[state];
   return (
     <View
+      accessible
       accessibilityLabel={`Signature ${map.label.toLowerCase()}`}
       style={{
         flexDirection: "row",
