@@ -1,5 +1,6 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { View } from "react-native";
+import { CallAction } from "@/calls/CallSheet";
 import { Screen } from "@/components/ui/Screen";
 import { Button } from "@/components/ui/Button";
 import { Txt } from "@/components/ui/Text";
@@ -11,12 +12,13 @@ import { TokenSafety } from "@/scan/TokenSafety";
 import { useTokens } from "@/theme";
 
 export default function TokenScreen() {
-  const { address, section } = useLocalSearchParams<{ address: string; section?: string }>();
+  const { address, section, roomId, parentId } = useLocalSearchParams<{ address: string; section?: string; roomId?: string; parentId?: string }>();
   const mint = isSolanaAddress(address) ? address : null;
-  return section === "safety" ? <TokenSafety address={mint} /> : <TokenDetails mint={mint} />;
+  return section === "safety" ? <TokenSafety address={mint} /> : <TokenDetails mint={mint}
+    roomId={typeof roomId === "string" ? roomId : undefined} parentId={typeof parentId === "string" ? parentId : undefined} />;
 }
 
-function TokenDetails({ mint }: { mint: string | null }) {
+function TokenDetails({ mint, roomId, parentId }: { mint: string | null; roomId?: string; parentId?: string }) {
   const quote = useMarketToken(mint);
   const router = useRouter();
   const { c, space } = useTokens();
@@ -34,6 +36,8 @@ function TokenDetails({ mint }: { mint: string | null }) {
           <PoweredByCoingecko />
         </> : null}
         {quote.error ? <Button title="Retry token lookup" onPress={() => void quote.refetch()} /> : null}
+        {mint ? <CallAction token={mint} symbol={quote.data?.token.symbol} roomId={roomId} parentId={parentId}
+          onPosted={(target) => router.dismissTo({ pathname: "/room/[roomId]", params: { roomId: target } })} /> : null}
         {mint ? <Button title="Check token safety" variant="secondary" onPress={() => router.setParams({ section: "safety" })} /> : null}
       </View>
     </Screen>

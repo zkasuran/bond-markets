@@ -4,7 +4,8 @@
 import { create } from "zustand";
 import { ulid } from "ulidx";
 import type { BondNode, Identity } from "../model/node";
-import type { PayloadMap } from "../model/messages";
+import { isType, type PayloadMap, type TypedNode } from "../model/messages";
+import { DEFAULT_CALL_CLUSTER, isCallCluster, isCallNodePayload, type CallCluster, type CallNodePayload } from "../model/call";
 import { isTokenCardPayload, type TokenCardSnapshot } from "../model/token-card";
 import type {
   AdapterKind,
@@ -54,6 +55,7 @@ const KEY_MEMBERS = "bond.members";
 const KEY_AGENTS = "bond.agents";
 const KEY_BRIDGES = "bond.bridges";
 const KEY_RUNS = "bond.monthlyRuns";
+const KEY_CALL_CLUSTER = "bond.callCluster";
 
 // The gateway URL and model are public build-time values. No credential is inlined: the app
 // authenticates with a short-lived device session minted from its did:key (bridge/session.ts),
@@ -216,6 +218,7 @@ export interface BondState {
   streaming: Record<string, boolean>;
   monthlyRuns: number;
   onboarded: boolean;
+  callCluster: CallCluster;
   /** Live, read-only SKR mainnet view. Null before the first read. */
   skr: SkrTouchpointState | null;
 
@@ -231,6 +234,8 @@ export interface BondState {
     mentions?: string[],
     options?: { tokenCard?: TokenCardSnapshot; waitForReplies?: boolean },
   ) => Promise<BondNode>;
+  postCall: (payload: CallNodePayload, parentId?: string) => Promise<BondNode<CallNodePayload>>;
+  setCallCluster: (cluster: CallCluster) => Promise<void>;
   connectBridge: (
     kind: AdapterKind,
     config: GatewayConfig,
@@ -341,6 +346,7 @@ export const useBond = create<BondState>((set, get) => ({
   streaming: {},
   monthlyRuns: 0,
   onboarded: false,
+  callCluster: DEFAULT_CALL_CLUSTER,
   skr: null,
 
   init: async () => {
@@ -357,6 +363,7 @@ export const useBond = create<BondState>((set, get) => ({
     };
     const monthlyRuns = (await storage.getItem<number>(KEY_RUNS)) ?? 0;
     const onboarded = (await storage.getItem<boolean>("bond.onboarded")) ?? false;
+    const callCluster = await storage.getItem(KEY_CALL_CLUSTER);
     const nodes: Record<string, BondNode[]> = {};
     for (const r of rooms) nodes[r.id] = await storage.nodesForRoom(r.id);
 
@@ -381,6 +388,7 @@ export const useBond = create<BondState>((set, get) => ({
       nodes,
       monthlyRuns,
       onboarded,
+      callCluster: isCallCluster(callCluster) ? callCluster : DEFAULT_CALL_CLUSTER,
       bridges: [bondBridge],
       ready: true,
     });
@@ -479,6 +487,36 @@ export const useBond = create<BondState>((set, get) => ({
     if (waitForReplies) await Promise.all(replies);
     else void Promise.allSettled(replies);
     return node;
+  },
+
+  postCall: async (payload, parentId) => {
+    const { identity, secretKey, storage, rooms, nodes } = get();
+    if (!identity || !secretKey || !storage) throw new Error("Wait for Bond to be ready and try again.");
+    if (!isCallNodePayload(payload) || payload.call.did !== identity.did) throw new Error("This call does not belong to your device.");
+    const roomId = payload.call.room;
+    if (!rooms.some((room) => room.id === roomId)) throw new Error("Open a room on this device before posting a call.");
+    const roomNodes = nodes[roomId] ?? [];
+    const existing = roomNodes.find((node): node is TypedNode<"call"> => isType(node, "call") && node.author.did === identity.did
+      && node.payload.signature === payload.signature && node.payload.cluster === payload.cluster);
+    if (existing) return existing;
+    const parent = roomNodes.find((node) => node.id === parentId && isType(node, "token_card") && node.payload.address === payload.call.token);
+    const node = createSignedNode({ roomId, parentId: parent?.id ?? null, author: identity,
+      type: "call", payload, lamport: nextLamport(maxLamport(roomNodes)) }, secretKey);
+    try {
+      await storage.append(node);
+    } catch {
+      throw new Error("The wallet sent the call. Retry saving its receipt to the room.");
+    }
+    set((s) => ({ nodes: { ...s.nodes, [roomId]: [...(s.nodes[roomId] ?? []), node] } }));
+    broadcastNode(roomId, node);
+    return node;
+  },
+
+  setCallCluster: async (cluster) => {
+    const { storage } = get();
+    if (!storage || !isCallCluster(cluster)) throw new Error("Could not save the call network. Try again.");
+    await storage.setItem(KEY_CALL_CLUSTER, cluster);
+    set({ callCluster: cluster });
   },
 
   connectBridge: async (kind, config, displayName) => {
