@@ -21,6 +21,7 @@ import { lastPaymentCounterparty } from "@/components/thread/receipt";
 import { BondMark } from "@/components/motion/BondMark";
 import { PressableScale } from "@/components/motion/PressableScale";
 import { useAndroidKeyboardInset } from "@/hooks/use-keyboard-inset";
+import { SharePnlButton } from "@/market/pnl/SharePnlButton";
 
 const EMPTY: never[] = [];
 
@@ -265,6 +266,8 @@ export default function RoomScreen() {
           )}
         </ScrollView>
 
+        {room ? <SharePnlButton key={rid} roomId={rid} parentId={replyTo?.id ?? null}
+          onShared={() => setReplyTo((current) => current === replyTo ? null : current)} /> : null}
         <Composer
           agents={agents}
           replyingTo={replyTo}

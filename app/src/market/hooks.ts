@@ -64,6 +64,12 @@ export function useMarketSafety(address?: string | null) {
   return useMarketQuery(["safety", mint], SAFETY_FRESH_MS, (client, signal) => client.safety(mint, signal), isSolanaAddress(mint));
 }
 
+export function useMarketWalletPnl(address?: string | null) {
+  const wallet = address ?? "";
+  // Recheck on mount even if another card for this wallet already has a result.
+  return useMarketQuery(["wallet-pnl", wallet], 0, (client, signal) => client.walletPnl(wallet, signal), isSolanaAddress(wallet));
+}
+
 export function useMarketSearch(query: string) {
   const term = normalizeSearchTerm(query);
   return useMarketQuery(["search", term], TOKEN_FRESH_MS, (client, signal) => client.search(term, signal), !!term);

@@ -14,6 +14,7 @@ import type {
 import type { Membership } from "../rooms/roles";
 import { makeAdapter } from "../bridge/registry";
 import { createStorage, type Storage } from "../store";
+import { presentableOnRead } from "../store/guard";
 import { loadOrCreateIdentity } from "../identity/storage";
 import { makeNode } from "../model/factory";
 import { nextLamport } from "../model/thread";
@@ -40,6 +41,7 @@ import { bondGatewayBaseUrl } from "../bridge/net";
 import { invalidateSession, sessionToken } from "../bridge/session";
 import { useWallet } from "../solana/store";
 import type { WalletBinding } from "../solana/binding";
+import { readPnlToShare } from "../market/pnl/share";
 
 const SYSTEM_PROMPT =
   "You are an agent inside Bond, a messaging app where humans and agents share a room. " +
@@ -224,6 +226,7 @@ export interface BondState {
     body: string,
     mentions?: string[],
   ) => Promise<BondNode>;
+  sharePnl: (roomId: string, parentId: string | null, signal?: AbortSignal) => Promise<BondNode>;
   connectBridge: (
     kind: AdapterKind,
     config: GatewayConfig,
@@ -442,6 +445,33 @@ export const useBond = create<BondState>((set, get) => ({
     broadcastNode(roomId, node);
     const agents = agentMentions(node, roomMembers);
     await Promise.all(agents.map((a) => get().runAgentTurn(roomId, node.id, a)));
+    return node;
+  },
+
+  sharePnl: async (roomId, parentId, signal) => {
+    const { identity, secretKey, storage } = get();
+    if (!identity || !secretKey || !storage) throw new Error("Wait for Bond to finish opening.");
+    const isMember = () => get().members[roomId]?.some((member) => member.did === identity.did && member.kind === "human");
+    if (!isMember()) throw new Error("Join the room to share your PnL.");
+
+    const payload = await readPnlToShare({ did: identity.did, secretKey }, signal);
+    const state = get();
+    if (signal?.aborted || state.identity?.did !== identity.did || state.storage !== storage || !isMember()) {
+      throw new Error("Reopen the room to share your PnL.");
+    }
+    const node = createSignedNode({
+      roomId, parentId, author: identity, type: "pnl_card", payload,
+      lamport: nextLamport(maxLamport(state.nodes[roomId] ?? [])),
+    }, secretKey);
+    if (!presentableOnRead(node)) throw new Error("Could not verify your wallet binding. Open Wallet and try again.");
+    await storage.append(node);
+    set((s) => {
+      const roomNodes = s.nodes[roomId] ?? [];
+      // A sync read may already have picked up the persisted node.
+      if (roomNodes.some(({ id }) => id === node.id)) return s;
+      return { nodes: { ...s.nodes, [roomId]: [...roomNodes, node] } };
+    });
+    broadcastNode(roomId, node);
     return node;
   },
 

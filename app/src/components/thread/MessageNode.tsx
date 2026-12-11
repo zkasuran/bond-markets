@@ -22,6 +22,8 @@ import { Avatar } from "@/components/ui/Avatar";
 import { VerifiedBadge } from "@/components/ui/Badge";
 import { Txt } from "@/components/ui/Text";
 import { TypingDots } from "@/components/motion/Ambient";
+import { isVerifiedPnlCard } from "@/model/pnl-card";
+import { PnlReceipt } from "@/market/pnl/PnlReceipt";
 import { parseMarkdownLite } from "./markdown";
 import {
   paymentView,
@@ -124,6 +126,8 @@ export const MessageNode = memo(function MessageNode({
           <PaymentReceipt node={node} />
         ) : isTool ? (
           <ToolCard node={node} />
+        ) : node?.type === "pnl_card" ? (
+          isVerifiedPnlCard(node, verify) ? <PnlReceipt payload={node.payload} /> : <Txt variant="body" muted>Invalid PnL receipt</Txt>
         ) : streaming && bodyText(node).length === 0 ? (
           <View style={{ paddingVertical: 4 }}>
             <TypingDots />

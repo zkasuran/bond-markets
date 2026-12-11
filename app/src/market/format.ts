@@ -27,14 +27,22 @@ function numberFormatter(locale: string, options: Intl.NumberFormatOptions): Int
   }
 }
 
-export function formatPriceUsd(value: MarketValue, locale = getLocales()[0].languageTag): string {
+function formatUsd(value: MarketValue, locale: string, signDisplay: "auto" | "exceptZero"): string {
   const amount = amountForDisplay(value);
   if (amount === null) return UNAVAILABLE;
   const magnitude = Math.abs(Number(amount));
   const precision = magnitude > 0 && magnitude < 0.01
     ? { minimumSignificantDigits: 4, maximumSignificantDigits: 4 }
     : undefined;
-  return numberFormatter(locale, { ...USD, ...precision }).format(amount);
+  return numberFormatter(locale, { ...USD, ...precision, signDisplay }).format(amount);
+}
+
+export function formatPriceUsd(value: MarketValue, locale = getLocales()[0].languageTag): string {
+  return formatUsd(value, locale, "auto");
+}
+
+export function formatSignedUsd(value: MarketValue, locale = getLocales()[0].languageTag): string {
+  return formatUsd(value, locale, "exceptZero");
 }
 
 export function formatCompactUsd(value: MarketValue, locale = getLocales()[0].languageTag): string {
