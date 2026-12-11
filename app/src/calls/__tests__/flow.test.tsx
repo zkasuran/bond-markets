@@ -24,7 +24,7 @@ import { MemoryStorage } from "@/store/memory";
 import prices from "../../../../server/test/contracts/market-prices.json";
 import token from "../../../../server/test/contracts/market-token.json";
 import verified from "../../../../server/test/contracts/calls-verify.json";
-import { callHash, callMemo } from "../spec";
+import { callHash, callMemo } from "../payload";
 
 const mockWallet = { authorize: jest.fn(), signAndSendTransactions: jest.fn() };
 const mockRouter = { dismissTo: jest.fn(), push: jest.fn(), back: jest.fn(), canGoBack: () => true };

@@ -8,7 +8,7 @@ import {
   type CallCluster, type CallNodePayload, type CallPayload,
 } from "../model/call";
 import { buildCallMemoTransaction } from "./memo";
-import { buildCallPayload } from "./spec";
+import { buildCallPayload } from "./payload";
 
 const MAX_QUOTE_AGE_MS = 2 * 60_000;
 const BLOCKHASH_TIMEOUT_MS = 15_000;

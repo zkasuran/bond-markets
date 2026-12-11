@@ -2,7 +2,7 @@ import { Buffer } from "buffer";
 import vector from "../../../../server/test/contracts/call-vector.json";
 import type { CallPayload } from "../../model/call";
 import { buildCallMemoTransaction } from "../memo";
-import { buildCallPayload, callHash, callMemo, canonicalCall } from "../spec";
+import { buildCallPayload, callHash, callMemo, canonicalCall } from "../payload";
 
 const payload = vector.payload as CallPayload;
 

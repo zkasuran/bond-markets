@@ -2,7 +2,7 @@ import { allowBearer, bondGatewayBaseUrl, getStreamingFetch, joinUrl } from "../
 import { invalidateSession, sessionToken, type SessionSigner } from "../bridge/session";
 import { MARKET_PRICE_AT_INTERVALS, MAX_UNIX_SECONDS, readMarketPriceAt, type MarketPriceAtResponse } from "../market/contracts";
 import { isCallPayload, type CallAnchor } from "../model/call";
-import { callHash, canonicalCall } from "./spec";
+import { callHash, canonicalCall } from "./payload";
 
 const VERIFY_TIMEOUT_MS = 40_000;
 const MAX_VERIFY_RESPONSE_BYTES = 8 * 1024;

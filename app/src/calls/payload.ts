@@ -11,7 +11,7 @@ export function buildCallPayload(fields: CallFields): CallPayload {
   return call;
 }
 
-/** Same bytes as server/src/calls/spec.ts. Keep decimal strings and Unicode verbatim. */
+/** Match the server's canonical bytes. Keep decimal strings and Unicode verbatim. */
 export function canonicalCall(call: CallPayload): string {
   return JSON.stringify(call, Object.keys(call).sort());
 }

@@ -4,7 +4,7 @@ import type { SessionSigner } from "../bridge/session";
 import type { CallAnchor } from "../model/call";
 import { useBond } from "../state/store";
 import { CallPendingError, verifyCall } from "./client";
-import { callHash } from "./spec";
+import { callHash } from "./payload";
 
 export function callVerificationOptions(anchor: CallAnchor, signer: SessionSigner | null) {
   const gateway = bondGatewayBaseUrl();
