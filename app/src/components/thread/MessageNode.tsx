@@ -19,6 +19,8 @@ import { RoomDigestCard } from "@/digest/RoomDigestCard";
 import type { BondNode, Identity } from "@/model/node";
 import { isType } from "@/model/messages";
 import { StockCard } from "@/market/StockCard";
+import { MARKET_ATTRIBUTION } from "@/market/contracts";
+import { PoweredByCoingecko } from "@/market/PoweredByCoingecko";
 import type { RenderRow } from "@/model/thread";
 import { isScoutAuthor } from "@/rooms/scout";
 import { verifyNode } from "@/identity/sign";
@@ -32,10 +34,10 @@ import { TypingDots } from "@/components/motion/Ambient";
 import { isVerifiedPnlCard } from "@/model/pnl-card";
 import { PnlReceipt } from "@/market/pnl/PnlReceipt";
 import { ellipsify } from "@/utils/ellipsify";
-import { parseMarkdownLite } from "./markdown";
+import { MAX_BODY_CHARS, parseMarkdownLite } from "./markdown";
 import { SafetyCard } from "./SafetyCard";
 import { TokenCard } from "./TokenCard";
-import { ScoutResultCard } from "./ScoutResultCard";
+import { ScoutMarketSource, ScoutResultCard } from "./ScoutResultCard";
 import { SettleCard } from "@/settle/SettleCard";
 import { RateNote } from "@/settle/fields";
 import { isFiatAmount } from "@/settle/fiat";
@@ -106,6 +108,9 @@ export const MessageNode = memo(function MessageNode({
 
   const isPayment = node?.type === "payment";
   const isTool = node?.type === "tool_call" || node?.type === "tool_result";
+  const scoutReply = node?.type === "text" && isScoutAuthor(author)
+    ? bodyText(node).slice(0, MAX_BODY_CHARS + 1).split(/\r?\n/) : null;
+  const scoutBody = scoutReply?.filter((line) => line.trim() !== MARKET_ATTRIBUTION.text);
 
   return (
     <View style={{ flexDirection: "row", paddingRight: space[4], paddingVertical: space[2] }}>
@@ -185,7 +190,7 @@ export const MessageNode = memo(function MessageNode({
           </View>
         ) : (
           <View style={{ gap: 2 }}>
-            {parseMarkdownLite(bodyText(node)).map((line, i, all) => (
+            {parseMarkdownLite(scoutBody?.join("\n") ?? bodyText(node)).map((line, i, all) => (
               <View key={i} style={{ flexDirection: "row" }}>
                 {line.bullet ? <Txt variant="body" color={isAgent ? c.agent : c.brand} style={{ width: 16 }}>•</Txt> : null}
                 <Txt variant="body" style={{ flex: 1 }}>
@@ -200,6 +205,7 @@ export const MessageNode = memo(function MessageNode({
                 </Txt>
               </View>
             ))}
+            {scoutReply && scoutBody && scoutBody.length < scoutReply.length ? <PoweredByCoingecko /> : null}
           </View>
         )}
 
@@ -454,5 +460,11 @@ function ToolCard({ node, scoutResult }: { node: BondNode; scoutResult: boolean 
       <Txt variant="caption" faint style={{ fontSize: 11, lineHeight: 14 }}>{view.disclaimer}</Txt>
     </Pressable>
   );
-  return view.marketCard ? <ScoutResultCard card={view.marketCard}>{disclosure}</ScoutResultCard> : disclosure;
+  if (view.marketCard) return <ScoutResultCard card={view.marketCard}>{disclosure}</ScoutResultCard>;
+  return view.marketSource ? (
+    <View style={{ gap: space[1] }}>
+      {disclosure}
+      <ScoutMarketSource asOf={view.marketSource.asOf} stale={view.marketSource.stale} />
+    </View>
+  ) : disclosure;
 }

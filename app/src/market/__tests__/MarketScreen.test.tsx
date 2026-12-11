@@ -12,6 +12,7 @@ import stream from "../../../../server/test/contracts/market-stream.json";
 import token from "../../../../server/test/contracts/market-token.json";
 import skr from "../../../../server/test/contracts/market-token-skr.json";
 import trending from "../../../../server/test/contracts/market-trending.json";
+import { expectSingleMarketCredit } from "../../../test/market-credit";
 import MarketScreen from "../../app/(tabs)/markets";
 import { bondGatewayBaseUrl, setFetchImpl } from "../../bridge/net";
 import { invalidateSession } from "../../bridge/session";
@@ -209,6 +210,7 @@ it("shows the SKR quote with four Coingecko stats and opens the SKR mint", async
   expect(text()).toContain(formatSignedPercent(skr.token.change24hPct));
   expect(text()).toContain(skr.token.holderCount.toLocaleString());
   expect(text()).toContain(formatCompactUsd(skr.token.liquidityUsd));
+  expect(text()).toContain(`As of ${formatMarketTime(skr.asOf)}`);
   const details = tree.root.findAllByType(Button).find(({ props }) => props.title === "View SKR details");
   expect(details).toBeDefined();
   await act(async () => { details!.props.onPress(); });
@@ -216,15 +218,19 @@ it("shows the SKR quote with four Coingecko stats and opens the SKR mint", async
 });
 
 it("renders the watchlist and each discover view from contracts with signed changes and attribution", async () => {
+  const newPoolsAt = "2026-12-11T13:42:07.000Z";
+  responseOverrides.set("/market/new", () => Response.json({ ...fresh, asOf: newPoolsAt }));
   useBond.setState({ personalWatchlist: [{ address: bonk, symbol: "BONK" }] });
   await render();
   expect(text()).toContain(formatPriceUsd(prices.prices[0].priceUsd));
   expect(text()).toContain(formatSignedPercent(prices.prices[0].change24hPct));
+  expect(text()).toContain(`24h change as of ${formatMarketTime(prices.asOf)}`);
   expect(text()).toContain(trending.pools[0].name);
   expect(text().match(/Powered by Coingecko API/g)).toHaveLength(3);
   expect(requests).toContain(`/market/stream?addresses=${bonk}`);
   await tap("New pools");
   expect(text()).toContain(fresh.pools[0].name);
+  expect(text()).toContain(`As of ${formatMarketTime(newPoolsAt)}`);
   await tap("Screener");
   await tap("Fresh with liquidity");
   await tap("High volume");
@@ -271,6 +277,7 @@ it("reserves the same row sizes in the watchlist skeleton and the loaded quote",
     17,
     18,
     17,
+    17,
   ],
 }
 `);
@@ -280,8 +287,9 @@ it("reserves the same row sizes in the watchlist skeleton and the loaded quote",
   const row = tree.root.findAllByType(MarketTokenRow).find(({ props }) => props.token.address === bonk && !props.token.poolName);
   expect(row).toBeDefined();
   expect(rowSizes(row!, false)).toEqual(loadingSizes);
-  const [, , price, change] = row!.findAllByType(Text);
+  const [, , price, time, change] = row!.findAllByType(Text);
   expect(StyleSheet.flatten(price.props.style).fontVariant).toEqual(["tabular-nums"]);
+  expect(time.props.children).toBe(formatMarketTime(prices.asOf));
   expect(StyleSheet.flatten(change.props.style).fontVariant).toEqual(["tabular-nums"]);
   expect(pressable("Open BONK").props.accessibilityValue.text).toContain(formatPriceUsd(prices.prices[0].priceUsd));
 });
@@ -430,11 +438,14 @@ it("backs off a transient GET and keeps its last values when a refresh is rate l
 });
 
 it("autocompletes a cashtag, opens the selected mint and persists its personal watch toggle", async () => {
+  const searchAt = "2026-12-11T13:37:02.000Z";
+  responseOverrides.set("/market/search?q=JUP", () => Response.json({ ...search, asOf: searchAt }));
   await render();
   await enterCashtag();
   expect(requests.filter((path) => path.startsWith("/market/search"))).toEqual(["/market/search?q=JUP"]);
   const suggestions = actions().map(({ props }) => props.accessibilityLabel).filter((label) => label.startsWith("Open Jup") || label === "Open JUP");
   expect(suggestions).toEqual(["Open JUP", "Open JupUSD", "Open JupSOL"]);
+  expect(text()).toContain(`As of ${formatMarketTime(searchAt)}`);
   expect(text().match(/Powered by Coingecko API/g)).toHaveLength(4);
   await tap("Open JUP");
   expect(mockPush).toHaveBeenCalledWith({ pathname: "/token/[address]", params: { address: jup } });
@@ -476,7 +487,7 @@ it("renders the shared watchlist and signs removal from it", async () => {
   }
   await render(<RoomHeader />);
   expect(text()).toContain("Room watchlist (1)");
-  expect(text()).toContain("Powered by Coingecko API");
+  expectSingleMarketCredit(tree.root.findByType(RoomWatchlist));
   await tap("Remove JUP from the room watchlist");
   const nodes = await storage.nodesForRoom(room.id);
   expect(nodes[1].payload).toEqual({ action: "remove", address: jup });
@@ -603,6 +614,8 @@ it("shows live stream prices, polls on disconnect and aborts a retried connectio
   streamBody.enqueue(new TextEncoder().encode(`event: price\ndata: ${JSON.stringify({ ...stream, priceUsd: liveUsd, at })}\n\n`));
   await advance(20);
   expect(text()).toContain(formatPriceUsd(liveUsd));
+  expect(pressable("Open JUP").props.accessibilityValue.text).toContain(`price as of ${formatMarketTime(at)}`);
+  expect(text()).toContain(`24h change as of ${formatMarketTime(prices.asOf)}`);
   await advance(16_000);
   expect(requests.filter((request) => request === path)).toHaveLength(1);
   streamBody.close();

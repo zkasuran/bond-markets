@@ -9,7 +9,7 @@ import { shortMiddle } from "./receipt";
 export function TokenChoices({ tokens, onPick, status }: {
   tokens: SuggestedToken[];
   onPick: (token: SuggestedToken) => void;
-  status?: Pick<MarketTokenSection, "pending" | "paused" | "error" | "stale" | "refetch">;
+  status?: Pick<MarketTokenSection, "asOf" | "pending" | "paused" | "error" | "stale" | "refetch">;
 }) {
   const { c, space } = useTokens();
   return (
@@ -40,6 +40,7 @@ export function TokenSuggestions({ prefix, onPick }: { prefix: string; onPick: (
   const tokens = settled === prefix ? cashtagMatches(rows ?? [], prefix).slice(0, 5) : [];
   return (
     <TokenChoices tokens={tokens} onPick={onPick} status={{ pending: settled !== prefix || result.isPending,
-      paused: result.isPaused, error: result.error, stale: result.data?.stale, refetch: settled === prefix ? result.refetch : undefined }} />
+      asOf: settled === prefix ? result.data?.asOf : undefined, paused: result.isPaused, error: result.error,
+      stale: result.data?.stale, refetch: settled === prefix ? result.refetch : undefined }} />
   );
 }

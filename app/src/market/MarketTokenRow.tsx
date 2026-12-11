@@ -17,6 +17,7 @@ export interface MarketRowToken {
   poolName?: string | null;
   priceUsd?: string | null;
   change24hPct?: string | null;
+  asOf?: string;
 }
 
 interface RowAction {
@@ -61,7 +62,7 @@ function SkeletonLine({ variant, width }: { variant: TextVariant; width: Dimensi
   );
 }
 
-export function MarketTokenSkeleton({ announce }: { announce: boolean }) {
+export function MarketTokenSkeleton({ announce, reservePriceTime }: { announce: boolean; reservePriceTime?: boolean }) {
   const { c } = useTokens();
   return (
     <View
@@ -75,7 +76,11 @@ export function MarketTokenSkeleton({ announce }: { announce: boolean }) {
       <View accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.body}>
         <RowColumns
           identity={<><SkeletonLine variant="callout" width="38%" /><SkeletonLine variant="caption" width="66%" /></>}
-          quote={<><SkeletonLine variant="mono" width={64} /><SkeletonLine variant="caption" width={40} /></>}
+          quote={<>
+            <SkeletonLine variant="mono" width={64} />
+            {reservePriceTime ? <SkeletonLine variant="caption" width={116} /> : null}
+            <SkeletonLine variant="caption" width={40} />
+          </>}
         />
       </View>
       <View style={styles.action}><View style={[styles.actionPlaceholder, { backgroundColor: c.borderStrong }]} /></View>
@@ -125,7 +130,9 @@ export function MarketTokenRow({ token, cachedAsOf, onShare, action, reducedMoti
   const changeColor = change > 0 ? c.verified : change < 0 ? c.tampered : c.textMuted;
   const changeText = token.change24hPct == null ? undefined : `${formatSignedPercent(token.change24hPct)} 24h`;
   const priceText = token.priceUsd === undefined ? undefined : formatPriceUsd(token.priceUsd);
-  const quoteValue = [priceText, changeText, cachedAsOf && `Cached as of ${formatMarketTime(cachedAsOf)}`].filter(Boolean).join(", ");
+  const priceTime = token.asOf ? formatMarketTime(token.asOf) : undefined;
+  const timeDescription = cachedAsOf ? `Cached as of ${formatMarketTime(cachedAsOf)}` : priceTime && `price as of ${priceTime}`;
+  const quoteDescription = [priceText, timeDescription, changeText].filter(Boolean).join(", ");
   const price = Number(token.priceUsd ?? NaN);
 
   return (
@@ -133,7 +140,7 @@ export function MarketTokenRow({ token, cachedAsOf, onShare, action, reducedMoti
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`Open ${label}`}
-        accessibilityValue={priceText ? { text: quoteValue } : undefined}
+        accessibilityValue={quoteDescription ? { text: quoteDescription } : undefined}
         onPress={() => router.push({ pathname: "/token/[address]", params: { address: token.address } })}
         style={styles.body}
       >
@@ -141,11 +148,12 @@ export function MarketTokenRow({ token, cachedAsOf, onShare, action, reducedMoti
           identity={<>
             <Txt variant="callout" numberOfLines={1} style={styles.text}>{label}</Txt>
             <Txt variant="caption" muted numberOfLines={1} style={styles.text}>{detail}</Txt>
-            {cachedAsOf ? <MarketAsOf asOf={cachedAsOf} cached /> : null}
           </>}
           quote={priceText ? <>
             <PriceFlash key={token.address} price={Number.isFinite(price) ? price : null} reducedMotion={reducedMotion} />
             <Txt variant="mono" numberOfLines={1} adjustsFontSizeToFit style={styles.number}>{priceText}</Txt>
+            {cachedAsOf ? <MarketAsOf asOf={cachedAsOf} cached />
+              : priceTime ? <Txt variant="caption" muted numberOfLines={1} adjustsFontSizeToFit style={styles.number}>{priceTime}</Txt> : null}
             {changeText ? (
               <Txt variant="caption" color={changeColor} numberOfLines={1} adjustsFontSizeToFit style={styles.number}>{changeText}</Txt>
             ) : null}

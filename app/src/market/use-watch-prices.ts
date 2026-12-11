@@ -4,6 +4,7 @@ import { isOffline, onNetworkChange } from "@/utils/network-state";
 import { normalizePriceAddresses, type MarketClient } from "./client";
 import type { MarketPriceEvent } from "./contracts";
 import { useMarketPrices, useMarketSession } from "./hooks";
+import { watchQuotes } from "./watch-quotes";
 
 const STREAM_RETRY_MS = 30_000;
 const MAX_STREAM_RETRY_MS = 120_000;
@@ -96,21 +97,13 @@ export function useWatchPrices(addresses: readonly string[], visible: boolean) {
   const live = active && feed?.client === client && feed.key === key ? feed : undefined;
   const streaming = !offline && !!live?.current;
   const quote = useMarketPrices(addresses, !streaming && active, active);
-  const prices = new Map<string, { priceUsd: string; change24hPct: string | null; cachedAsOf?: string }>();
-  const batch = quote.data;
-  if (batch) {
-    const cachedAsOf = batch.stale || quote.error || quote.isPaused || offline ? batch.asOf : undefined;
-    for (const price of batch.prices) prices.set(price.address, { ...price, cachedAsOf });
-  }
-  for (const { event } of live?.ticks.values() ?? []) {
-    const snapshot = prices.get(event.address);
-    if (!snapshot || !quote.data || event.at >= quote.data.asOf) {
-      prices.set(event.address, { priceUsd: event.priceUsd, change24hPct: snapshot?.change24hPct ?? null,
-        cachedAsOf: streaming ? undefined : event.at });
-    }
-  }
+  const { prices, changeAsOf } = watchQuotes(quote.data, live?.ticks.values() ?? [], {
+    snapshotUnavailable: !!quote.error || quote.isPaused || offline,
+    streamUnavailable: !streaming,
+  });
   return {
     prices,
+    changeAsOf,
     pending: active && quote.isPending,
     paused: !streaming && quote.isPaused,
     error: streaming ? null : quote.error,

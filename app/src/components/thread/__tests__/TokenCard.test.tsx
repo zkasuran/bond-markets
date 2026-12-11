@@ -24,6 +24,7 @@ import pricesJson from "../../../../../server/test/contracts/market-prices.json"
 import safetyJson from "../../../../../server/test/contracts/market-safety.json";
 import searchJson from "../../../../../server/test/contracts/market-search.json";
 import tokenJson from "../../../../../server/test/contracts/market-token.json";
+import { expectSingleMarketCredit } from "../../../../test/market-credit";
 
 const mockPush = jest.fn();
 jest.mock("@/protection/gate", () => ({ requireAuth: jest.fn(async () => ({ ok: true })) }));
@@ -132,17 +133,24 @@ it("keeps an unsigned card inert without requesting its quote", async () => {
 it.each(["light", "dark"])("renders the signed baseline and live market data in %s mode", async (scheme) => {
   mockScheme = scheme;
   jest.spyOn(Image, "getCachePathAsync").mockResolvedValue("/cache/jupiter.png");
-  fakeMarket();
+  const fake = fakeMarket();
+  const quoteAt = "2026-12-11T12:31:01.000Z";
+  fake.prices.mockResolvedValue({ ...prices, asOf: quoteAt, prices: [{ ...prices.prices[1], priceUsd: "0.000012345" }] });
+  fake.token.mockResolvedValue({ ...token, asOf: "2026-12-11T12:31:02.000Z" });
+  fake.safety.mockResolvedValue({ ...safety, address: snapshot.address, asOf: "2026-12-11T12:31:03.000Z" });
   const device = useBond.getState();
   const signed = { ...card(snapshot.address), author: device.identity! };
   signed.sig = signNode(signed, device.secretKey!);
   await openRoom([signed]);
   await showRows([0]);
-  await until(() => tree.root.findAllByType(Polyline).length > 0);
+  await until(() => tree.root.findAllByType(Polyline).length > 0 &&
+    tree.root.findAllByType(Text).some(({ props }) => props.children === "Safety: caution"));
   const out = tree.root.findAllByType(Text).map((n) => n.props.children);
   for (const value of ["$0.00001235", "Posted price $0.00001000", "Since posted +23.45%", "24h -4.67%",
     "Liquidity", "FDV", "24h volume", "$3.11M", "$1.31B", "$2.60M", "Top pool: JUP / SOL · meteora", "Safety: caution",
-    "2026-12-11 12:30:00 UTC", token.attribution.text, "Verified"]) expect(out).toContain(value);
+    "2026-12-11 12:30:00 UTC", "Quote as of 2026-12-11 12:31:01 UTC", "Token details as of 2026-12-11 12:31:02 UTC",
+    "Safety as of 2026-12-11 12:31:03 UTC", "Verified"]) expect(out).toContain(value);
+  expectSingleMarketCredit(tree.root.findByProps({ testID: "token-card" }));
   const textColor = (s: string) => StyleSheet.flatten(tree.root.findAllByType(Text).find((n) => n.props.children === s)!.props.style).color;
   expect(textColor("Since posted +23.45%")).toBe(scheme === "light" ? "#078A5C" : "#3BF0A6");
   expect(textColor("24h -4.67%")).toBe(scheme === "light" ? "#E0294A" : "#FF5C7A");

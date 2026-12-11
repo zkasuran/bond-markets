@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { Keyboard, Pressable, View } from "react-native";
 import { useRouter } from "expo-router";
 import { Txt } from "@/components/ui/Text";
-import { formatPriceUsd } from "@/market/format";
+import { formatMarketTime, formatPriceUsd } from "@/market/format";
 import { useMarketToken } from "@/market/hooks";
 import { MarketAsOf } from "@/market/MarketAsOf";
 import { PoweredByCoingecko } from "@/market/PoweredByCoingecko";
@@ -71,6 +71,7 @@ export function TokenCardOffer({ offer, roomId, parentId, sending, error }: {
           <Txt variant="mono" numberOfLines={2} style={{ fontVariant: ["tabular-nums"] }}>
             {`${snapshot.symbol} · ${formatPriceUsd(snapshot.snapshotPriceUsd)} · ${shortMiddle(snapshot.address)}`}
           </Txt>
+          <Txt variant="caption" muted>{`Quote as of ${formatMarketTime(snapshot.snapshotAt)}`}</Txt>
           <PoweredByCoingecko />
         </>
       ) : cachedQuote ? (

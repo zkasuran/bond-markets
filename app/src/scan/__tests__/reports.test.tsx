@@ -1,6 +1,7 @@
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import safety from "../../../../server/test/contracts/market-safety.json";
 import pnl from "../../../../server/test/contracts/market-wallet-pnl.json";
+import { expectSingleMarketCredit } from "../../../test/market-credit";
 import TokenScreen from "../../app/token/[address]";
 import WalletPnl from "../../app/pnl/[address]";
 import { makeAdapter } from "../../bridge/registry";
@@ -75,7 +76,7 @@ it("shows the scanned token’s safety reasons, verdict, data time and source", 
     expect(text).toContain(value);
   }
   expect(text).toContain(new Date(safety.asOf).toLocaleString());
-  expect(text).toContain(safety.attribution.text);
+  expectSingleMarketCredit(tree.root);
   act(() => tree.root.findByProps({ title: "View token details" }).props.onPress());
   expect(mockRouter.setParams).toHaveBeenCalledWith({ section: "details" });
 });
@@ -175,7 +176,7 @@ it("shows signed PnL totals only from the requested wallet and links back to tok
   expect(text).toContain(formatPriceUsd(pnl.totalRealizedPnlUsd));
   expect(text).toContain(formatPriceUsd(pnl.totalUnrealizedPnlUsd));
   expect(text).toContain("Cached as of");
-  expect(text).toContain(pnl.attribution.text);
+  expectSingleMarketCredit(tree.root);
   act(() => tree.root.findByProps({ title: "Check this address as a token" }).props.onPress());
   expect(mockRouter.replace).toHaveBeenCalledWith({ pathname: "/token/[address]", params: { address: pnl.address, section: "safety" } });
 });

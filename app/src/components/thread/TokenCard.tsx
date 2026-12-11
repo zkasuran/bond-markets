@@ -32,23 +32,43 @@ export const TokenCard = memo(function TokenCard({ payload, roomId, nodeId }: {
   const address = quote ? payload.address : null;
   const details = useMarketToken(address, !!quote);
   const safety = useMarketSafety(address, !!quote);
-  const token = details.data?.token;
+  const detail = details.data;
+  const report = safety.data;
+  const token = detail?.token;
   const price = quote?.price;
   const pool = token?.topPool;
-  const verdict = safety.data?.verdict;
+  const verdict = report?.verdict;
   const pending = !quote || quote.pending;
   const error = quote?.error ?? details.error ?? safety.error;
-  const needsRetry = quote && ((!pending && !price) || error || quote.stale || details.data?.stale || safety.data?.stale);
+  const needsRetry = quote && ((!pending && !price) || error || quote.stale || detail?.stale || report?.stale);
+  const savedSafety = report?.stale || safety.isError;
+  const savedDetail = detail?.stale || details.isError;
   const change = quote?.asOf && quote.asOf >= payload.snapshotAt ? priceChangePercent(price?.priceUsd, payload.snapshotPriceUsd) : null;
+  const detailChange = price?.change24hPct == null ? token?.change24hPct : null;
   const stats = [
-    ["Liquidity", formatCompactUsd(price?.liquidityUsd ?? token?.liquidityUsd)],
-    ["FDV", formatCompactUsd(token?.fdvUsd)],
-    ["24h volume", formatCompactUsd(price?.volume24hUsd ?? token?.volume24hUsd)],
-  ];
+    ["Liquidity", price?.liquidityUsd, token?.liquidityUsd],
+    ["FDV", null, token?.fdvUsd],
+    ["24h volume", price?.volume24hUsd, token?.volume24hUsd],
+  ] as const;
+
+  function renderStats(fromQuote: boolean) {
+    const rows = stats.filter(([, value]) => (value != null) === fromQuote);
+    return rows.length ? (
+      <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: space[3], rowGap: space[1] }}>
+        {rows.map(([label, value, fallback]) => (
+          <View key={label}>
+            <Txt variant="caption" muted>{label}</Txt>
+            <Txt variant="mono" style={figures}>{formatCompactUsd(value ?? fallback)}</Txt>
+          </View>
+        ))}
+      </View>
+    ) : null;
+  }
+
   return (
     <View style={{ gap: space[1] }}>
       {payload.body ? <Txt variant="body">{payload.body.length > MAX_BODY_CHARS ? `${payload.body.slice(0, MAX_BODY_CHARS)}…` : payload.body}</Txt> : null}
-      <View style={{ backgroundColor: c.surface, borderWidth: 1, borderColor: c.border, borderRadius: radius.lg, padding: space[3], gap: space[2] }}>
+      <View testID="token-card" style={{ backgroundColor: c.surface, borderWidth: 1, borderColor: c.border, borderRadius: radius.lg, padding: space[3], gap: space[2] }}>
         <Pressable
           accessibilityRole="link"
           accessibilityHint="Open token details"
@@ -60,47 +80,44 @@ export const TokenCard = memo(function TokenCard({ payload, roomId, nodeId }: {
             <TokenLogo key={token?.imageUrl} imageUrl={token?.imageUrl} symbol={payload.symbol} size={24} />
             <Txt variant="heading" numberOfLines={1} style={{ flexShrink: 1 }}>{payload.symbol}</Txt>
             <Txt variant="mono" muted>{shortMiddle(payload.address)}</Txt>
-            {verdict && verdict !== "unknown" ? (
+            {report && verdict && verdict !== "unknown" ? (
               <View style={{ paddingHorizontal: 6, borderRadius: radius.pill, backgroundColor: c.surfaceAlt }}>
                 <Txt variant="caption" color={verdict === "danger" ? c.tampered : verdict === "caution" ? c.warning : c.verified}>
-                  {`${safety.data?.stale || safety.isError ? "Last safety" : "Safety"}: ${verdict}`}
+                  {`${savedSafety ? "Last safety" : "Safety"}: ${verdict}`}
                 </Txt>
+                <MarketAsOf asOf={report.asOf} cached={savedSafety} label={savedSafety ? "Cached safety as of" : "Safety as of"} />
               </View>
-            ) : null}
+            ) : report && savedSafety ? <MarketAsOf asOf={report.asOf} cached label="Cached safety as of" /> : null}
           </View>
           <View>
             <Txt variant="label" muted>{quote?.stale ? (price ? "Last quote" : "Price unavailable") : "Live price"}</Txt>
             {pending ? <View accessibilityLabel="Loading price" style={{ width: "58%", height: 26, borderRadius: 4, backgroundColor: c.surfaceSunken }} />
               : <Txt variant="title" style={figures}>{formatPriceUsd(price?.priceUsd)}</Txt>}
-            {quote?.asOf && price ? <MarketAsOf asOf={quote.asOf} cached={quote.stale} /> : null}
           </View>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[2] }}>
             <PercentChange label="Since posted" value={change} />
-            <PercentChange label="24h" value={price?.change24hPct ?? token?.change24hPct ?? null} />
+            {detailChange == null ? <PercentChange label="24h" value={price?.change24hPct ?? null} /> : null}
           </View>
-          {payload.snapshotSpark ? <>
-            <Txt variant="caption" muted>Price during this move</Txt>
-            <Sparkline values={payload.snapshotSpark} />
-          </> : details.isPending ? <View accessibilityLabel="Loading price history" style={{ height: 32, borderRadius: 4, backgroundColor: c.surfaceAlt }} />
-            : <Sparkline values={token?.spark ?? NO_HISTORY} />}
-          <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: space[3], rowGap: space[1] }}>
-            {stats.map(([label, value]) => (
-              <View key={label}>
-                <Txt variant="caption" muted>{label}</Txt>
-                <Txt variant="mono" style={figures}>{value}</Txt>
-              </View>
-            ))}
-          </View>
+          {renderStats(true)}
+          {quote?.asOf && price ? <MarketAsOf asOf={quote.asOf} cached={quote.stale} label={quote.stale ? "Cached quote as of" : "Quote as of"} /> : null}
+          {detailChange != null ? <PercentChange label="24h" value={detailChange} /> : null}
+          {!payload.snapshotSpark && (details.isPending ? <View accessibilityLabel="Loading price history" style={{ height: 32, borderRadius: 4, backgroundColor: c.surfaceAlt }} />
+            : <Sparkline values={token?.spark ?? NO_HISTORY} />)}
+          {renderStats(false)}
           <Txt variant="caption" muted numberOfLines={2}>
             {`Top pool: ${pool ? [pool.name || shortMiddle(pool.address), pool.dex].filter(Boolean).join(" · ") : "N/A"}`}
           </Txt>
-          {details.data && (details.data.stale || details.error) ? <MarketAsOf asOf={details.data.asOf} cached /> : null}
-          {safety.data && (safety.data.stale || safety.error) ? <MarketAsOf asOf={safety.data.asOf} cached /> : null}
+          {detail ? <MarketAsOf asOf={detail.asOf} cached={savedDetail} label={savedDetail ? "Cached token details as of" : "Token details as of"} /> : null}
           <View style={{ paddingTop: space[2], borderTopWidth: 1, borderTopColor: c.border }}>
             <Txt variant="caption" style={figures}>{`Posted price ${formatPriceUsd(payload.snapshotPriceUsd)}`}</Txt>
             <Txt variant="caption" muted>{formatMarketTime(payload.snapshotAt)}</Txt>
+            {payload.snapshotSpark ? <>
+              <Txt variant="caption" muted>Price during this move</Txt>
+              <Sparkline values={payload.snapshotSpark} />
+            </> : null}
           </View>
         </Pressable>
+        <PoweredByCoingecko />
         <Txt variant="caption" color={c.brand} accessibilityRole="link" testID="open-token-card-safety"
           onPress={() => router.push(tokenSafetyRoute(payload.address, { roomId, parentId: nodeId }))}>Check token safety</Txt>
         {error ? <Txt variant="caption" color={c.warning} accessibilityLiveRegion="polite">{error.message}</Txt> : null}
@@ -110,7 +127,6 @@ export const TokenCard = memo(function TokenCard({ payload, roomId, nodeId }: {
           }}>Refresh market data</Txt>
         ) : null}
         <CallAction token={payload.address} symbol={payload.symbol} roomId={roomId} parentId={nodeId} />
-        <PoweredByCoingecko />
         <TokenAlertButton address={payload.address} roomId={roomId} name={payload.symbol} />
       </View>
     </View>

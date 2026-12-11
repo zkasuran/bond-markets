@@ -5,7 +5,7 @@ import * as Haptics from "expo-haptics";
 import * as Notifications from "expo-notifications";
 import * as SecureStore from "expo-secure-store";
 import { defineTask } from "expo-task-manager";
-import { AppState, Linking, Platform } from "react-native";
+import { AppState, Linking, Platform, Text } from "react-native";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { ulid } from "ulidx";
 import { bondGatewayBaseUrl, setFetchImpl } from "@/bridge/net";
@@ -14,6 +14,8 @@ import { generateKeypair } from "@/identity/keys";
 import { signNode } from "@/identity/sign";
 import { ALERT_KINDS, usesAlertWindow, type AlertKind } from "@/model/alert";
 import inboxContract from "../../../../server/test/contracts/alerts-inbox.json";
+import { expectSingleMarketCredit } from "../../../test/market-credit";
+import { formatMarketTime, formatPriceUsd } from "@/market/format";
 import "../background";
 import { AlertDeliveryHost } from "../AlertDeliveryHost";
 import { readAlertInbox, type AlertReceipt } from "../contracts";
@@ -230,3 +232,19 @@ it.each([null, {}, { identifier: "bond-alert:unknown" }, { identifier: `bond-ale
     await act(async () => tree.unmount());
   },
 );
+
+it("shows the measured price time and one credit in the foreground alert", async () => {
+  const { payload } = entry.node;
+  useAlertBanner.setState({ notice: entry.node });
+  let tree: ReactTestRenderer | undefined;
+  try {
+    await act(async () => { tree = create(<AlertDeliveryHost />); });
+    expect(tree!.root.findAllByType(Text).map(({ props }) => props.children)).toEqual(expect.arrayContaining([
+      `${payload.token.slice(0, 6)}…${payload.token.slice(-4)} · ${formatPriceUsd(payload.priceUsd)}`,
+      `As of ${formatMarketTime(payload.asOf)}`,
+    ]));
+    expectSingleMarketCredit(tree!.root);
+  } finally {
+    await act(async () => tree?.unmount());
+  }
+});

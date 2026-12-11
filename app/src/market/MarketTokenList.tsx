@@ -13,6 +13,8 @@ export interface MarketTokenSection {
   label: string;
   heading?: ReactNode;
   items: { key: string; token: MarketRowToken; cachedAsOf?: string }[];
+  timeLabel?: string;
+  reservePriceTime?: boolean;
   empty: string;
   pending?: boolean;
   skeletonCount?: number;
@@ -37,7 +39,7 @@ function toListSection({ items, pending, skeletonCount = 3, paused, error, ...se
 
 function SectionStatus({ section }: { section: ReturnType<typeof toListSection> }) {
   const { c, space, radius } = useTokens();
-  const { offline, error, cached, stale, asOf, refetch } = section;
+  const { offline, error, cached, stale, refetch } = section;
   const failed = offline || !!error;
   const needsRefresh = failed || stale;
 
@@ -57,7 +59,6 @@ function SectionStatus({ section }: { section: ReturnType<typeof toListSection> 
       ) : null}
       {!failed && section.data.length === 0 ? <Txt variant="caption" muted>{section.empty}</Txt> : null}
       {needsRefresh && cached ? <Txt variant="caption" color={c.warning}>Showing the last available quotes.</Txt> : null}
-      {needsRefresh && asOf ? <MarketAsOf asOf={asOf} cached /> : null}
       {needsRefresh && refetch ? (
         <Pressable
           accessibilityRole="button"
@@ -72,6 +73,16 @@ function SectionStatus({ section }: { section: ReturnType<typeof toListSection> 
   );
 }
 
+function SectionSource({ section }: { section: ReturnType<typeof toListSection> }) {
+  const { asOf, timeLabel, stale, offline, error } = section;
+  return (
+    <View>
+      {asOf ? <MarketAsOf asOf={asOf} label={timeLabel} cached={!!(stale || offline || error)} /> : null}
+      <PoweredByCoingecko />
+    </View>
+  );
+}
+
 /** Render search choices inside the onboarding form's existing scroll view. */
 export function InlineMarketTokenList({ section, renderRow }: {
   section: MarketTokenSection;
@@ -82,10 +93,10 @@ export function InlineMarketTokenList({ section, renderRow }: {
   return (
     <View style={{ gap: space[2] }}>
       <SectionStatus section={listSection} />
+      <SectionSource section={listSection} />
       {listSection.data.map(({ key, token }, index) => token
         ? renderRow(token, key)
-        : <MarketTokenSkeleton key={key} announce={index === 0} />)}
-      <PoweredByCoingecko />
+        : <MarketTokenSkeleton key={key} announce={index === 0} reservePriceTime={section.reservePriceTime} />)}
     </View>
   );
 }
@@ -103,16 +114,18 @@ export function MarketTokenList({ sections, header, footer, refreshing, onRefres
     <SectionList
       sections={sections.map((section) => "content" in section ? { ...section, data: [] } : toListSection(section))}
       keyExtractor={(item) => item.key}
-      renderItem={({ item, index }) => item.token ? renderToken(item.token, item.cachedAsOf) : <MarketTokenSkeleton announce={index === 0} />}
+      renderItem={({ item, index, section }) => item.token ? renderToken(item.token, item.cachedAsOf)
+        : <MarketTokenSkeleton announce={index === 0} reservePriceTime={"reservePriceTime" in section && section.reservePriceTime} />}
       renderSectionHeader={({ section }) => (
         <View style={{ gap: space[3], paddingBottom: section.heading ? space[2] : 0 }}>
           {section.heading}
-          {"content" in section ? section.content : <SectionStatus section={section} />}
+          {"content" in section ? section.content : <>
+            <SectionStatus section={section} />
+            <SectionSource section={section} />
+          </>}
         </View>
       )}
-      renderSectionFooter={({ section }) => (
-        <View style={{ paddingTop: space[2], paddingBottom: space[6] }}>{"content" in section ? null : <PoweredByCoingecko />}</View>
-      )}
+      renderSectionFooter={() => <View style={{ height: space[6] }} />}
       ListHeaderComponent={header}
       ListHeaderComponentStyle={{ paddingBottom: space[3] }}
       ListFooterComponent={footer}

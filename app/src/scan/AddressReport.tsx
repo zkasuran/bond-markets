@@ -37,13 +37,13 @@ export function AddressReport({ title, address, query, refreshTitle = "Refresh r
         {address && query.error ? (
           <Txt accessibilityLiveRegion="polite">{query.error.message}</Txt>
         ) : null}
-        {address ? children : null}
         {address && query.data ? (
           <View style={{ gap: space[1] }}>
             <Txt variant="caption" muted>{query.data.stale || query.error ? "Cached as of" : "As of"} {new Date(query.data.asOf).toLocaleString()}</Txt>
             <PoweredByCoingecko />
           </View>
         ) : null}
+        {address ? children : null}
         {address && (query.error || query.data?.stale) ? (
           <Button title={query.error ? "Retry report" : refreshTitle} variant="secondary"
             loading={query.isFetching} onPress={() => void query.refetch()} />

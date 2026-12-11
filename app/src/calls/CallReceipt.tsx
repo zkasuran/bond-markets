@@ -2,7 +2,7 @@ import { Linking, Pressable, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Card } from "@/components/ui/Card";
 import { Txt } from "@/components/ui/Text";
-import { formatPriceUsd } from "@/market/format";
+import { formatMarketTime, formatPriceUsd } from "@/market/format";
 import { PoweredByCoingecko } from "@/market/PoweredByCoingecko";
 import { callClusterLabel, type CallAnchor, type CallNodePayload } from "@/model/call";
 import type { Identity } from "@/model/node";
@@ -35,7 +35,6 @@ export function CallReceipt({ payload, author }: { payload: CallNodePayload; aut
   const direction = call.direction === "up" ? "Up" : "Down";
   const directionColor = call.direction === "up" ? c.verified : c.tampered;
   const mint = `${call.token.slice(0, 6)}…${call.token.slice(-4)}`;
-  const at = verified ? new Date(verified.blockTime * 1_000).toISOString() : call.entryAt;
   return (
     <Card style={{ gap: space[2] }}>
       <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space[2] }}>
@@ -50,7 +49,13 @@ export function CallReceipt({ payload, author }: { payload: CallNodePayload; aut
       <Txt variant="callout" style={{ fontVariant: ["tabular-nums"] }}>
         {`${verified ? "Entry price" : "Quoted price"} ${formatPriceUsd(verified?.entry.priceUsd ?? call.entryPriceUsd)}`}
       </Txt>
-      <Txt variant="caption" muted>{`${at.slice(0, 19).replace("T", " ")} UTC`}</Txt>
+      <Txt variant="caption" muted>{verified
+        ? `${verified.entry.tf} candle at ${formatMarketTime(verified.entry.at)}`
+        : `Quote as of ${formatMarketTime(call.entryAt)}`}</Txt>
+      <PoweredByCoingecko />
+      {verified ? (
+        <Txt variant="caption" muted>{`Solana block time ${formatMarketTime(new Date(verified.blockTime * 1_000).toISOString())}`}</Txt>
+      ) : null}
       {note ? <Txt variant="body">{note}</Txt> : null}
       {rejected ? <Txt variant="caption" color={c.tampered}>{rejected.message}</Txt> : null}
       {!verified && !rejected ? <>
@@ -63,7 +68,6 @@ export function CallReceipt({ payload, author }: { payload: CallNodePayload; aut
       </> : null}
       <CallExplorerLink signature={payload.signature} cluster={payload.cluster} />
       {verified && member?.seekerAttestation && <SeekerStanding call={call} author={member} />}
-      <PoweredByCoingecko />
     </Card>
   );
 }

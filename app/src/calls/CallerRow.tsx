@@ -4,8 +4,8 @@ import { Avatar } from "@/components/ui/Avatar";
 import { Pill } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
 import { Txt } from "@/components/ui/Text";
-import { formatPriceUsd, formatSignedPercent } from "@/market/format";
-import { figures, quoteTime } from "@/market/token-detail/TokenDataBlock";
+import { formatMarketTime, formatPriceUsd, formatSignedPercent } from "@/market/format";
+import { figures } from "@/market/token-detail/TokenDataBlock";
 import type { Identity } from "@/model/node";
 import { useTokens } from "@/theme";
 import { ellipsify } from "@/utils/ellipsify";
@@ -43,10 +43,10 @@ function CallResult({ row, symbol }: { row: ScoredCall; symbol?: string }) {
         <Metric label={exit || awaitingClose ? "Close" : "Now"} value={formatPriceUsd(exit?.priceUsd ?? currentPriceUsd, undefined, 6)} />
         <Metric label={exit ? "Final return" : "Return so far"} value={returnPct === null ? "Pending" : formatSignedPercent(returnPct)} change={returnPct} />
       </View>
-      <Txt variant="caption" muted>{`Horizon: ${quoteTime(row.resolvesAt)}`}</Txt>
+      <Txt variant="caption" muted>{`Horizon: ${formatMarketTime(row.resolvesAt)}`}</Txt>
       {row.priceAsOf ? (
         <Txt variant="caption" color={row.stale ? c.warning : c.textMuted}>
-          {`${row.stale ? "Last available price" : "Price as of"}: ${quoteTime(row.priceAsOf)}`}
+          {`${row.stale ? "Last available price" : "Price as of"}: ${formatMarketTime(row.priceAsOf)}`}
         </Txt>
       ) : <Txt variant="caption" muted>{awaitingClose ? "Waiting for the horizon price." : "Pull to refresh the price."}</Txt>}
       <CallExplorerLink signature={row.signature} cluster={row.cluster} />

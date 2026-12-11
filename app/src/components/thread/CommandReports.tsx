@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/Button";
 import { Txt } from "@/components/ui/Text";
 import { useMarketSafety, useMarketToken, useMarketWalletPnl } from "@/market/hooks";
 import { SafetyReport, TokenQuote } from "@/market/token-detail/TokenDetail";
-import { quoteTime, TokenDataBlock, TokenSkeleton } from "@/market/token-detail/TokenDataBlock";
+import { TokenDataBlock, TokenSkeleton } from "@/market/token-detail/TokenDataBlock";
 import { loadBinding } from "@/solana/binding";
 import { useBond } from "@/state/store";
 import { useTokens } from "@/theme";
@@ -76,7 +76,6 @@ export function WalletPnlCommand({ onClose }: { onClose: () => void }) {
                   {`${label}: ${amount.startsWith("-") ? "" : "+"}${amount} USD`}
                 </Txt>
               ))}
-              <Txt variant="caption" muted>{`As of ${quoteTime(data.asOf)}`}</Txt>
             </>
           )}</TokenDataBlock>
           <Button title="View wallet report" onPress={() => {

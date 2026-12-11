@@ -44,14 +44,14 @@ export function SkrMarketCard({ quote }: { quote: ReturnType<typeof useMarketTok
           ))}
         </View>
       ) : null}
-      {data && (data.stale || error || isPaused) ? <MarketAsOf asOf={data.asOf} cached /> : null}
+      {data ? <MarketAsOf asOf={data.asOf} cached={data.stale || !!error || isPaused} /> : null}
+      <PoweredByCoingecko />
       {error || data?.stale || isPaused ? (
         <View style={{ gap: space[1] }}>
           {error ? <Txt variant="caption" color={c.tampered} accessibilityRole="alert">{error.message}</Txt> : null}
           <Button title="Retry SKR quote" variant="ghost" loading={isFetching} onPress={() => void refetch()} />
         </View>
       ) : null}
-      <PoweredByCoingecko />
       <Button title="View SKR details" variant="secondary" onPress={() => router.push({ pathname: "/token/[address]", params: { address: SKR_MINT } })} />
     </Card>
   );

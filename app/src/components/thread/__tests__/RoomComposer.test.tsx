@@ -1,15 +1,19 @@
 import { environmentManager, notifyManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Text, TextInput } from "react-native";
-import { act, create, type ReactTestRenderer } from "react-test-renderer";
+import { act, create, type ReactTestRenderer, type ReactTestInstance } from "react-test-renderer";
 import RoomScreen from "@/app/room/[roomId]/index";
 import { bondGatewayBaseUrl, setFetchImpl } from "@/bridge/net";
 import { invalidateSession } from "@/bridge/session";
+import { CallSheet } from "@/calls/CallSheet";
 import { Button } from "@/components/ui/Button";
 import { generateKeypair } from "@/identity/keys";
 import { verifyNode } from "@/identity/sign";
+import { formatMarketTime } from "@/market/format";
 import { useBond } from "@/state/store";
 import { MemoryStorage } from "@/store/memory";
 import { Composer } from "../Composer";
+import { TokenCommandReport, WalletPnlCommand } from "../CommandReports";
+import { TokenChoices } from "../TokenSuggestions";
 import fiat from "../../../../../server/test/contracts/market-fiat.json";
 import pnl from "../../../../../server/test/contracts/market-wallet-pnl.json";
 import prices from "../../../../../server/test/contracts/market-prices.json";
@@ -17,6 +21,7 @@ import safety from "../../../../../server/test/contracts/market-safety.json";
 import search from "../../../../../server/test/contracts/market-search.json";
 import quote from "../../../../../server/test/contracts/market-token.json";
 import trending from "../../../../../server/test/contracts/market-trending.json";
+import { expectSingleMarketCredit } from "../../../../test/market-credit";
 
 const mockRoom = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
 const mockRouter = { push: jest.fn() };
@@ -59,7 +64,10 @@ beforeEach(async () => {
     requests.push(`${init?.method} ${path}`);
     if (path.startsWith("/market/search?")) return Response.json({ ...search, results });
     if (path === "/market/trending") return Response.json(trending);
-    if (path.startsWith("/market/prices?")) return Response.json(prices);
+    if (path.startsWith("/market/prices?")) {
+      const mints = new URL(url).searchParams.get("addresses")?.split(",") ?? [];
+      return Response.json({ ...prices, prices: prices.prices.filter(({ address }) => mints.includes(address)) });
+    }
     if (path.startsWith("/market/fiat?")) return Response.json(fiat);
     if (path === `/market/wallet/${pnl.address}/pnl`) return Response.json(pnl);
     if (path === `/market/token/${safety.address}/safety`) return Response.json(safety);
@@ -86,6 +94,12 @@ const input = () => tree.root.findByType(Composer).findByType(TextInput);
 const sendButton = () => tree.root.findAllByProps({ testID: "composer-send" })[0];
 const control = (label: string) => tree.root.findAllByProps({ accessibilityLabel: label })[0];
 const text = () => tree.root.findAllByType(Text).flatMap(({ props }) => props.children).join(" ");
+function expectTimedCredit(block: ReactTestInstance, asOf: string) {
+  const time = formatMarketTime(asOf);
+  const labels = block.findAllByType(Text).flatMap(({ props }) => props.children);
+  expect(labels.filter((label) => typeof label === "string" && label.includes(time))).toHaveLength(1);
+  expectSingleMarketCredit(block);
+}
 async function edit(body: string) { await act(async () => input().props.onChangeText(body)); }
 async function send() { await act(async () => { await sendButton().props.onPress(); }); }
 async function tap(label: string) { await act(async () => control(label).props.onPress()); }
@@ -104,6 +118,7 @@ it("debounces search and signs the selected mint even when another token uses it
   expect(requests).toEqual(["GET /market/search?q=JUP"]);
   expect(sendButton().props.disabled).toBe(true);
   expect(control(`Choose JUP ${alt.address}`)).toBeDefined();
+  expectTimedCredit(tree.root.findByType(TokenChoices), search.asOf);
   await tap(`Choose JUP ${mint}`);
   expect(input().props.value).toBe("Watching $JUP ");
   await edit("Watching $JUP now");
@@ -121,6 +136,7 @@ it("shows trending mints on bare $ and restores @mention completion as the draft
   await advance(300);
   const first = trending.pools[0].baseToken;
   expect(control(`Choose ${first.symbol} ${first.address}`)).toBeDefined();
+  expectTimedCredit(tree.root.findByType(TokenChoices), trending.asOf);
   await edit("Ask @sc");
   expect(control("Token suggestions")).toBeUndefined();
   await tap("Address Scout, @scout");
@@ -158,7 +174,7 @@ it("resolves the price command by exact symbol and opens the quote in its source
   await send();
   await advance(300);
   expect(text()).toContain(quote.token.name);
-  expect(text()).toContain(quote.attribution.text);
+  expectTimedCredit(tree.root.findByType(TokenCommandReport), quote.asOf);
   await act(async () => tree.root.findByProps({ title: "Show token card" }).props.onPress());
   expect(mockRouter.push).toHaveBeenCalledWith({ pathname: "/token/[address]", params: { address: mint, roomId: mockRoom, section: "details" } });
   expect(post).not.toHaveBeenCalled();
@@ -168,6 +184,7 @@ it("opens a mint's safety reasons from its share link", async () => {
   await edit(`/safety solscan.io/token/${safety.address}`);
   await send();
   expect(text()).toContain(safety.reasons[0].text);
+  expectTimedCredit(tree.root.findByType(TokenCommandReport), safety.asOf);
   expect(requests).toEqual([`GET /market/token/${safety.address}/safety`]);
   expect(post).not.toHaveBeenCalled();
 });
@@ -178,11 +195,13 @@ it("asks which mint a duplicate ticker means before opening the native call shee
   await send();
   await advance(300);
   expect(control("Down")).toBeUndefined();
+  expectTimedCredit(tree.root.findByType(TokenChoices), search.asOf);
   await tap(`Choose JUP ${mint}`);
   expect(control("Down").props.accessibilityState.checked).toBe(true);
   expect(control("7d").props.accessibilityState.checked).toBe(true);
   expect(control("Up").props.accessibilityState.checked).toBe(false);
   expect(requests).toContain(`GET /market/prices?addresses=${mint}`);
+  expectTimedCredit(tree.root.findByType(CallSheet), prices.asOf);
   expect(post).not.toHaveBeenCalled();
 });
 
@@ -238,6 +257,7 @@ it("reads PnL for the bound wallet only after opening the command", async () => 
   expect(requests).toEqual([`GET /market/wallet/${pnl.address}/pnl`]);
   expect(text()).toContain(pnl.totalRealizedPnlUsd);
   expect(text()).toContain(pnl.totalUnrealizedPnlUsd);
+  expectTimedCredit(tree.root.findByType(WalletPnlCommand), pnl.asOf);
   await act(async () => tree.root.findByProps({ title: "View wallet report" }).props.onPress());
   expect(mockRouter.push).toHaveBeenCalledWith({ pathname: "/pnl/[address]", params: { address: pnl.address } });
   expect(post).not.toHaveBeenCalled();

@@ -38,5 +38,5 @@ export function useTokenLookup(reference?: TokenReference) {
   let hint = query.error?.message;
   if (!hint && matches.length > 1) hint = `Several mints use $${symbol}. Choose a mint or paste its address.`;
   if (!hint && reference && !mint && query.isSuccess) hint = "Token not found. Check the symbol or mint.";
-  return { mint, matches, hint, retry: () => void query.refetch() };
+  return { mint, matches, matchAsOf: search.data?.asOf, hint, retry: () => void query.refetch() };
 }

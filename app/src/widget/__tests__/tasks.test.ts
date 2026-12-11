@@ -47,7 +47,9 @@ it("shares a batch across added, updated or resized widgets and builds working n
         { uri: "bondmarkets://markets" }, { uri: `bondmarkets://token/${jup.address}` },
         { uri: `bondmarkets://token/${bonk.address}` }, { uri: MARKET_ATTRIBUTION.url },
       ]);
-      expect(view).toContainEqual(expect.objectContaining({ text: MARKET_ATTRIBUTION.text, clickAction: "OPEN_URI" }));
+      expect(view.filter((p) => p.text === MARKET_ATTRIBUTION.text)).toEqual([
+        expect.objectContaining({ clickAction: "OPEN_URI", clickActionData: { uri: MARKET_ATTRIBUTION.url } }),
+      ]);
     }
   }
   await widgetTaskHandler(event("WIDGET_UPDATE"));
