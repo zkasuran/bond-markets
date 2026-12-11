@@ -121,6 +121,7 @@ it.each(["light", "dark"])("renders the signed baseline and live market data in 
   expect(textColor("Since posted +23.45%")).toBe(scheme === "light" ? "#078A5C" : "#3BF0A6");
   expect(textColor("24h -4.67%")).toBe(scheme === "light" ? "#E0294A" : "#FF5C7A");
   expect(tree.root.findByType(Polyline).props.points.split(" ")).toHaveLength(token.token.spark.length);
+  expect(tree.root.findAllByProps({ testID: "set-price-alert" }).length).toBeGreaterThan(0);
   await act(async () => tree.root.findAllByProps({ testID: "open-token-card" })[0].props.onPress());
   expect(mockPush).toHaveBeenCalledWith({ pathname: "/token/[address]", params: { address: snapshot.address, room: mockRoom } });
 });

@@ -54,7 +54,8 @@ async function activateNotifications(reason: "first-create" | "explicit"): Promi
   await ensureChannel();
   let access = await getAlertNotificationAccess();
   if (access === "prompt") {
-    const { default: storage } = await import("@react-native-async-storage/async-storage");
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { default: storage }: typeof import("@react-native-async-storage/async-storage") = require("@react-native-async-storage/async-storage");
     if (reason === "explicit" || await storage.getItem(PROMPTED) === null) {
       await storage.setItem(PROMPTED, "1");
       access = await accessFor(await Notifications.requestPermissionsAsync({

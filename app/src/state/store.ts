@@ -904,7 +904,8 @@ export const useBond = create<BondState>((set, get) => ({
         const fresh = await storage.nodesForRoom(roomId);
         set((s) => ({ nodes: { ...s.nodes, [roomId]: fresh } }));
         if (node.type === "alert" && identity && node.sig && fresh.some((stored) => stored.id === node.id && stored.sig?.sig === node.sig?.sig)) {
-          const { receiveSyncedAlert } = await import("../alerts/runtime");
+          // eslint-disable-next-line @typescript-eslint/no-require-imports
+          const { receiveSyncedAlert }: typeof import("../alerts/runtime") = require("../alerts/runtime");
           await receiveSyncedAlert(node, identity.did, cfg.baseUrl);
         }
       },

@@ -104,7 +104,7 @@ function RoomAlerts({ room, token }: { room: Room; token: string }) {
       <Txt variant="caption" muted>Bond posts a signed receipt in this room when the condition is met.</Txt>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[2] }}>
         {ALERT_KINDS.map((choice) => (
-          <Pressable key={choice} accessibilityRole="radio" accessibilityState={{ checked: choice === kind }}
+          <Pressable key={choice} accessibilityRole="radio" accessibilityLabel={kindLabel[choice]} accessibilityState={{ checked: choice === kind }}
             disabled={busy !== null} onPress={() => setKind(choice)}
             style={{ backgroundColor: choice === kind ? c.brandSoft : c.surfaceAlt, borderRadius: radius.pill,
               borderColor: choice === kind ? c.brand : c.border, borderWidth: 1, paddingHorizontal: space[3], paddingVertical: space[2] }}>
