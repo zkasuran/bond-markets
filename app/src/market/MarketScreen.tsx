@@ -1,6 +1,7 @@
 import { useIsFocused, useRouter } from "expo-router";
-import { useState } from "react";
-import { ScrollView, View } from "react-native";
+import { onlineManager } from "@tanstack/react-query";
+import { useRef, useState } from "react";
+import { View } from "react-native";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Screen } from "@/components/ui/Screen";
@@ -9,11 +10,12 @@ import { ScanButton } from "@/scan/ScanButton";
 import { useBond } from "@/state/store";
 import { watchSymbol } from "@/model/watch";
 import { useTokens } from "@/theme";
-import { MarketSearch } from "./MarketSearch";
-import { MarketTokenList } from "./MarketTokenList";
+import { MarketSearch, useMarketTabSearch } from "./MarketSearch";
+import { MarketTokenList, type MarketTokenSection } from "./MarketTokenList";
 import { marketTokenLabel, MarketTokenRow, type MarketRowToken } from "./MarketTokenRow";
-import { MarketDiscovery } from "./MarketDiscovery";
+import { MarketDiscovery, useMarketDiscovery } from "./MarketDiscovery";
 import { ShareTokenSheet } from "./ShareTokenSheet";
+import { useMarketReduceMotion } from "./use-market-reduce-motion";
 import { useWatchPrices } from "./use-watch-prices";
 
 export default function MarketScreen() {
@@ -24,14 +26,33 @@ export default function MarketScreen() {
   const setWatch = useBond((s) => s.setPersonalWatch);
   const [shared, setShared] = useState<MarketRowToken>();
   const [watchError, setWatchError] = useState<string>();
+  const [refreshing, setRefreshing] = useState(false);
+  const refreshInFlight = useRef(false);
   const mints = watched.map(({ address }) => address);
   const quotes = useWatchPrices(mints, focused);
+  const search = useMarketTabSearch();
+  const discovery = useMarketDiscovery();
+  const reducedMotion = useMarketReduceMotion();
+  const paused = quotes.paused || search.query.isPaused || discovery.query.isPaused;
 
-  function renderRow(token: MarketRowToken, key: string) {
+  async function refresh() {
+    if (refreshInFlight.current || !onlineManager.isOnline()) return;
+    refreshInFlight.current = true;
+    setRefreshing(true);
+    const options = { cancelRefetch: false };
+    try {
+      await Promise.all([quotes.refetch?.(options), search.refetch?.(options), discovery.query.refetch(options)]);
+    } finally {
+      refreshInFlight.current = false;
+      setRefreshing(false);
+    }
+  }
+
+  function renderRow(token: MarketRowToken) {
     const saved = mints.includes(token.address);
     const label = marketTokenLabel(token);
     return (
-      <MarketTokenRow key={key} token={token} onShare={setShared} action={{
+      <MarketTokenRow token={token} onShare={setShared} reducedMotion={reducedMotion || !focused} action={{
         icon: saved ? "star" : "star-outline",
         label: saved ? `Remove ${label} from your watchlist` : `Add ${label} to your watchlist`,
         onPress: () => {
@@ -46,39 +67,82 @@ export default function MarketScreen() {
     );
   }
 
-  return (
-    <Screen edges={["top"]}>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space[4], paddingBottom: space[8], gap: space[6] }}>
-        <View style={{ gap: space[1] }}>
-          <Txt variant="label" color={c.brand}>Solana markets</Txt>
-          <Txt variant="display" accessibilityRole="header">Market</Txt>
-          <Txt variant="body" muted>Track your tokens and bring fresh prices into a room.</Txt>
-        </View>
-        <MarketSearch renderRow={renderRow} />
+  const sections: MarketTokenSection[] = [];
+  if (search.term) {
+    sections.push({
+      key: "search",
+      label: "token search",
+      items: search.items,
+      pending: search.pending,
+      paused: search.query.isPaused,
+      error: search.query.error,
+      cached: search.items.length > 0,
+      stale: search.query.data?.stale,
+      refetch: search.refetch,
+      empty: "No tokens match. Try a different symbol or paste a mint.",
+    });
+  }
+  sections.push({
+    key: "watchlist",
+    label: "watchlist quotes",
+    heading: (
+      <View style={{ gap: space[6] }}>
         <Card glow="brand" style={{ gap: space[3] }}>
           <Txt variant="heading">Check a token before you share it</Txt>
           <Txt muted>Scan a token for its safety report or a wallet to see its PnL.</Txt>
           <ScanButton />
         </Card>
-        <View style={{ gap: space[3] }}>
+        <View style={{ gap: space[2] }}>
           <Txt variant="title" accessibilityRole="header">Your watchlist</Txt>
           {watchError ? <Txt variant="caption" color={c.tampered} accessibilityRole="alert">{watchError}</Txt> : null}
-          {quotes.stale ? <Txt variant="caption" color={c.warning}>Showing the last available quotes.</Txt> : null}
-          <MarketTokenList
-            empty="Star a token from search or Discover to watch it here."
-            pending={focused && watched.length > 0 && quotes.pending && quotes.prices.size === 0}
-            error={quotes.error}
-            retry={() => void quotes.refetch()}
-          >
-            {watched.map((token) => {
-              const quote = quotes.prices.get(token.address);
-              return renderRow({ ...token, priceUsd: quote?.priceUsd ?? null, change24hPct: quote?.change24hPct }, token.address);
-            })}
-          </MarketTokenList>
         </View>
-        <MarketDiscovery renderRow={renderRow} />
-        <Button title="Browse the Skills Market" variant="secondary" onPress={() => router.push("/market")} />
-      </ScrollView>
+      </View>
+    ),
+    items: watched.map((token) => {
+      const quote = quotes.prices.get(token.address);
+      return { key: token.address, token: { ...token, priceUsd: quote?.priceUsd ?? null, change24hPct: quote?.change24hPct } };
+    }),
+    pending: watched.length > 0 && quotes.pending && quotes.prices.size === 0,
+    skeletonCount: watched.length,
+    paused: quotes.paused,
+    error: quotes.error,
+    cached: quotes.prices.size > 0,
+    stale: quotes.stale,
+    refetch: quotes.refetch,
+    empty: "Star a token from search or Discover to watch it here.",
+  }, {
+    key: "discover",
+    label: "Discover",
+    heading: <MarketDiscovery {...discovery.controls} />,
+    items: discovery.items,
+    pending: discovery.query.isPending,
+    paused: discovery.query.isPaused,
+    error: discovery.query.error,
+    cached: discovery.items.length > 0,
+    stale: discovery.query.data?.stale,
+    refetch: discovery.query.refetch,
+    empty: "No pools to show. Try another list.",
+  });
+
+  return (
+    <Screen edges={["top"]}>
+      <MarketTokenList
+        sections={sections}
+        renderToken={renderRow}
+        refreshing={refreshing && !paused}
+        onRefresh={() => void refresh()}
+        header={(
+          <View style={{ gap: space[4] }}>
+            <View style={{ gap: space[1] }}>
+              <Txt variant="label" color={c.brand}>Solana markets</Txt>
+              <Txt variant="display" accessibilityRole="header">Market</Txt>
+              <Txt variant="body" muted>Track your tokens and bring fresh prices into a room.</Txt>
+            </View>
+            <MarketSearch value={search.input} onChangeText={search.setInput} />
+          </View>
+        )}
+        footer={<Button title="Browse the Skills Market" variant="secondary" onPress={() => router.push("/market")} />}
+      />
       {shared ? <ShareTokenSheet token={shared} onClose={() => setShared(undefined)} /> : null}
     </Screen>
   );

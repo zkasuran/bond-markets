@@ -75,7 +75,7 @@ export function useWatchPrices(addresses: readonly string[], visible: boolean) {
   }, [active, client, key]);
 
   const live = active && feed?.client === client && feed.key === key ? feed : undefined;
-  const quote = useMarketPrices(active ? addresses : [], !live?.current);
+  const quote = useMarketPrices(addresses, !live?.current, active);
   const prices = new Map<string, { priceUsd: string; change24hPct: string | null }>();
   for (const price of quote.data?.prices ?? []) prices.set(price.address, price);
   for (const { event } of live?.ticks.values() ?? []) {
@@ -86,9 +86,10 @@ export function useWatchPrices(addresses: readonly string[], visible: boolean) {
   }
   return {
     prices,
-    pending: quote.isPending,
+    pending: active && quote.isPending,
+    paused: !live?.current && quote.isPaused,
     error: live?.current ? null : quote.error,
-    stale: !live?.current && !!quote.data && (quote.data.stale || quote.isError),
-    refetch: quote.refetch,
+    stale: !live?.current && prices.size > 0 && (quote.data?.stale || quote.isError),
+    refetch: active ? quote.refetch : undefined,
   };
 }

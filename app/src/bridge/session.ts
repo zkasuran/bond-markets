@@ -15,6 +15,8 @@ export interface SessionSigner {
   secretKey: Uint8Array;
 }
 
+export class SessionTransportError extends Error {}
+
 /** The exact bytes the server verifies. Must match server/src/session.ts sessionMessageBytes. */
 export function sessionMessage(did: string, challenge: string): Uint8Array {
   return new TextEncoder().encode(["Bond session v1", `did: ${did}`, `challenge: ${challenge}`].join("\n"));
@@ -37,16 +39,23 @@ export function invalidateSession(rejectedToken?: string): void {
 
 async function mint(baseUrl: string, signer: SessionSigner): Promise<string | undefined> {
   const f = getStreamingFetch();
+  const send: typeof f = async (url, init) => {
+    try {
+      return await f(url, init);
+    } catch {
+      throw new SessionTransportError();
+    }
+  };
   const controller = new AbortController();
   const { signal } = controller;
   const timer = setTimeout(() => controller.abort(), MINT_TIMEOUT_MS);
   try {
-    const ch = await f(joinUrl(baseUrl, "session/challenge"), { method: "GET", signal });
+    const ch = await send(joinUrl(baseUrl, "session/challenge"), { method: "GET", signal });
     if (!ch.ok) return undefined;
     const { challenge } = (await ch.json()) as { challenge?: unknown };
     if (signal.aborted || typeof challenge !== "string") return undefined;
     const signature = base64urlnopad.encode(signBytes(sessionMessage(signer.did, challenge), signer.secretKey));
-    const res = await f(joinUrl(baseUrl, "session"), {
+    const res = await send(joinUrl(baseUrl, "session"), {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ did: signer.did, challenge, signature }),
@@ -67,7 +76,12 @@ async function mint(baseUrl: string, signer: SessionSigner): Promise<string | un
  * when there is no identity yet or the gateway is unreachable, so the caller sends no
  * credential and the server answers 401, which fails closed.
  */
-export async function sessionToken(
+export function sessionToken(baseUrl: string, signer: SessionSigner | null, now?: number): Promise<string | undefined> {
+  return requestSessionToken(baseUrl, signer, now).catch(() => undefined);
+}
+
+/** Share the same session while letting callers distinguish a transport failure from an HTTP rejection. */
+export async function requestSessionToken(
   baseUrl: string,
   signer: SessionSigner | null,
   now: number = Date.now(),
@@ -85,9 +99,7 @@ export async function sessionToken(
   const key = JSON.stringify([baseUrl, signer.did]);
   const pending = inflight.get(key);
   if (pending) return pending;
-  const next = mint(baseUrl, signer)
-    .catch(() => undefined)
-    .finally(() => { inflight.delete(key); });
+  const next = mint(baseUrl, signer).finally(() => { inflight.delete(key); });
   inflight.set(key, next);
   return next;
 }

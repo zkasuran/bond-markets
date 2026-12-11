@@ -1,5 +1,5 @@
 import { allowBearer, bondGatewayBaseUrl, getStreamingFetch, joinUrl } from "../bridge/net";
-import { invalidateSession, sessionToken, type SessionSigner } from "../bridge/session";
+import { invalidateSession, requestSessionToken, SessionTransportError, type SessionSigner } from "../bridge/session";
 import { parseSSE, streamBytes } from "../bridge/sse";
 import {
   InvalidMarketResponse,
@@ -156,12 +156,15 @@ export function createMarketClient({ signer, baseUrl = bondGatewayBaseUrl() }: M
       });
     };
 
-    let token = await sessionToken(gateway, signer);
+    const authenticate = () => requestSessionToken(gateway, signer).catch((error: unknown) => {
+      throw new MarketClientError(error instanceof SessionTransportError ? "network" : "session");
+    });
+    let token = await authenticate();
     let response = await send(token);
     if (response.status === 401) {
       cancelBody(response.body);
       invalidateSession(token);
-      token = await sessionToken(gateway, signer);
+      token = await authenticate();
       response = await send(token);
     }
     if (!response.ok || signal.aborted) {

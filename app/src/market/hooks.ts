@@ -40,14 +40,14 @@ function useMarketQuery<T>(key: readonly unknown[], staleTime: number, load: Mar
   return useQuery({ ...marketOptions(useMarketSession(), key, staleTime, load, enabled), refetchInterval: poll ? staleTime : false });
 }
 
-function priceOptions(session: MarketSession, sorted: string[]) {
-  const enabled = sorted.length > 0 && sorted.length <= MAX_PRICE_ADDRESSES && sorted.every(isSolanaAddress);
-  return marketOptions(session, ["prices", sorted], PRICE_FRESH_MS, (client, signal) => client.prices(sorted, signal), enabled);
+function priceOptions(session: MarketSession, sorted: string[], enabled = true) {
+  const validAddresses = sorted.length > 0 && sorted.length <= MAX_PRICE_ADDRESSES && sorted.every(isSolanaAddress);
+  return marketOptions(session, ["prices", sorted], PRICE_FRESH_MS, (client, signal) => client.prices(sorted, signal), enabled && validAddresses);
 }
 
-export function useMarketPrices(addresses: readonly string[], poll = false) {
+export function useMarketPrices(addresses: readonly string[], poll = false, enabled = true) {
   return useQuery({
-    ...priceOptions(useMarketSession(), normalizePriceAddresses(addresses)),
+    ...priceOptions(useMarketSession(), normalizePriceAddresses(addresses), enabled),
     refetchInterval: poll ? PRICE_FRESH_MS : false,
   });
 }
