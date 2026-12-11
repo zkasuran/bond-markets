@@ -194,6 +194,13 @@ export const readMarketSearch = object({ ...meta, results: array(readSearchResul
 export const readMarketSafety = object({
   ...meta, address, symbol: nullableText, verdict: safetyLevel, reasons: array(readSafetyReason, 32), facts: readSafetyFacts,
 });
+export const readMarketWalletPnl = object({
+  ...meta, address, totalRealizedPnlUsd: decimal, totalUnrealizedPnlUsd: decimal, totalTokens: number, tokensRanked: number,
+  topTokens: array(object({
+    address, symbol: nullableText, realizedPnlUsd: decimal, unrealizedPnlUsd: nullableDecimal,
+    averageBuyPriceUsd: nullableDecimal, averageSellPriceUsd: nullableDecimal,
+  }), 10),
+});
 export const readMarketPools = object({ ...meta, pools });
 export const readMarketScreen = object({ ...meta, preset: literal(...MARKET_SCREEN_PRESETS), pools });
 export const readMarketStocks = object({ ...meta, stocks: array(readStock, 100) });

@@ -249,6 +249,7 @@ export default function RoomScreen() {
 
         <Composer
           key={rid}
+          roomId={rid}
           agents={agents}
           replyingTo={replyTo}
           onCancelReply={() => setReplyTo(null)}
