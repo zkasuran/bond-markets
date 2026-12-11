@@ -1,4 +1,5 @@
-import type { AgentProfile } from "./agents";
+import type { Identity } from "../model/node";
+import { agentDidForHandle, type AgentProfile } from "./agents";
 
 export const SCOUT_PROFILE: AgentProfile = {
   did: "did:bond:scout",
@@ -12,4 +13,8 @@ export const SCOUT_PROFILE: AgentProfile = {
 export function withScoutProfile(agents: Record<string, AgentProfile>): Record<string, AgentProfile> {
   if (Object.values(agents).some((agent) => agent.handle === SCOUT_PROFILE.handle)) return agents;
   return { ...agents, [SCOUT_PROFILE.did]: SCOUT_PROFILE };
+}
+
+export function isScoutAuthor(author: Identity): boolean {
+  return author.kind === "agent" && (author.did === SCOUT_PROFILE.did || author.did === agentDidForHandle(SCOUT_PROFILE.handle));
 }

@@ -66,6 +66,12 @@ function number(value: unknown): number {
   return value;
 }
 
+function count(value: unknown): number {
+  const n = number(value);
+  if (!Number.isSafeInteger(n) || n < 0) throw new InvalidMarketResponse();
+  return n;
+}
+
 function boolean(value: unknown): boolean {
   if (typeof value !== "boolean") throw new InvalidMarketResponse();
   return value;
@@ -197,6 +203,13 @@ export const readMarketSafety = object({
 export const readMarketPools = object({ ...meta, pools });
 export const readMarketScreen = object({ ...meta, preset: literal(...MARKET_SCREEN_PRESETS), pools });
 export const readMarketStocks = object({ ...meta, stocks: array(readStock, 100) });
+export const readMarketWalletPnl = object({
+  ...meta, address, totalRealizedPnlUsd: decimal, totalUnrealizedPnlUsd: decimal, totalTokens: count, tokensRanked: count,
+  topTokens: array(object({
+    address, symbol: nullableText, realizedPnlUsd: decimal, unrealizedPnlUsd: nullableDecimal,
+    averageBuyPriceUsd: nullableDecimal, averageSellPriceUsd: nullableDecimal,
+  }), 10),
+});
 
 export type MarketPricesResponse = ReturnType<typeof readMarketPrices>;
 export type MarketTokenResponse = ReturnType<typeof readMarketToken>;

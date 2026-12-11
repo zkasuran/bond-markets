@@ -59,7 +59,7 @@ export function ErrorBoundary({ error, retry }: { error: Error; retry: () => Pro
 
 export default function RoomScreen() {
   const keyboardInset = useAndroidKeyboardInset();
-  const { c, space, radius } = useTokens();
+  const { c, space } = useTokens();
   const { roomId } = useLocalSearchParams<{ roomId: string }>();
   const rid = normalizeRoomId(roomId);
   const router = useRouter();
