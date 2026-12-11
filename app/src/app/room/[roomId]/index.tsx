@@ -213,7 +213,7 @@ export default function RoomScreen() {
         enabled={Platform.OS === "ios"}
         keyboardVerticalOffset={Platform.OS === "ios" ? 8 : 0}
       >
-        <ThreadList key={`thread:${rid}`} rows={rows} initialIds={initialIds} streaming={streaming} onReply={setReplyTo} onToggleCollapse={toggleCollapse}>
+        <ThreadList key={`thread:${rid}`} rows={rows} nodes={nodes} initialIds={initialIds} streaming={streaming} onReply={setReplyTo} onToggleCollapse={toggleCollapse}>
             <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: space[6], gap: space[4] }}>
               <Animated.View entering={enter.fade(80)} style={{ height: 104, justifyContent: "center" }}>
                 <BondMark size={42} animate rings breathe delay={200} />

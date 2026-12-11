@@ -29,7 +29,7 @@ export function CallReceipt({ payload, author }: { payload: CallNodePayload; aut
   const { call, symbol, note } = payload;
   const self = useBond((s) => s.identity?.did === call.did ? s.identity : null);
   const member = self?.seekerAttestation ? self : author;
-  const result = useCallVerification(payload);
+  const result = useCallVerification(payload, author?.seekerAttestation);
   const verified = result.data?.status === "verified" ? result.data : undefined;
   const rejected = result.data?.status === "rejected" ? result.data : undefined;
   const direction = call.direction === "up" ? "Up" : "Down";

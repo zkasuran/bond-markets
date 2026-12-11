@@ -1,8 +1,14 @@
 import { base64 } from "@scure/base";
 import challenge from "../../../../server/test/contracts/seeker-siws.json";
+import proof from "../../../../server/test/contracts/seeker-verify.json";
+import issuer from "../../../../server/test/contracts/seeker-key.json";
+import receipt from "../../../../server/test/contracts/calls-verify.json";
 import { setFetchImpl } from "../../bridge/net";
 import { invalidateSession } from "../../bridge/session";
 import { generateKeypair, publicKeyToSolanaAddress } from "../../identity/keys";
+import { verifyCall } from "../../calls/client";
+import { callHash } from "../../calls/payload";
+import type { CallAnchor } from "../../model/call";
 import { createSeekerClient } from "../client";
 
 const signer = generateKeypair();
@@ -41,4 +47,13 @@ it("explains a missing Genesis Token without retrying the single-use nonce", asy
   serve.mockResolvedValueOnce(Response.json(challenge)).mockResolvedValueOnce(Response.json({ code: "no_sgt" }, { status: 403 }));
   await expect(client.verify(address, async () => result)).rejects.toThrow(/no Seeker Genesis Token/);
   expect(serve).toHaveBeenCalledTimes(2);
+});
+
+it("keeps a signed call verifiable when the server no longer accepts its issuer key", async () => {
+  const anchor = { call: { ...receipt.call, caller: proof.wallet, did: proof.did }, cluster: receipt.cluster, signature: receipt.signature } as CallAnchor;
+  serve.mockResolvedValueOnce(Response.json({ error: "invalid_attestation" }, { status: 422 }));
+  serve.mockResolvedValueOnce(Response.json({ ...receipt, ...anchor, hash: callHash(anchor.call) }));
+  const verified = await verifyCall(anchor, signer, undefined, "https://bond.test/v1", { attestation: proof, publicKey: issuer.publicKey });
+  expect(verified.status).toBe("verified");
+  expect(serve.mock.calls.map(([, init]) => JSON.parse(init.body))).toEqual([{ ...anchor, attestation: proof }, anchor]);
 });

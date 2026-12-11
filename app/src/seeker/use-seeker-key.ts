@@ -1,23 +1,21 @@
-import { useQuery } from "@tanstack/react-query";
+import { queryOptions, useQuery } from "@tanstack/react-query";
 import { bondGatewayBaseUrl } from "../bridge/net";
+import type { SessionSigner } from "../bridge/session";
 import { useBond } from "../state/store";
 import { createSeekerClient, SeekerOfflineError } from "./client";
 import { cachedSeekerKey, cacheSeekerKey } from "./profile";
 
 export const seekerIssuerQuery = (gateway: string) => ["seeker-issuer", gateway] as const;
 
-/** All visible badges share the issuer key. On an offline phone use the key last fetched from that gateway. */
-export function useSeekerKey(enabled: boolean): string | null {
-  const gateway = bondGatewayBaseUrl();
-  const did = useBond((s) => s.identity?.did);
-  const secretKey = useBond((s) => s.secretKey);
-  const query = useQuery({
-    queryKey: seekerIssuerQuery(gateway), enabled: enabled && !!did && !!secretKey,
+/** Badges and call submissions share the issuer last fetched from this gateway. */
+export function seekerIssuerOptions(gateway: string, signer: SessionSigner | null) {
+  return queryOptions({
+    queryKey: seekerIssuerQuery(gateway),
     staleTime: 5 * 60_000, retry: false,
     queryFn: async () => {
-      if (!did || !secretKey) throw new SeekerOfflineError();
+      if (!signer) throw new SeekerOfflineError();
       try {
-        const key = await createSeekerClient({ did, secretKey }, gateway).publicKey();
+        const key = await createSeekerClient(signer, gateway).publicKey();
         await cacheSeekerKey(gateway, key).catch(() => {});
         return key;
       } catch (e) {
@@ -28,5 +26,13 @@ export function useSeekerKey(enabled: boolean): string | null {
     },
     networkMode: "always",
   });
+}
+
+export function useSeekerKey(enabled: boolean): string | null {
+  const gateway = bondGatewayBaseUrl();
+  const did = useBond((s) => s.identity?.did);
+  const secretKey = useBond((s) => s.secretKey);
+  const signer = did && secretKey ? { did, secretKey } : null;
+  const query = useQuery({ ...seekerIssuerOptions(gateway, signer), enabled: enabled && !!signer });
   return query.isError ? null : query.data ?? null;
 }

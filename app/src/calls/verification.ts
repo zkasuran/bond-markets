@@ -3,18 +3,19 @@ import { bondGatewayBaseUrl } from "../bridge/net";
 import type { SessionSigner } from "../bridge/session";
 import type { CallAnchor } from "../model/call";
 import type { SeekerAttestation } from "../seeker/attestation";
-import { cachedSeekerKey } from "../seeker/profile";
+import { seekerIssuerOptions } from "../seeker/use-seeker-key";
 import { useBond } from "../state/store";
 import { CallPendingError, verifyCall } from "./client";
 import { callHash } from "./payload";
 
 export function callVerificationOptions(anchor: CallAnchor, signer: SessionSigner | null, profileProof?: SeekerAttestation) {
   const gateway = bondGatewayBaseUrl();
-  const proof = profileProof?.did === anchor.call.did && profileProof.wallet === anchor.call.caller ? profileProof : undefined;
+  const proof = profileProof?.did === anchor.call.did && profileProof.wallet === anchor.call.caller &&
+    typeof profileProof.sig === "string" && profileProof.sig.length === 86 ? profileProof : undefined;
   return queryOptions({
     queryKey: ["call-verification", gateway, signer?.did ?? null, anchor.cluster, anchor.signature, callHash(anchor.call), proof?.sig ?? null],
-    queryFn: async ({ signal }) => {
-      const key = proof && await cachedSeekerKey(gateway);
+    queryFn: async ({ signal, client }) => {
+      const key = proof && await client.fetchQuery(seekerIssuerOptions(gateway, signer)).catch(() => null);
       return verifyCall(anchor, signer, signal, gateway, key && proof ? { publicKey: key, attestation: proof } : undefined);
     },
     enabled: !!signer,
@@ -26,8 +27,9 @@ export function callVerificationOptions(anchor: CallAnchor, signer: SessionSigne
   });
 }
 
-export function useCallVerification(anchor: CallAnchor) {
+export function useCallVerification(anchor: CallAnchor, authorProof?: SeekerAttestation) {
   const identity = useBond((s) => s.identity);
   const secretKey = useBond((s) => s.secretKey);
-  return useQuery(callVerificationOptions(anchor, identity && secretKey ? { did: identity.did, secretKey } : null, identity?.seekerAttestation));
+  const proof = identity?.did === anchor.call.did ? identity.seekerAttestation ?? authorProof : authorProof;
+  return useQuery(callVerificationOptions(anchor, identity && secretKey ? { did: identity.did, secretKey } : null, proof));
 }

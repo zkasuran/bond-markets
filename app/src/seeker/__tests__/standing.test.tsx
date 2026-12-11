@@ -29,7 +29,8 @@ it.each([true, false])("attaches the profile on normal call verification and bad
   const fields = { did: device.did, issuedAt: receipt.call.entryAt, sgtMint: publicKeyToSolanaAddress(generateKeypair().publicKey), wallet: receipt.call.caller };
   const proof = { ...fields, sig: base64urlnopad.encode(signBytes(new TextEncoder().encode(JSON.stringify(fields)), issuer.secretKey)) };
   const author = { did: device.did, displayName: "Ada", kind: "human" as const, seekerAttestation: proof };
-  useBond.setState({ identity: author, secretKey: device.secretKey });
+  const viewer = match ? device : generateKeypair();
+  useBond.setState({ identity: match ? author : { did: viewer.did, displayName: "Reader", kind: "human" }, secretKey: viewer.secretKey });
   const anchor = { call: { ...receipt.call, did: author.did }, cluster: receipt.cluster, signature: receipt.signature } as CallAnchor;
   const gateway = bondGatewayBaseUrl();
   await cacheSeekerKey(gateway, key);
@@ -53,7 +54,7 @@ it.each([true, false])("attaches the profile on normal call verification and bad
   let tree: TestRenderer.ReactTestRenderer | undefined;
   try {
     // CallSheet prefetch and the receipt share this query. Attestation is a sibling of the immutable call.
-    await cache.fetchQuery(callVerificationOptions(anchor, device, proof));
+    await cache.fetchQuery(callVerificationOptions(anchor, viewer, proof));
     await act(async () => { tree = TestRenderer.create(<QueryClientProvider client={cache}><CallReceipt payload={anchor} author={author} /></QueryClientProvider>); });
     expect(verified.mock.calls).toEqual([[{ ...anchor, attestation: proof }]]);
     expect(ranked).not.toHaveBeenCalled();

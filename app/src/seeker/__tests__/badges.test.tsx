@@ -31,13 +31,14 @@ it.each([true, false])("renders a badge only on signed messages belonging to the
   const copied = message({ ...author, did: other.did, seekerAttestation: proof }, "Copied profile", other);
   const relabelled = { ...recent, id: recent.id + "x", payload: { body: "Edited text" } };
   const agent = message({ ...author, kind: "agent", seekerAttestation: proof }, "Agent");
-  const rows = [old, recent, copied, relabelled, agent].map((node) => ({ node, depth: 0, hiddenCount: 0 }));
+  const nodes = [old, recent, copied, relabelled, agent];
+  const rows = nodes.map((node) => ({ node, depth: 0, hiddenCount: 0 }));
   const cache = new QueryClient();
   const key = trusted ? issuer.publicKey : generateKeypair().publicKey;
   cache.setQueryData(seekerIssuerQuery(bondGatewayBaseUrl()), publicKeyToSolanaAddress(key));
   let tree: TestRenderer.ReactTestRenderer;
   act(() => { tree = TestRenderer.create(<QueryClientProvider client={cache}>
-    <ThreadList rows={rows} initialIds={new Set(rows.map(({ node }) => node.id))} streaming={{}} onReply={() => {}} onToggleCollapse={() => {}}>
+    <ThreadList rows={rows} nodes={nodes} initialIds={new Set(nodes.map((node) => node.id))} streaming={{}} onReply={() => {}} onToggleCollapse={() => {}}>
       <View />
     </ThreadList>
   </QueryClientProvider>); });

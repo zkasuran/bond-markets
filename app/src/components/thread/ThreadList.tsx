@@ -16,8 +16,9 @@ import { MessageNode } from "./MessageNode";
 
 const VIEWABILITY = { itemVisiblePercentThreshold: 1, minimumViewTime: 150 };
 
-export function ThreadList({ rows, initialIds, streaming, onReply, onToggleCollapse, children }: {
+export function ThreadList({ rows, nodes, initialIds, streaming, onReply, onToggleCollapse, children }: {
   rows: RenderRow[];
+  nodes: readonly BondNode[];
   initialIds: ReadonlySet<string>;
   streaming: Record<string, boolean>;
   onReply: (node: BondNode) => void;
@@ -38,10 +39,10 @@ export function ThreadList({ rows, initialIds, streaming, onReply, onToggleColla
   const quotes = useVisibleMarketPrices(focused && (!appState || appState === "active") ? visible : []);
   const self = useBond((s) => s.identity);
   const profiles = useMemo(() => {
-    const authors = rows.map(({ node }) => node.author).filter((author) => author?.seekerAttestation);
+    const authors = nodes.map((node) => node.author).filter((author) => author?.seekerAttestation);
     if (self?.seekerAttestation) authors.push(self);
     return authors;
-  }, [rows, self]);
+  }, [nodes, self]);
   const issuer = useSeekerKey(profiles.length > 0);
   const seekers = useMemo(() => attestedRoomMembers(profiles, issuer), [profiles, issuer]);
   const onViewable = useCallback<NonNullable<FlatListProps<RenderRow>["onViewableItemsChanged"]>>(({ viewableItems }) => {
