@@ -86,7 +86,6 @@ def emulator(avd, scratch):
     runtime = scratch / 'runtime'
     runtime.mkdir(mode=0o700)
     adb_port = port_available(0)
-    port = next(p for p in range(5554, 5586, 2) if port_available(p) and port_available(p + 1))
     env = {**os.environ, 'HOME': str(home), 'ANDROID_AVD_HOME': str(avds),
            'ANDROID_USER_HOME': str(home / '.android'), 'ANDROID_EMULATOR_HOME': str(home / '.android'),
            'ANDROID_ADB_SERVER_PORT': str(adb_port), 'ADB_SERVER_SOCKET': f'tcp:127.0.0.1:{adb_port}',
@@ -103,10 +102,20 @@ def emulator(avd, scratch):
             return not port_available(adb_port)
 
         wait_for(adb_ready, 'the private adb server')
-        emu = stack.enter_context(process([sdk / 'emulator/emulator', '-avd', avd, '-port', str(port),
-                                           '-no-window', '-no-audio', '-no-snapshot', '-no-snapshot-save', '-no-metrics',
-                                           '-no-boot-anim', '-gpu', 'swiftshader_indirect', '-cores', '2', '-memory', '2048'],
-                                          env=env, stdout=log, stderr=log))
+        # Use the port actually assigned by the emulator, even when another AVD is starting.
+        with socket.socket() as report:
+            report.bind(('127.0.0.1', 0))
+            report.listen(1)
+            report.settimeout(60)
+            emu = stack.enter_context(process([sdk / 'emulator/emulator', '-avd', avd,
+                                               '-report-console', f'tcp:{report.getsockname()[1]}',
+                                               '-no-window', '-no-audio', '-no-snapshot', '-no-snapshot-save', '-no-metrics',
+                                               '-no-boot-anim', '-gpu', 'swiftshader_indirect', '-cores', '2', '-memory', '2048'],
+                                              env=env, stdout=log, stderr=log))
+            connection, _ = report.accept()
+            with connection:
+                connection.settimeout(5)
+                port = int(connection.recv(32).strip())
         device = Device(adb, adb_port, f'emulator-{port}', env)
 
         def booted():
