@@ -1,0 +1,31 @@
+{
+  "token": {
+    "address": "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN",
+    "name": "Jupiter",
+    "symbol": "JUP",
+    "imageUrl": "https://coin-images.coingecko.com/coins/images/34188/large/jup.png?1704266489",
+    "coingeckoId": "jupiter-exchange-solana",
+    "priceUsd": "0.1915150748",
+    "change24hPct": "-4.67",
+    "volume24hUsd": "2604740.47704548",
+    "liquidityUsd": "3110454.47837893374986231204693639095070925825576922695509953548586869496581946915279866691065",
+    "fdvUsd": "1314077875.86362",
+    "marketCapUsd": "635709241.579567",
+    "topPool": {
+      "address": "C8Gr6AUuq9hEdSYJzoEpNcdjpojPZwqG5MtQbeouNNwg",
+      "name": "JUP / SOL",
+      "dex": "meteora",
+      "createdAt": "2024-03-19T03:11:43.000Z",
+      "ageSeconds": 86174297,
+      "liquidityUsd": "1329113.7163"
+    },
+    "gtScore": 89.6103896103896
+  },
+  "attribution": {
+    "text": "Powered by Coingecko API",
+    "url": "https://www.coingecko.com/en/api/?utm_source=bond-markets&utm_medium=referral"
+  },
+  "fetchedAt": "2026-12-11T12:30:00.000Z",
+  "asOf": "2026-12-11T12:30:00.000Z",
+  "stale": false
+}
