@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 68 44">
+  <!-- SPDX-License-Identifier: LicenseRef-zkasuran-SAND-1.0 -->
+  <defs>
+    <clipPath id="overlap"><circle cx="21" cy="22" r="20"/></clipPath>
+  </defs>
+  <circle cx="21" cy="22" r="20" fill="#14cc84"/>
+  <rect x="27" y="2" width="40" height="40" rx="12" fill="#9864e4"/>
+  <rect x="27" y="2" width="40" height="40" rx="12" fill="#d8ffea" clip-path="url(#overlap)"/>
+</svg>
