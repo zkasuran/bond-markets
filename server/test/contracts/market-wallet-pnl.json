@@ -1,0 +1,95 @@
+{
+  "address": "7jN6hUdNBdkK12wVM2iydxx9hzsxUhUppmr99Aeu6cKb",
+  "totalRealizedPnlUsd": "8673678.361937828",
+  "totalUnrealizedPnlUsd": "-1207685.5419156053",
+  "totalTokens": 14065,
+  "topTokens": [
+    {
+      "address": "So11111111111111111111111111111111111111112",
+      "symbol": "SOL",
+      "realizedPnlUsd": "3079568.79965907",
+      "unrealizedPnlUsd": null,
+      "averageBuyPriceUsd": "152.096603512651739633405650860470703254",
+      "averageSellPriceUsd": "152.490101867307541516949876097146800759"
+    },
+    {
+      "address": "6p6xgHyF7AeE6TZkSmFsko444wqoP15icUSqi2jfGiPN",
+      "symbol": "TRUMP",
+      "realizedPnlUsd": "1126495.128926418",
+      "unrealizedPnlUsd": null,
+      "averageBuyPriceUsd": "4.639668753364584571307839065074463013",
+      "averageSellPriceUsd": "4.740378384044960131572855022"
+    },
+    {
+      "address": "7vfCXTUXx5WJV5JADk17DUJ4ksgau7utNKj4b963voxs",
+      "symbol": "WETH",
+      "realizedPnlUsd": "880020.0568724527",
+      "unrealizedPnlUsd": null,
+      "averageBuyPriceUsd": "2511.100827636209216039191818875215994955",
+      "averageSellPriceUsd": "2342.007868029536781442432561209"
+    },
+    {
+      "address": "3b8X44fLF9ooXaUm3hhSgjpmVs6rZZ3pPoGnGahc3Uu7",
+      "symbol": "PRIME",
+      "realizedPnlUsd": "580384.8568740233",
+      "unrealizedPnlUsd": null,
+      "averageBuyPriceUsd": "0.0",
+      "averageSellPriceUsd": "1.015821910193840998988845052596926574"
+    },
+    {
+      "address": "SKRbvo6Gf7GondiT3BbTfuRDPqLWei4j2Qy2NPGZhW3",
+      "symbol": "SKR",
+      "realizedPnlUsd": "538301.103128196",
+      "unrealizedPnlUsd": null,
+      "averageBuyPriceUsd": "0.022519734656853975239899983",
+      "averageSellPriceUsd": "0.022743395608542958674319248"
+    },
+    {
+      "address": "CrAr4RRJMBVwRsZtT62pEhfA9H5utymC2mVx8e7FreP2",
+      "symbol": "MON",
+      "realizedPnlUsd": "494330.84600236496",
+      "unrealizedPnlUsd": null,
+      "averageBuyPriceUsd": "0.038149268448841341012541326740143578",
+      "averageSellPriceUsd": "0.037751125154759070856782328442417847"
+    },
+    {
+      "address": "WETZjtprkDMCcUxPi9PfWnowMRZkiGGHDb9rABuRZ2U",
+      "symbol": "WET",
+      "realizedPnlUsd": "231842.4756517872",
+      "unrealizedPnlUsd": null,
+      "averageBuyPriceUsd": "0.215740082993466622938886579385855832",
+      "averageSellPriceUsd": "0.227394960562284244539289277"
+    },
+    {
+      "address": "METvsvVRapdj9cFLzq4Tr43xK4tAjQfwX76z3n6mWQL",
+      "symbol": "MET",
+      "realizedPnlUsd": "222707.4888159455",
+      "unrealizedPnlUsd": null,
+      "averageBuyPriceUsd": "0.329274749650168592117348742639430316",
+      "averageSellPriceUsd": "0.32708282907050115380768152"
+    },
+    {
+      "address": "A7bdiYdS5GjqGFtxf17ppRHtDKPkkRqbKtR27dxvQXaS",
+      "symbol": "ZEC",
+      "realizedPnlUsd": "130420.82027307969158570178689075395909978026461095",
+      "unrealizedPnlUsd": "86643.018050521631799576193409246040901394901611839327",
+      "averageBuyPriceUsd": "512.308321212044024704182588201310409327",
+      "averageSellPriceUsd": "531.353885955940341423752852442448430598"
+    },
+    {
+      "address": "J6pQQ3FAcJQeWPPGppWRb4nM8jU3wLyYbRrLh7feMfvd",
+      "symbol": "2Z",
+      "realizedPnlUsd": "39264.8132968300016728644107355753573279517241261322",
+      "unrealizedPnlUsd": "-229282.4315103955145567662727355753591953156405640802",
+      "averageBuyPriceUsd": "0.164444930551745103609265514816036066",
+      "averageSellPriceUsd": "0.175107731417340618759287707639908505"
+    }
+  ],
+  "attribution": {
+    "text": "Powered by Coingecko API",
+    "url": "https://www.coingecko.com/en/api/?utm_source=bond-markets&utm_medium=referral"
+  },
+  "fetchedAt": "2026-12-11T12:30:00.000Z",
+  "asOf": "2026-12-11T12:30:00.000Z",
+  "stale": false
+}

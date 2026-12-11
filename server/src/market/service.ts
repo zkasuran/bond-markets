@@ -2,6 +2,7 @@ import { MarketCache } from "./cache.js";
 import { getCoingeckoClient, MarketError, type CoingeckoClient } from "./client.js";
 import { createFiatReader } from "./fiat.js";
 import { isSolanaMint, mapExactToken, mapPrices, mapSearch, mapToken, marketResponse } from "./shape.js";
+import { createWalletPnlReader } from "./wallet-pnl.js";
 import type {
   MarketPrice,
   MarketPricesResponse,
@@ -63,6 +64,7 @@ export function createMarketService({ client = getCoingeckoClient(), now = Date.
   return {
     prices,
     fiat: createFiatReader(client, now),
+    walletPnl: createWalletPnlReader(client, now),
 
     async token(address: unknown): Promise<MarketTokenResponse> {
       if (!isSolanaMint(address)) throw new MarketError("bad_request");

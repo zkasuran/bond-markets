@@ -135,3 +135,19 @@ test("each upstream attempt spends from one rate budget", async (t) => {
   assert.equal(denied.length, 18);
   assert.ok(denied.every((read) => read.reason instanceof MarketError && read.reason.code === "rate_limited"));
 });
+
+test("continuation pages wait for a local refill before spending another request", async (t) => {
+  let now = 0;
+  t.mock.method(Date, "now", () => now);
+  const fake = createFakeCoingecko();
+  const waits: number[] = [];
+  const client = new CoingeckoClient({
+    apiKey: randomUUID(), baseUrl, fetch: fake.fetch,
+    sleep: async (ms) => { waits.push(ms); now += ms; },
+  });
+  for (let i = 0; i < 12; i += 1) await client.get(path);
+  await assert.rejects(client.get(path), { code: "rate_limited" });
+  await client.get(path, {}, { waitForRefill: true });
+  assert.deepEqual(waits, [200]);
+  assert.equal(fake.calls.length, 13);
+});

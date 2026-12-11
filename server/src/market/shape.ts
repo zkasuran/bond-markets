@@ -23,7 +23,7 @@ export function object(value: unknown): JsonObject | undefined {
   return value as JsonObject;
 }
 
-function label(value: unknown): string | null {
+export function label(value: unknown): string | null {
   if (typeof value !== "string" || value.length > MAX_LABEL_LENGTH || /\p{Cc}/u.test(value)) return null;
   return value.trim() || null;
 }
@@ -38,7 +38,7 @@ function imageUrl(value: unknown): string | null {
   }
 }
 
-function decimal(value: unknown, signed = false): string | null {
+export function decimal(value: unknown, signed = false): string | null {
   if (typeof value !== "string" || value.length > MAX_DECIMAL_LENGTH) return null;
   const pattern = signed ? /^-?\d+(?:\.\d+)?$/ : /^\d+(?:\.\d+)?$/;
   return pattern.test(value) && value === value.trim() ? value : null;

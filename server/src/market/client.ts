@@ -30,6 +30,12 @@ export class MarketError extends Error {
 
 export type CoingeckoQuery = Readonly<Record<string, string | number | boolean | undefined>>;
 
+interface ReadOptions {
+  decimalFields?: ReadonlySet<string>;
+  /** A continuation page can wait for one local token refill instead of restarting its whole scan. */
+  waitForRefill?: boolean;
+}
+
 export interface CoingeckoClientOptions {
   apiKey?: string;
   baseUrl?: string;
@@ -110,7 +116,7 @@ export class CoingeckoClient {
     this.#now = options.now ?? Date.now;
   }
 
-  async get(path: string, query: CoingeckoQuery = {}, decimalFields?: ReadonlySet<string>): Promise<unknown> {
+  async get(path: string, query: CoingeckoQuery = {}, options: ReadOptions = {}): Promise<unknown> {
     if (!this.#apiKey || !this.#baseUrl) throw new MarketError("upstream");
     if (!path.startsWith("/") || path.startsWith("//") || /[\\?#]/.test(path)) {
       throw new MarketError("bad_request");
@@ -122,8 +128,12 @@ export class CoingeckoClient {
     }
 
     for (let attempt = 0; ; attempt += 1) {
-      if (!this.#budget.take()) throw new MarketError("rate_limited");
-      const response = await this.request(url, decimalFields);
+      if (!this.#budget.take()) {
+        if (!options.waitForRefill) throw new MarketError("rate_limited");
+        await this.#sleep(Math.ceil(1_000 / UPSTREAM_REQUESTS_PER_SECOND));
+        if (!this.#budget.take()) throw new MarketError("rate_limited");
+      }
+      const response = await this.request(url, options.decimalFields);
       if (response.ok) return response.data;
 
       const { status, retryAfter } = response;

@@ -61,7 +61,7 @@ export function createFiatReader(client: Pick<CoingeckoClient, "get">, now: () =
     const snapshot = await cache.get(key, FIAT_TTL_MS, async () => {
       const raw = object(await client.get("/simple/price", {
         ids: "usd-coin,solana", vs_currencies: key, include_last_updated_at: true,
-      }, new Set(currencies)));
+      }, { decimalFields: new Set(currencies) }));
       const usdc = object(raw?.["usd-coin"]);
       const sol = object(raw?.solana);
       if (!usdc || !sol) throw new MarketError("upstream");
