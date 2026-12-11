@@ -1,0 +1,150 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: LicenseRef-zkasuran-SAND-1.0 -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'; connect-src 'none'; script-src 'sha256-6hrqs7dVr8Z3DGvogA1OglRh6cBF0wDxi/axXXoRY/0='; style-src 'self'; img-src 'self'; font-src 'self'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="referrer" content="no-referrer">
+  <title>Bond Markets | Market chat for Seeker</title>
+  <meta name="description" content="The Seeker group chat where every price, call and PnL comes with a receipt.">
+  <script src="main.js" integrity="sha256-6hrqs7dVr8Z3DGvogA1OglRh6cBF0wDxi/axXXoRY/0="></script>
+  <link rel="icon" href="assets/bond-mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body id="top">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="topbar">
+    <div class="wrap bar-inner">
+      <a class="brand" href="#top"><img width="41" height="27" src="assets/bond-mark.svg" alt="">Bond Markets</a>
+      <nav class="categories" aria-label="Main navigation">
+        <details name="category">
+          <summary>Receipts</summary>
+          <ul>
+            <li><a href="#token-cards">Live token cards</a></li>
+            <li><a href="#signed-calls">Signed calls</a></li>
+            <li><a href="#wallet-pnl">Wallet PnL</a></li>
+          </ul>
+        </details>
+        <details name="category">
+          <summary>Room</summary>
+          <ul>
+            <li><a href="#preview">Room preview</a></li>
+            <li><a href="#how-it-works">How it works</a></li>
+          </ul>
+        </details>
+        <details name="category">
+          <summary>Seeker</summary>
+          <ul>
+            <li><a href="#seeker">Wallet and badge</a></li>
+            <li><a href="#install">APK and dApp Store</a></li>
+          </ul>
+        </details>
+      </nav>
+      <button id="theme-toggle" type="button" aria-label="Dark theme" title="Dark theme" aria-pressed="false" hidden>
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6">
+          <circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17Z" fill="currentColor"/>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <main id="main" tabindex="-1">
+    <section class="wrap hero" aria-labelledby="headline">
+      <div class="hero-copy">
+        <p class="eyebrow"><span class="signal" aria-hidden="true"></span>Solana Seeker / Native Android</p>
+        <h1 id="headline">The Seeker group chat where every price, call and PnL comes with <em>a receipt.</em></h1>
+        <p class="lead">Drop a token into your room. Come back tomorrow to see what moved and who called it.</p>
+        <div class="actions">
+          <a class="button" href="https://github.com/zkasuran/bond-markets/releases/latest">
+            <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
+            Download APK
+          </a>
+          <a class="text-link" href="#receipts">Explore the receipts <span aria-hidden="true">↓</span></a>
+        </div>
+      </div>
+
+      <fieldset class="viewer" id="preview">
+        <legend class="sr-only">Choose a room receipt to preview</legend>
+        <input class="sr-only" type="radio" name="receipt" id="view-price" checked>
+        <input class="sr-only" type="radio" name="receipt" id="view-call">
+        <input class="sr-only" type="radio" name="receipt" id="view-pnl">
+        <div class="viewer-heading" aria-hidden="true"><span>Room preview</span><span>03 views</span></div>
+        <!-- Replace these illustrations with portrait device captures using the same three names. -->
+        <div class="phone">
+          <img class="price-view" src="assets/shot-01.png" width="540" height="1170" alt="Token card preview with the price at posting and the change since then">
+          <img class="call-view" src="assets/shot-02.png" width="540" height="1170" alt="Signed call preview with its direction, horizon and entry price">
+          <img class="pnl-view" src="assets/shot-03.png" width="540" height="1170" alt="Wallet PnL preview with realized and unrealized returns">
+        </div>
+        <div class="view-choices">
+          <label for="view-price">Token card</label>
+          <label for="view-call">Signed call</label>
+          <label for="view-pnl">Wallet PnL</label>
+        </div>
+      </fieldset>
+    </section>
+
+    <section class="band" id="receipts" aria-labelledby="receipts-title">
+      <div class="wrap">
+        <p class="eyebrow">01 / In the room</p>
+        <h2 id="receipts-title">Three receipts worth keeping.</h2>
+        <div class="receipt-grid">
+          <article class="ticket" id="token-cards">
+            <span class="ticket-id">01 / Price</span>
+            <h3>Live token cards</h3>
+            <p>Post a ticker, mint or pool link. The card keeps the price and time of your post alongside the latest quote so everyone sees the move since then.</p>
+            <div class="stub">Price at posting</div>
+          </article>
+          <article class="ticket" id="signed-calls">
+            <span class="ticket-id">02 / Call</span>
+            <h3>Signed calls on Solana</h3>
+            <p>Pick up or down for 24 hours or 7 days. Your wallet signs a Solana memo. The room scores your call from the market price at the block time.</p>
+            <div class="stub">Time on chain</div>
+          </article>
+          <article class="ticket" id="wallet-pnl">
+            <span class="ticket-id">03 / PnL</span>
+            <h3>PnL checked live</h3>
+            <p>Share realized and unrealized gains or losses for the wallet you linked by signature. Anyone in the room can check those figures again with Coingecko.</p>
+            <div class="stub">Bound to your wallet</div>
+          </article>
+        </div>
+        <p class="credit"><a href="https://www.coingecko.com/en/api/?utm_source=bond-markets&amp;utm_medium=referral">Powered by Coingecko API</a></p>
+      </div>
+    </section>
+
+    <section class="wrap guide" id="how-it-works" aria-labelledby="how-title">
+      <div>
+        <p class="eyebrow">02 / How it works</p>
+        <h2 id="how-title">Your first room.</h2>
+        <ol class="steps">
+          <li><h3>Bring your crew</h3><p>Start a room or scan a friend's invite. Connect your Solana wallet from your Seeker.</p></li>
+          <li><h3>Talk about a token</h3><p>Type <code>$JUP</code> to share a card. Ask <strong class="agent">@scout</strong> about liquidity or who holds the supply.</p></li>
+          <li><h3>Revisit a call</h3><p>Choose a direction and sign in your wallet. When the horizon ends, open the room leaderboard to see how the call played out.</p></li>
+        </ol>
+      </div>
+      <aside class="device-note" id="seeker" aria-labelledby="seeker-title">
+        <p class="eyebrow">On your Seeker</p>
+        <h2 id="seeker-title">Your wallet signs.<br>Your room remembers.</h2>
+        <p>Approve the connection in your wallet through Mobile Wallet Adapter. A Seeker Genesis Token in that wallet gives you a Seeker badge in the room.</p>
+        <dl class="networks">
+          <div><dt>Market data and the badge</dt><dd>Mainnet</dd></div>
+          <div><dt>Call signatures</dt><dd>Devnet by default</dd></div>
+        </dl>
+      </aside>
+    </section>
+
+    <section class="install" id="install" aria-labelledby="install-title">
+      <div class="wrap install-inner">
+        <div>
+          <p class="eyebrow">03 / Seeker and dApp Store</p>
+          <h2 id="install-title">Get Bond Markets on your phone.</h2>
+          <p>Choose the Android APK from the latest GitHub release. A Solana dApp Store listing is planned.</p>
+        </div>
+        <a class="button" href="https://github.com/zkasuran/bond-markets/releases/latest">Download APK <span aria-hidden="true">↗</span></a>
+      </div>
+    </section>
+  </main>
+  <footer class="wrap footer"><span>Bond Markets</span><a class="text-link" href="#top">Back to top <span aria-hidden="true">↑</span></a></footer>
+</body>
+</html>
