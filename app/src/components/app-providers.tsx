@@ -4,13 +4,14 @@ import { Platform } from 'react-native'
 import { NetworkProvider } from '@/features/network/network-provider'
 import { useNetwork } from '@/features/network/use-network'
 import { APP_IDENTITY } from '@/constants/app-identity'
+import { MotionPreferences } from '@/components/motion/MotionPreferences'
 
 const queryClient = new QueryClient()
 export function AppProviders({ children }: PropsWithChildren) {
   return (
     <QueryClientProvider client={queryClient}>
       <NetworkProvider>
-        <SolanaNetworkProvider>{children}</SolanaNetworkProvider>
+        <MotionPreferences><SolanaNetworkProvider>{children}</SolanaNetworkProvider></MotionPreferences>
       </NetworkProvider>
     </QueryClientProvider>
   )

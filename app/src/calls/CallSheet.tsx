@@ -105,7 +105,7 @@ export function CallSheet({ token, symbol, roomId, parentId, onPosted, initialDi
     // Let Bond's PIN sheet and the external wallet take over during signing.
     <Modal visible={!busy} transparent animationType="none" onRequestClose={close}>
       <View style={{ flex: 1, justifyContent: "flex-end", backgroundColor: c.scrim }}>
-        <Pressable accessible={false} importantForAccessibility="no" style={{ flex: 1 }} onPress={close} />
+        <Pressable accessible={false} focusable={false} importantForAccessibility="no" style={{ flex: 1 }} onPress={close} />
         <ScrollView accessibilityViewIsModal keyboardShouldPersistTaps="handled"
           style={{ flexGrow: 0, maxHeight: "92%", backgroundColor: c.surface, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl }}
           contentContainerStyle={{ padding: space[5], paddingBottom: space[7], gap: space[3] }}>

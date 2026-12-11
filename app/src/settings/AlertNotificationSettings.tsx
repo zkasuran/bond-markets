@@ -67,7 +67,7 @@ export function AlertNotificationSettings() {
       <Txt variant="caption" muted>Choose which alerts show a banner or phone notification. Your rooms still receive every alert receipt.</Txt>
       {preferences ? ALERT_KINDS.map((kind) => <View key={kind} style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space[3] }}>
         <Txt variant="callout" style={{ flex: 1 }}>{ALERT_KIND_LABELS[kind]}</Txt>
-        <Switch accessibilityLabel={ALERT_KIND_LABELS[kind]} value={preferences[kind]} disabled={busy}
+        <Switch accessibilityLabel={ALERT_KIND_LABELS[kind]} style={{ minHeight: 44 }} value={preferences[kind]} disabled={busy}
           trackColor={{ true: c.brand, false: c.surfaceAlt }} onValueChange={(enabled) => setKind(kind, enabled)} />
       </View>) : loadFailed ? <Button title="Retry loading notifications" variant="secondary" onPress={() => {
         setLoadFailed(false);

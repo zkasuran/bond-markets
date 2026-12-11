@@ -1,6 +1,7 @@
 import { environmentManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
-import { FlatList, StyleSheet, Text, TextInput } from "react-native";
+import { FlatList, Modal, StyleSheet, Text, TextInput } from "react-native";
+import { activate, byRole, setLargePhoneText } from "../../../../test/accessibility";
 import { Image } from "expo-image";
 import { Polyline } from "react-native-svg";
 import RoomScreen from "@/app/room/[roomId]/index";
@@ -154,6 +155,38 @@ it("shows the posted quote offline and computes the move when a live price retur
   await act(async () => tree.root.findAllByType(Text).find((n) => n.props.children === "Refresh market data")!.props.onPress());
   await until(() => labels().includes("Since posted -10.00%"));
   expect(labels()).toContain("Posted price $0.00001000");
+});
+
+it("reads the receipt in order and opens replies and payment by accessible name", async () => {
+  const restore = setLargePhoneText();
+  try {
+    fakeMarket();
+    const parent = { ...card(snapshot.address), collapsedByDefault: true };
+    const child = { ...parent, id: "reply", parentId: parent.id, collapsedByDefault: false, lamport: 2,
+      author: useBond.getState().identity!, type: "text", payload: { body: "Thanks Scout" } } as BondNode;
+    await openRoom([parent, child]);
+    await showRows([0]);
+    await until(() => tree.root.findAllByType(Polyline).length > 0);
+    const screen = tree.root;
+    expect(byRole(screen, "header", "Crew").props.numberOfLines).toBeUndefined();
+    const link = byRole(screen, "link", "Open JUP token details");
+    expect(link.props.accessibilityValue.text).toMatch(/Live price: \$0\.00001235.*Since posted \+23\.45%.*Posted price \$0\.00001000.*Safety: caution.*Liquidity: \$3\.11M/);
+    expect(byRole(screen, "textbox", "Room message").props.value).toBe("");
+    expect(byRole(screen, "button", "Send message").props.accessibilityState.disabled).toBe(true);
+    await activate(screen, "button", "Show 1 reply to Scout");
+    await activate(screen, "button", "Reply to Mira");
+    await activate(screen, "button", "Cancel reply");
+    await activate(screen, "button", "Send USDC or split a bill");
+    const sheet = screen.findByType(Modal);
+    expect(byRole(sheet, "header", "Settle up")).toBeDefined();
+    await activate(sheet, "button", "Split a bill");
+    await activate(sheet, "button", "INR");
+    expect(byRole(sheet, "button", "INR").props.accessibilityState.selected).toBe(true);
+    expect(byRole(sheet, "textbox", "Bill total (INR)").props.value).toBe("");
+    expect(byRole(sheet, "button", "Request split").props.accessibilityState.disabled).toBe(true);
+    await activate(sheet, "button", "Close");
+    expect(screen.findAllByType(Modal)).toHaveLength(0);
+  } finally { await act(async () => restore()); }
 });
 
 it("prices 20 visible cards in one request and changes the batch when the viewport moves", async () => {

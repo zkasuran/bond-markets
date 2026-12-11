@@ -65,7 +65,7 @@ export function ShareTokenSheet(props: ShareTarget & { initialRoomId?: string; o
   return (
     <Modal transparent onRequestClose={dismiss}>
       <View style={{ flex: 1, justifyContent: "flex-end", backgroundColor: c.scrim }}>
-        <Pressable accessible={false} importantForAccessibility="no" onPress={dismiss} style={{ flex: 1 }} />
+        <Pressable accessible={false} focusable={false} importantForAccessibility="no" onPress={dismiss} style={{ flex: 1 }} />
         <ScrollView accessibilityViewIsModal keyboardShouldPersistTaps="handled"
           style={{ maxHeight: "92%", flexGrow: 0, backgroundColor: c.surface, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl }}
           contentContainerStyle={{ padding: space[5], paddingBottom: space[7], gap: space[3] }}>

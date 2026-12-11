@@ -3,10 +3,11 @@
 // reuses the pad to enroll or change a PIN. The digits are shuffled every time the pad is
 // shown (see shuffle.ts), so the position of a tap does not give the PIN away.
 import { useState } from "react";
-import { Modal, Pressable, View } from "react-native";
+import { Modal, Pressable, ScrollView, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Txt } from "@/components/ui/Text";
 import { Button } from "@/components/ui/Button";
+import { useReduceMotion } from "@/components/motion/MotionPreferences";
 import { useTokens } from "@/theme";
 import { padKeys, shuffledDigits, type Digit } from "./shuffle";
 
@@ -39,7 +40,7 @@ export function PinPad({
   };
   return (
     <View style={{ gap: space[5] }}>
-      <View style={{ flexDirection: "row", justifyContent: "center", gap: space[3] }}>
+      <View accessible accessibilityLabel={`${value.length} of ${maxLength} PIN digits entered`} style={{ flexDirection: "row", justifyContent: "center", gap: space[3] }}>
         {Array.from({ length: maxLength }, (_, i) => {
           const filled = i < value.length;
           return (
@@ -74,11 +75,12 @@ export function PinPad({
             key={i}
             onPress={() => press(k)}
             disabled={k === ""}
+            accessible={k !== ""}
             accessibilityRole={k === "" ? "none" : "button"}
             accessibilityLabel={k === "del" ? "Delete" : k === "" ? undefined : `Digit ${k}`}
             style={({ pressed }) => ({
               width: KEY_W,
-              height: 64,
+              minHeight: 64,
               borderRadius: radius.lg,
               alignItems: "center",
               justifyContent: "center",
@@ -118,6 +120,7 @@ export function PinSheet({
 }) {
   const { c, space, radius } = useTokens();
   const [pin, setPinValue] = useState("");
+  const reduced = useReduceMotion();
   // Bumped on every submit (the confirm step, a retry after a wrong PIN) and every time the
   // sheet opens, so each entry gets a fresh digit layout. The sheet stays mounted while hidden,
   // so opening has to bump it too. Adjusted during render so the first frame is already new.
@@ -140,7 +143,7 @@ export function PinSheet({
   };
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={cancel}>
+    <Modal visible={visible} transparent animationType={reduced ? "none" : "fade"} onRequestClose={cancel}>
       <View
         style={{
           flex: 1,
@@ -148,11 +151,15 @@ export function PinSheet({
           justifyContent: "flex-end",
         }}
       >
-        <View
+        <ScrollView accessibilityViewIsModal keyboardShouldPersistTaps="handled"
           style={{
+            maxHeight: "95%",
+            flexGrow: 0,
             backgroundColor: c.surface,
             borderTopLeftRadius: radius.xl,
             borderTopRightRadius: radius.xl,
+          }}
+          contentContainerStyle={{
             paddingHorizontal: space[5],
             paddingTop: space[5],
             paddingBottom: space[7],
@@ -172,7 +179,7 @@ export function PinSheet({
             >
               <Ionicons name="keypad" size={26} color={c.brand} />
             </View>
-            <Txt variant="heading" style={{ textAlign: "center" }}>
+            <Txt variant="heading" accessibilityRole="header" style={{ textAlign: "center" }}>
               {title}
             </Txt>
             {subtitle ? (
@@ -181,7 +188,7 @@ export function PinSheet({
               </Txt>
             ) : null}
             {error ? (
-              <Txt variant="caption" color={c.tampered} style={{ textAlign: "center" }}>
+              <Txt variant="caption" accessibilityRole="alert" color={c.tampered} style={{ textAlign: "center" }}>
                 {error}
               </Txt>
             ) : null}
@@ -198,7 +205,7 @@ export function PinSheet({
             />
             <Button title="Cancel" variant="ghost" onPress={cancel} />
           </View>
-        </View>
+        </ScrollView>
       </View>
     </Modal>
   );

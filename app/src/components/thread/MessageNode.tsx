@@ -3,7 +3,6 @@ import { Linking, Pressable, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import Animated, {
   useAnimatedStyle,
-  useReducedMotion,
   useSharedValue,
   withRepeat,
   withSequence,
@@ -28,6 +27,7 @@ import { VerifiedBadge } from "@/components/ui/Badge";
 import { SeekerBadge } from "@/seeker/SeekerBadge";
 import { Txt } from "@/components/ui/Text";
 import { TypingDots } from "@/components/motion/Ambient";
+import { useReduceMotion } from "@/components/motion/MotionPreferences";
 import { isVerifiedPnlCard } from "@/model/pnl-card";
 import { PnlReceipt } from "@/market/pnl/PnlReceipt";
 import { ellipsify } from "@/utils/ellipsify";
@@ -66,14 +66,14 @@ function bodyText(node: BondNode): string {
 /** The streaming caret: a soft blink at the end of an agent's growing reply. */
 function Caret() {
   const { c } = useTokens();
-  const reduced = useReducedMotion();
+  const reduced = useReduceMotion();
   const o = useSharedValue(1);
   useEffect(() => {
-    if (reduced) return;
+    if (reduced) { o.set(1); return; }
     o.set(withRepeat(withSequence(withTiming(0.15, { duration: 420 }), withTiming(1, { duration: 420 })), -1));
   }, [reduced, o]);
   const style = useAnimatedStyle(() => ({ opacity: o.get() }));
-  return <Animated.Text style={[{ color: c.brand, fontSize: 16 }, style]}> ▍</Animated.Text>;
+  return <Animated.Text aria-hidden style={[{ color: c.brand, fontSize: 16 }, style]}> ▍</Animated.Text>;
 }
 
 export const MessageNode = memo(function MessageNode({

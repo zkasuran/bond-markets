@@ -1,6 +1,7 @@
 import { memo, useCallback, useMemo, useRef, useState, type ReactElement } from "react";
 import { FlatList, View, type FlatListInstance, type FlatListProps } from "react-native";
-import Animated, { useReducedMotion } from "react-native-reanimated";
+import Animated from "react-native-reanimated";
+import { useReduceMotion } from "@/components/motion/MotionPreferences";
 import { isType } from "@/model/messages";
 import type { BondNode } from "@/model/node";
 import type { RenderRow } from "@/model/thread";
@@ -42,7 +43,7 @@ export function ThreadList({ rows, nodes, initialIds, streaming, onReply, onTogg
 } & RowActions) {
   const { space } = useTokens();
   const list = useRef<FlatListInstance>(null);
-  const reducedMotion = useReducedMotion();
+  const reducedMotion = useReduceMotion();
   const self = useBond((s) => s.identity);
   const profiles = useMemo(() => {
     const authors = nodes.map((node) => node.author).filter((author) => author?.seekerAttestation);

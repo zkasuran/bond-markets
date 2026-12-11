@@ -38,7 +38,7 @@ function DigestToggle({ room, signer }: { room: Room; signer: SessionSigner }) {
             {setting.data?.enabled ? `Scout posts at 8:00 AM (${setting.data.timeZone}).` : "Scout posts a recap at 8:00 AM in your phone’s time zone."}
           </Txt>
         </View>
-        <Switch accessibilityLabel="Daily digest" value={setting.data?.enabled ?? false}
+        <Switch accessibilityLabel="Daily digest" style={{ minHeight: 44 }} value={setting.data?.enabled ?? false}
           disabled={!setting.data || change.isPending} trackColor={{ true: c.brand }}
           onValueChange={(enabled) => { if (setting.data && !change.isPending) change.mutate(enabled); }} />
       </View>

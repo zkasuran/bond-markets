@@ -174,7 +174,7 @@ export default function RoomsScreen() {
                 <Txt variant="callout">SKR holders only</Txt>
                 <Txt variant="caption" muted>Invitees must hold SKR in their bound wallet to join.</Txt>
               </View>
-              <Switch accessibilityLabel="SKR holders only" disabled={savingRoom} value={skrOnly} onValueChange={setSkrOnly}
+              <Switch accessibilityLabel="SKR holders only" style={{ minHeight: 44 }} disabled={savingRoom} value={skrOnly} onValueChange={setSkrOnly}
                 trackColor={{ false: c.border, true: c.brand }} />
             </View>
             {createError ? <Txt variant="caption" color={c.tampered} accessibilityRole="alert">{createError}</Txt> : null}

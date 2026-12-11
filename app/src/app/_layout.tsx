@@ -22,6 +22,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { inviteParams } from "@/rooms/invite-links";
 import { AlertDeliveryHost } from "@/alerts/AlertDeliveryHost";
 import { observeWatchlistWidgets } from "@/widget/register";
+import { useReduceMotion } from "@/components/motion/MotionPreferences";
 
 void SplashScreen.preventAutoHideAsync();
 
@@ -67,6 +68,9 @@ export default function RootLayout() {
 
 function BondNavigator() {
   const { c, scheme } = useTokens();
+  const reduced = useReduceMotion();
+  const slide = reduced ? "none" : "slide_from_right";
+  const sheet = reduced ? "none" : "slide_from_bottom";
   const ready = useBond((s) => s.ready);
   const onboarded = useBond((s) => s.onboarded);
   const init = useBond((s) => s.init);
@@ -113,19 +117,20 @@ function BondNavigator() {
             <Stack
               screenOptions={{
                 headerShown: false,
+                animation: reduced ? "none" : "default",
                 contentStyle: { backgroundColor: c.bg },
               }}
             >
               <Stack.Screen name="(tabs)" />
-              <Stack.Screen name="onboarding" options={{ animation: "fade" }} />
-              <Stack.Screen name="room/[roomId]/index" options={{ animation: "slide_from_right" }} />
-              <Stack.Screen name="room/[roomId]/settings" options={{ animation: "slide_from_right" }} />
-              <Stack.Screen name="bridge/connect" options={{ presentation: "modal", animation: "slide_from_bottom" }} />
-              <Stack.Screen name="wallet/index" options={{ presentation: "modal", animation: "slide_from_bottom" }} />
-              <Stack.Screen name="settings/index" options={{ animation: "slide_from_right" }} />
-              <Stack.Screen name="protection/index" options={{ presentation: "modal", animation: "slide_from_bottom" }} />
-              <Stack.Screen name="market/index" options={{ animation: "slide_from_right" }} />
-              <Stack.Screen name="market/[id]" options={{ animation: "slide_from_right" }} />
+              <Stack.Screen name="onboarding" options={{ animation: reduced ? "none" : "fade" }} />
+              <Stack.Screen name="room/[roomId]/index" options={{ animation: slide }} />
+              <Stack.Screen name="room/[roomId]/settings" options={{ animation: slide }} />
+              <Stack.Screen name="bridge/connect" options={{ presentation: "modal", animation: sheet }} />
+              <Stack.Screen name="wallet/index" options={{ presentation: "modal", animation: sheet }} />
+              <Stack.Screen name="settings/index" options={{ animation: slide }} />
+              <Stack.Screen name="protection/index" options={{ presentation: "modal", animation: sheet }} />
+              <Stack.Screen name="market/index" options={{ animation: slide }} />
+              <Stack.Screen name="market/[id]" options={{ animation: slide }} />
             </Stack>
             {ready && onboarded ? <AlertDeliveryHost /> : null}
           </LockGate>

@@ -1,6 +1,7 @@
 import { base58 } from "@scure/base";
 import { QueryClient, QueryClientProvider, environmentManager, onlineManager } from "@tanstack/react-query";
-import { AccessibilityInfo, RefreshControl, SectionList, StyleSheet, Text, TextInput, View } from "react-native";
+import { AccessibilityInfo, Modal, RefreshControl, SectionList, StyleSheet, Text, TextInput, View } from "react-native";
+import { activate, byRole, setLargePhoneText } from "../../../test/accessibility";
 import * as Reanimated from "react-native-reanimated";
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from "react-test-renderer";
 import fresh from "../../../../server/test/contracts/market-new.json";
@@ -16,6 +17,7 @@ import MarketScreen from "../../app/(tabs)/markets";
 import { bondGatewayBaseUrl, setFetchImpl } from "../../bridge/net";
 import { invalidateSession } from "../../bridge/session";
 import { Button } from "../../components/ui/Button";
+import { MotionPreferences } from "../../components/motion/MotionPreferences";
 import { generateKeypair } from "../../identity/keys";
 import { verifyNode } from "../../identity/sign";
 import { useBond } from "../../state/store";
@@ -120,7 +122,7 @@ afterEach(async () => {
 });
 
 async function render(screen = <MarketScreen />) {
-  await act(async () => { tree = create(<QueryClientProvider client={queryClient}>{screen}</QueryClientProvider>); });
+  await act(async () => { tree = create(<QueryClientProvider client={queryClient}><MotionPreferences>{screen}</MotionPreferences></QueryClientProvider>); });
   await advance(20);
 }
 
@@ -281,6 +283,39 @@ it("gives the empty watchlist, search and Discover a next action", async () => {
   expect(text()).toContain("No pools to show. Try another list.");
   expect(text()).toContain("No tokens match. Try a different symbol or paste a mint.");
   expect(tree.root.findAllByType(MarketTokenSkeleton)).toHaveLength(0);
+});
+
+it("navigates Market and the share sheet by accessible role at 200 percent", async () => {
+  const restore = setLargePhoneText();
+  try {
+    useBond.setState({ personalWatchlist: [{ address: bonk, symbol: "BONK" }] });
+    await render();
+    const screen = tree.root;
+    expect(byRole(screen, "header", "Market")).toBeDefined();
+    expect(byRole(screen, "search", "Search Solana tokens").props.editable).not.toBe(false);
+    const open = byRole(screen, "button", "Open BONK");
+    expect(StyleSheet.flatten(open.props.style).flexDirection).toBe("column");
+    expect(open.props.accessibilityValue.text).toContain(formatSignedPercent(prices.prices[0].change24hPct));
+    for (const item of open.findAllByType(Text)) {
+      expect(item.props.numberOfLines).toBeUndefined();
+      expect(item.props.adjustsFontSizeToFit).not.toBe(true);
+    }
+    await activate(screen, "tab", "New pools");
+    expect(byRole(screen, "tab", "New pools").props.accessibilityState.selected).toBe(true);
+    const before = requests.filter((path) => path === "/market/new").length;
+    await activate(screen, "button", "Refresh market quotes");
+    await advance(20);
+    expect(requests.filter((path) => path === "/market/new").length).toBeGreaterThan(before);
+    await activate(screen, "button", "Share BONK");
+    const sheet = screen.findByType(Modal);
+    expect(byRole(sheet, "header", "Share BONK")).toBeDefined();
+    expect(byRole(sheet, "button", "Share to room").props.accessibilityState.disabled).toBe(true);
+    await activate(sheet, "radio", "Friends");
+    expect(byRole(sheet, "radio", "Friends").props.accessibilityState.checked).toBe(true);
+    expect(byRole(sheet, "button", "Share to room").props.accessibilityState.disabled).toBe(false);
+    await activate(sheet, "button", "Close");
+    expect(screen.findAllByType(Modal)).toHaveLength(0);
+  } finally { await act(async () => restore()); }
 });
 
 it("distinguishes a service error from a connection failure and retries that section", async () => {

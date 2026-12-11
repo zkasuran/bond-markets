@@ -61,7 +61,7 @@ export function RoomLeaderboard({ roomId, signer }: { roomId: string; signer: Se
         <PoweredByCoingecko />
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", minHeight: 44 }}>
           <Txt variant="callout">Seekers only</Txt>
-          <Switch accessibilityLabel="Seekers only" value={seekersOnly} onValueChange={setSeekersOnly}
+          <Switch accessibilityLabel="Seekers only" style={{ minHeight: 44 }} value={seekersOnly} onValueChange={setSeekersOnly}
             trackColor={{ true: c.brand, false: c.borderStrong }} />
         </View>
         {query.isError ? <View style={{ gap: space[2] }}>

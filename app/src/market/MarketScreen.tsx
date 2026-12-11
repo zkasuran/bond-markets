@@ -19,7 +19,7 @@ import { ShareTokenSheet } from "./ShareTokenSheet";
 import { SkrMarketCard } from "./SkrMarketCard";
 import { StocksOnSolana } from "./StocksOnSolana";
 import { useMarketToken } from "./hooks";
-import { useMarketReduceMotion } from "./use-market-reduce-motion";
+import { useReduceMotion } from "@/components/motion/MotionPreferences";
 import { useWatchPrices } from "./use-watch-prices";
 
 export default function MarketScreen() {
@@ -37,7 +37,7 @@ export default function MarketScreen() {
   const skrQuote = useMarketToken(SKR_MINT, focused);
   const search = useMarketTabSearch();
   const discovery = useMarketDiscovery();
-  const reducedMotion = useMarketReduceMotion();
+  const reducedMotion = useReduceMotion();
   const paused = quotes.paused || search.query.isPaused || discovery.query.isPaused || skrQuote.isPaused;
 
   async function refresh() {

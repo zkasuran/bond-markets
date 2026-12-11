@@ -4,6 +4,7 @@ import { getLocales } from "expo-localization";
 import Animated, { ReduceMotion, SlideInDown } from "react-native-reanimated";
 import { Txt } from "@/components/ui/Text";
 import { Button } from "@/components/ui/Button";
+import { useReduceMotion } from "@/components/motion/MotionPreferences";
 import { useMarketFiat } from "@/market/hooks";
 import { isSolanaAddress } from "@/market/reference";
 import { createBill, type BillMember, type SettlePayload } from "@/model/settle";
@@ -58,6 +59,7 @@ function RoomPaySheet(props: PaySheetProps) {
 
 function PayForm({ visible, defaultRecipient, request, initialSplit, selfAddress, selfDid, members = [], onSubmit, onSplit, onClose, pricing }: PaySheetProps & { pricing?: Pricing }) {
   const { c, space, radius } = useTokens();
+  const reduced = useReduceMotion();
   const cluster = useBond((s) => s.transactionCluster);
   const networkLabel = transactionClusterLabel(cluster);
   const [split, setSplit] = useState(!!initialSplit && !!onSplit && !request);
@@ -129,10 +131,10 @@ function PayForm({ visible, defaultRecipient, request, initialSplit, selfAddress
 
   const choices = { flexDirection: "row", flexWrap: "wrap", gap: space[1] } as const;
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={close}>
+    <Modal visible={visible} transparent animationType={reduced ? "none" : "fade"} onRequestClose={close}>
       <View style={{ flex: 1, backgroundColor: c.scrim, justifyContent: "flex-end" }}>
-        <Pressable accessible={false} importantForAccessibility="no" style={{ flex: 1 }} onPress={close} />
-        <Animated.View accessibilityViewIsModal entering={SlideInDown.springify().damping(22).stiffness(200).reduceMotion(ReduceMotion.System)}
+        <Pressable accessible={false} focusable={false} importantForAccessibility="no" style={{ flex: 1 }} onPress={close} />
+        <Animated.View accessibilityViewIsModal entering={reduced ? undefined : SlideInDown.springify().damping(22).stiffness(200).reduceMotion(ReduceMotion.System)}
           style={{ maxHeight: "92%", backgroundColor: c.surface, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl,
             borderWidth: 1, borderColor: c.border, paddingHorizontal: space[4], paddingTop: space[3] }}>
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: space[3], paddingBottom: space[7] }}>
