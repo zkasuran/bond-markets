@@ -1,5 +1,5 @@
 import { MarketCache } from "./cache.js";
-import { MarketError, type CoingeckoClient } from "./client.js";
+import { getMarketMetrics, MarketError, type MarketReader } from "./client.js";
 import { decimal, isSolanaMint, isoTimestamp, label, marketResponse, object } from "./shape.js";
 import type { MarketResponse } from "./types.js";
 
@@ -37,8 +37,8 @@ function readTrades(raw: unknown, address: string): MarketTrade[] {
   return [...trades.values()].sort((a, b) => b.tradedAt.localeCompare(a.tradedAt)).slice(0, RECENT_TRADES);
 }
 
-export function createMarketTradesReader(client: Pick<CoingeckoClient, "get">, now: () => number) {
-  const cache = new MarketCache<MarketTrades>({ now });
+export function createMarketTradesReader(client: MarketReader, now: () => number) {
+  const cache = new MarketCache<MarketTrades>({ now, metrics: getMarketMetrics(client) });
   return async (address: unknown): Promise<MarketResponse<MarketTrades>> => {
     if (!isSolanaMint(address)) throw new MarketError("bad_request");
     const snapshot = await cache.get(address, TRADES_TTL_MS, async () => {

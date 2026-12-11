@@ -1,5 +1,6 @@
 import WebSocket, { type RawData } from "ws";
-import { MarketError } from "./client.js";
+import { getMarketMetrics, MarketError } from "./client.js";
+import type { MarketMetrics } from "./metrics.js";
 import { MAX_PRICE_ADDRESSES, type MarketService } from "./service.js";
 import { decimal, isSolanaMint, object, type JsonObject } from "./shape.js";
 
@@ -28,6 +29,7 @@ export interface MarketStreamOptions {
   retryBaseMs?: number;
   pingIntervalMs?: number;
   pollIntervalMs?: number;
+  metrics?: MarketMetrics;
 }
 
 type Listener = (event: MarketPriceEvent) => void;
@@ -58,6 +60,7 @@ function parseFrame(data: RawData): JsonObject | undefined {
 /** One upstream connection for all active SSE readers in this server. */
 export class MarketPriceStream {
   private readonly apiKey: string;
+  private readonly metrics: MarketMetrics;
   private readonly listeners = new Map<string, Set<Listener>>();
   private socket?: WebSocket;
   private confirmed = false;
@@ -68,6 +71,7 @@ export class MarketPriceStream {
   private polling = false;
 
   constructor(private readonly prices: MarketService["prices"], private readonly options: MarketStreamOptions = {}) {
+    this.metrics = options.metrics ?? getMarketMetrics();
     this.apiKey = (options.apiKey ?? process.env.COINGECKO_API_KEY ?? "").trim();
   }
 
@@ -174,6 +178,8 @@ export class MarketPriceStream {
       this.retry(refused || code === 1008);
     });
     socket.on("message", (data, binary) => {
+      // Count the provider response once, before decoding or fanout to any SSE readers.
+      this.metrics.recordWebsocketMessage();
       if (binary || socket.readyState !== WebSocket.OPEN) return;
       const message = parseFrame(data);
       if (!message) return;

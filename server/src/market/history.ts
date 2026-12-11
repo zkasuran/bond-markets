@@ -1,6 +1,6 @@
 import { MarketCache } from "./cache.js";
 import { MAX_CANDLES, MAX_UNIX_SECONDS, parseCandles, type Candle } from "./candles.js";
-import { getCoingeckoClient, MarketError, type CoingeckoClient } from "./client.js";
+import { getCoingeckoClient, getMarketMetrics, MarketError, type MarketReader } from "./client.js";
 import { isSolanaMint, mapExactToken, marketResponse } from "./shape.js";
 import type { MarketResponse } from "./types.js";
 
@@ -37,10 +37,11 @@ function unixSeconds(input: unknown): number {
   return ts;
 }
 
-export function createMarketHistory(client: Pick<CoingeckoClient, "get">, now: () => number) {
-  const charts = new MarketCache<Chart>({ now });
-  const pools = new MarketCache<string | null>({ now });
-  const quotes = new MarketCache<PriceAt>({ now });
+export function createMarketHistory(client: MarketReader, now: () => number) {
+  const cacheOptions = { now, metrics: getMarketMetrics(client) };
+  const charts = new MarketCache<Chart>(cacheOptions);
+  const pools = new MarketCache<string | null>(cacheOptions);
+  const quotes = new MarketCache<PriceAt>(cacheOptions);
 
   async function topPool(address: string): Promise<string | null> {
     const pool = await pools.get(address, HISTORY_TTL_MS, async () => {

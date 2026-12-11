@@ -9,6 +9,7 @@ import { authenticate, bearerFrom, issueSession, issueSessionChallenge } from ".
 import { gatewayRoutes } from "./gateway.js";
 import { agentRoutes } from "./agent/route.js";
 import { marketApiRoutes } from "./market/http.js";
+import { getCoingeckoClient, getMarketMetrics } from "./market/client.js";
 import type { MarketRoutesOptions } from "./market/routes.js";
 import { httpLogger, logFault } from "./logging.js";
 import { AlertEngine } from "./alerts/engine.js";
@@ -166,7 +167,7 @@ export async function buildApp(
 
   await app.register(inviteLinkRoute);
   app.get("/health", async () => ({ ok: true }));
-  await app.register(healthRoutes);
+  await app.register(healthRoutes, { metrics: getMarketMetrics(options.market?.client) });
 
   // Digital Asset Links: proves this origin (the app's Mobile Wallet Adapter identity
   // URI) belongs to the Android app signed with the release key, so a wallet can
@@ -224,6 +225,7 @@ async function main(): Promise<void> {
 
   const stateDir = process.env.DATA_DIR || process.env.STATE_DIRECTORY || path.resolve(here, "../.bond-state");
   mkdirSync(stateDir, { recursive: true, mode: 0o700 });
+  getCoingeckoClient(path.join(stateDir, "market-usage.sqlite"));
   const app = await buildApp({ invites: new RoomInvites(path.join(stateDir, "room-invites.sqlite")) });
 
   // HOST defaults to 127.0.0.1, which keeps the plaintext port private behind a

@@ -1,0 +1,25 @@
+{
+  "day": {
+    "period": "2026-12-11",
+    "restCalls": 2,
+    "websocketMessages": 0,
+    "cacheHits": 1,
+    "cacheMisses": 1,
+    "cacheHitRate": 0.5,
+    "estimatedCredits": 2
+  },
+  "month": {
+    "period": "2026-12",
+    "restCalls": 2,
+    "websocketMessages": 0,
+    "cacheHits": 1,
+    "cacheMisses": 1,
+    "cacheHitRate": 0.5,
+    "estimatedCredits": 2
+  },
+  "budget": {
+    "monthlyCredits": 10,
+    "optionalCeilingCredits": 9,
+    "optionalPaused": false
+  }
+}

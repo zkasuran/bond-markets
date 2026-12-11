@@ -1,5 +1,5 @@
 import { MarketCache } from "./cache.js";
-import { MarketError, type CoingeckoClient } from "./client.js";
+import { getMarketMetrics, MarketError, type MarketReader } from "./client.js";
 import { marketResponse, MAX_DECIMAL_LENGTH, object } from "./shape.js";
 import type { MarketFiatRates, MarketFiatResponse } from "./types.js";
 
@@ -57,8 +57,8 @@ function quoteTime(seconds: unknown): number {
   return time;
 }
 
-export function createFiatReader(client: Pick<CoingeckoClient, "get">, now: () => number) {
-  const cache = new MarketCache<{ rates: MarketFiatRates; asOf: string }>({ now });
+export function createFiatReader(client: MarketReader, now: () => number) {
+  const cache = new MarketCache<{ rates: MarketFiatRates; asOf: string }>({ now, metrics: getMarketMetrics(client) });
   return async function fiat(input: unknown = "inr,usd,eur"): Promise<MarketFiatResponse> {
     const currencies = currencyList(input);
     const key = currencies.join(",");

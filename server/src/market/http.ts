@@ -5,6 +5,8 @@ import { callsRoutes } from "../calls/routes.js";
 import { DEVICE_RATE_BURST, DEVICE_RATE_PER_SEC, TokenBucket } from "../limits.js";
 import type { RoomInvites } from "../rooms/invites.js";
 import { seekerRoutes } from "../seeker/route.js";
+import { getMarketMetrics } from "./client.js";
+import { marketOpsRoutes } from "./ops.js";
 import { marketRoutes, type MarketRoutesOptions } from "./routes.js";
 
 // Fits the full 100-mint SSE subscription including URL-encoded separators.
@@ -39,6 +41,7 @@ export const marketApiRoutes: FastifyPluginAsync<{
 
   await app.register(callsRoutes, { canAccessRoom: (room: string, did: string) => invites.canSync(room, did) });
   await app.register(marketRoutes, market ?? {});
+  await app.register(marketOpsRoutes, { metrics: getMarketMetrics(market?.client) });
   await app.register(seekerRoutes);
   await app.register(alertRoutes, { engine: alerts });
 };

@@ -1,5 +1,7 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { setTimeout as sleep } from "node:timers/promises";
 import { TokenBucket } from "../limits.js";
+import { MarketMetrics } from "./metrics.js";
 
 const PRO_BASE_URL = "https://pro-api.coingecko.com/api/v3";
 const REQUEST_TIMEOUT_MS = 4_000;
@@ -13,6 +15,7 @@ const UPSTREAM_REQUESTS_PER_SECOND = 5;
 
 export const marketErrorMessages = {
   rate_limited: "Market data is rate limited. Try again shortly.",
+  budget_paused: "Optional market updates resume next month. Live price reads are still available.",
   not_found: "Market data was not found.",
   no_candle: "No closed trading candle covers this time.",
   bad_request: "Check the market request and try again.",
@@ -48,6 +51,15 @@ export interface CoingeckoClientOptions {
   timeoutMs?: number;
   sleep?: (ms: number) => Promise<void>;
   now?: () => number;
+  metrics?: MarketMetrics;
+}
+
+// A digest or refresh can make several nested reads. Keep their priority through awaits and retries.
+const optionalWork = new AsyncLocalStorage<true>();
+
+export async function runOptionalMarketWork<T>(work: () => Promise<T>, metrics = getMarketMetrics()): Promise<T> {
+  if (!metrics.canStartOptionalWork()) throw new MarketError("budget_paused");
+  return optionalWork.run(true, work);
 }
 
 function parseBaseUrl(value: string): URL | null {
@@ -104,6 +116,7 @@ async function readBody(response: Response, signal: AbortSignal): Promise<string
 }
 
 export class CoingeckoClient {
+  readonly metrics: MarketMetrics;
   readonly #apiKey: string;
   readonly #baseUrl: URL | null;
   readonly #fetch: typeof fetch;
@@ -113,6 +126,7 @@ export class CoingeckoClient {
   readonly #budget = new TokenBucket(UPSTREAM_BURST, UPSTREAM_REQUESTS_PER_SECOND);
 
   constructor(options: CoingeckoClientOptions = {}) {
+    this.metrics = options.metrics ?? new MarketMetrics();
     this.#apiKey = (options.apiKey ?? process.env.COINGECKO_API_KEY ?? "").trim();
     this.#baseUrl = parseBaseUrl(options.baseUrl ?? process.env.COINGECKO_BASE_URL ?? "");
     this.#fetch = options.fetch ?? globalThis.fetch;
@@ -133,12 +147,14 @@ export class CoingeckoClient {
       if (value !== undefined) url.searchParams.set(name, String(value));
     }
 
+    const optional = optionalWork.getStore() === true;
     for (let attempt = 0; ; attempt += 1) {
-      if (!this.#budget.take()) {
+      if (!this.takeRateSlot(optional)) {
         if (!options.waitForRefill) throw new MarketError("rate_limited");
         await this.#sleep(Math.ceil(1_000 / UPSTREAM_REQUESTS_PER_SECOND));
-        if (!this.#budget.take()) throw new MarketError("rate_limited");
+        if (!this.takeRateSlot(optional)) throw new MarketError("rate_limited");
       }
+      if (!this.metrics.recordRestCall(optional)) throw new MarketError("budget_paused");
       const response = await this.request(url, options);
       if (response.ok) return response.data;
 
@@ -151,6 +167,12 @@ export class CoingeckoClient {
       if (delay > MAX_RETRY_WAIT_MS) throw error;
       await this.#sleep(delay);
     }
+  }
+
+  private takeRateSlot(optional: boolean): boolean {
+    // Paused work must not drain the short-term rate bucket used by foreground quotes.
+    if (optional && !this.metrics.canStartOptionalWork()) throw new MarketError("budget_paused");
+    return this.#budget.take();
   }
 
   private async request(url: URL, options: ReadOptions): Promise<Attempt> {
@@ -202,7 +224,14 @@ export class CoingeckoClient {
 
 let sharedClient: CoingeckoClient | undefined;
 
-/** Share the upstream rate budget across server features. */
-export function getCoingeckoClient(): CoingeckoClient {
-  return (sharedClient ??= new CoingeckoClient());
+/** The server entry point opens the durable ledger before starting any shared readers. */
+export function getCoingeckoClient(usageFile?: string): CoingeckoClient {
+  if (usageFile && sharedClient) throw new Error("Market usage storage must be opened before serving requests.");
+  return (sharedClient ??= new CoingeckoClient({ metrics: new MarketMetrics({ filename: usageFile }) }));
+}
+
+export type MarketReader = Pick<CoingeckoClient, "get"> & { readonly metrics?: MarketMetrics };
+
+export function getMarketMetrics(client?: MarketReader): MarketMetrics {
+  return client?.metrics ?? getCoingeckoClient().metrics;
 }

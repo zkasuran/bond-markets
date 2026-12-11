@@ -1,4 +1,5 @@
-import { MarketError } from "./client.js";
+import { MarketError, runOptionalMarketWork } from "./client.js";
+import type { MarketMetrics } from "./metrics.js";
 
 const MAX_CACHE_ENTRIES = 128;
 const MAX_PENDING_LOADS = 16;
@@ -19,6 +20,8 @@ interface MarketCacheOptions {
   maxEntries?: number;
   maxPending?: number;
   now?: () => number;
+  metrics?: MarketMetrics;
+  optionalRefresh?: boolean;
 }
 
 function cachedValue<T>(entry: Entry<T>, stale: boolean): CachedValue<T> {
@@ -32,7 +35,7 @@ export class MarketCache<T> {
   private readonly maxPending: number;
   private readonly now: () => number;
 
-  constructor(options: MarketCacheOptions = {}) {
+  constructor(private readonly options: MarketCacheOptions = {}) {
     this.maxEntries = options.maxEntries ?? MAX_CACHE_ENTRIES;
     this.maxPending = options.maxPending ?? MAX_PENDING_LOADS;
     this.now = options.now ?? Date.now;
@@ -46,10 +49,14 @@ export class MarketCache<T> {
       this.entries.delete(key);
       if (age <= MAX_STALE_AGE_MS) {
         this.entries.set(key, entry);
-        if (age < ttlMs) return cachedValue(entry, false);
+        if (age < ttlMs) {
+          this.options.metrics?.recordCacheLookup(true);
+          return cachedValue(entry, false);
+        }
       }
     }
 
+    this.options.metrics?.recordCacheLookup(false);
     const pending = this.pending.get(key);
     if (pending) return pending;
     if (this.pending.size >= this.maxPending) {
@@ -59,7 +66,7 @@ export class MarketCache<T> {
 
     const refresh = Promise.resolve().then(async () => {
       try {
-        const value = await load();
+        const value = this.options.optionalRefresh ? await runOptionalMarketWork(load, this.options.metrics) : await load();
         const next = { value, fetchedAt: this.now() };
         this.entries.delete(key);
         this.entries.set(key, next);

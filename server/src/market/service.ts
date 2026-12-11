@@ -1,5 +1,5 @@
 import { MarketCache } from "./cache.js";
-import { getCoingeckoClient, MarketError, type CoingeckoClient } from "./client.js";
+import { getCoingeckoClient, getMarketMetrics, MarketError, type MarketReader } from "./client.js";
 import { createDiscoverService } from "./discover.js";
 import { createFiatReader } from "./fiat.js";
 import { createMarketHistory, getMarketHistory } from "./history.js";
@@ -27,7 +27,7 @@ const MAX_SEARCH_LENGTH = 100;
 export const MAX_PRICE_ADDRESSES = 30;
 
 export interface MarketServiceOptions {
-  client?: Pick<CoingeckoClient, "get">;
+  client?: MarketReader;
   now?: () => number;
 }
 
@@ -43,10 +43,11 @@ async function optionalResource<T>(load: Promise<T>): Promise<T | null> {
 export function createMarketService(options: MarketServiceOptions = {}) {
   const { client = getCoingeckoClient(), now = Date.now } = options;
   const history = options.client || options.now ? createMarketHistory(client, now) : getMarketHistory();
-  const pricesCache = new MarketCache<{ prices: MarketPrice[] }>({ now });
-  const tokenCache = new MarketCache<{ token: MarketToken }>({ now });
-  const safetyCache = new MarketCache<MarketSafety>({ now });
-  const searchCache = new MarketCache<{ results: MarketSearchResult[] }>({ now });
+  const cacheOptions = { now, metrics: getMarketMetrics(client) };
+  const pricesCache = new MarketCache<{ prices: MarketPrice[] }>(cacheOptions);
+  const tokenCache = new MarketCache<{ token: MarketToken }>(cacheOptions);
+  const safetyCache = new MarketCache<MarketSafety>(cacheOptions);
+  const searchCache = new MarketCache<{ results: MarketSearchResult[] }>(cacheOptions);
 
   function tokenData(address: string): Promise<unknown> {
     return client.get(`${SOLANA_PATH}/tokens/${address}`, { include: "top_pools" });

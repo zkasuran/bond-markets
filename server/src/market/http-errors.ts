@@ -4,7 +4,7 @@ import { marketErrorMessages, type MarketError, type MarketErrorCode } from "./c
 import { UnsupportedCurrencies } from "./fiat.js";
 
 const marketStatus: Record<MarketErrorCode, number> = {
-  rate_limited: 429, not_found: 404, no_candle: 404, bad_request: 400, upstream: 502, timeout: 504,
+  rate_limited: 429, budget_paused: 429, not_found: 404, no_candle: 404, bad_request: 400, upstream: 502, timeout: 504,
 };
 
 export function sendMarketError(reply: FastifyReply, error: MarketError) {
