@@ -12,7 +12,7 @@ import {
 } from "./types.js";
 
 const SOLANA_PREFIX = "solana_";
-const MAX_DECIMAL_LENGTH = 256;
+export const MAX_DECIMAL_LENGTH = 256;
 const MAX_LABEL_LENGTH = 256;
 const MAX_IMAGE_URL_LENGTH = 2_048;
 const MAX_SEARCH_POOLS = 20;
@@ -133,7 +133,7 @@ export function mapPool(pool: JsonObject | undefined, now: number): MarketPool |
   };
 }
 
-export function mapToken(raw: unknown, info: unknown, address: string, now: number): MarketToken {
+export function mapToken(raw: unknown, info: unknown, address: string, now: number): Omit<MarketToken, "spark"> {
   const { token, attrs } = tokenResource(raw, address);
   const meta = info === null || object(info)?.data === null ? undefined : tokenResource(info, address).attrs;
   const pool = topPool(raw, token);

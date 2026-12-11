@@ -75,7 +75,19 @@ function fixtureFor(path: string, query: URLSearchParams): string | undefined {
   if (["top_holders", "holders_chart", "top_traders"].includes(resource)) return `${resource}_${label}`;
 
   const name = `${kind}_${resource.replaceAll("/", "_")}_${label}`;
-  if (name === "token_ohlcv_minute_jup" && query.has("before_timestamp")) return `${name}_before`;
+  if (resource.startsWith("ohlcv/")) {
+    const aggregate = query.get("aggregate") ?? "1";
+    if (resource === "ohlcv/minute") {
+      // Token OHLCV is sourced from the top pool. Use its recorded 1m trades for that same JUP pool.
+      if (label === "jup" && aggregate === "1") {
+        const before = query.get("before_timestamp");
+        const capture = "token_ohlcv_minute_jup";
+        return before && Number(before) >= 1796969280 && Number(before) < 1796970540 ? `${capture}_before` : capture;
+      }
+      return kind === "pool" && aggregate === "15" ? name : undefined;
+    }
+    if (aggregate !== "1") return undefined;
+  }
   return name;
 }
 
