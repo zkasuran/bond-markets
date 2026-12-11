@@ -56,8 +56,8 @@ export function MarketTokenRow({ token, onShare, action }: {
               {formatPriceUsd(token.priceUsd)}
             </Txt>
             {change === null ? null : (
-              <Txt variant="caption" color={changeColor} style={{ fontVariant: ["tabular-nums"] }}>
-                {formatSignedPercent(token.change24hPct)}
+              <Txt variant="caption" color={changeColor} numberOfLines={1} adjustsFontSizeToFit style={{ fontVariant: ["tabular-nums"] }}>
+                {`${formatSignedPercent(token.change24hPct)} 24h`}
               </Txt>
             )}
           </View>

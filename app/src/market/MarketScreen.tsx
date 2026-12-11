@@ -58,7 +58,7 @@ export default function MarketScreen() {
           <MarketTokenList
             empty="Star a token from search or Discover to watch it here."
             pending={focused && watched.length > 0 && quotes.pending && quotes.prices.size === 0}
-            error={quotes.prices.size ? null : quotes.error}
+            error={quotes.error}
             retry={() => void quotes.refetch()}
           >
             {watched.map((token) => {

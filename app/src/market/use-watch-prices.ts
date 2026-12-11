@@ -53,7 +53,7 @@ export function useWatchPrices(addresses: readonly string[], visible: boolean) {
       try {
         await client.streamPrices(mints, controller.signal, (event) => {
           const previous = ticks.get(event.address);
-          if (previous && event.at < previous.event.at) return;
+          if (previous && (event.at < previous.event.at || (event.at === previous.event.at && event.priceUsd === previous.event.priceUsd))) return;
           ticks.set(event.address, { event, receivedAt: Date.now() });
           markFreshness();
         });
@@ -85,5 +85,11 @@ export function useWatchPrices(addresses: readonly string[], visible: boolean) {
       prices.set(event.address, { priceUsd: event.priceUsd, change24hPct: snapshot?.change24hPct ?? null });
     }
   }
-  return { prices, pending: quote.isPending, error: quote.error, stale: !!quote.data?.stale && !live?.current, refetch: quote.refetch };
+  return {
+    prices,
+    pending: quote.isPending,
+    error: live?.current ? null : quote.error,
+    stale: !live?.current && !!quote.data && (quote.data.stale || quote.isError),
+    refetch: quote.refetch,
+  };
 }

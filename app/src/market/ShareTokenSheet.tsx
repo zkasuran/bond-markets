@@ -44,15 +44,16 @@ export function ShareTokenSheet({ token, initialRoomId, onClose }: { token: Mark
         opened = await bond.openRoomSync(roomId);
         await bond.postWatch(roomId, { action: "add", address: token.address, symbol: watchSymbol(token.symbol) });
       }
-      onClose();
-      if (roomId !== initialRoomId) router.navigate({ pathname: "/room/[roomId]", params: { roomId } });
     } catch {
       if (opened) bond.closeRoomSync(roomId);
       setError("Could not post to this room. Check your connection and try again.");
+      return;
     } finally {
       sending.current = false;
       setBusy(null);
     }
+    onClose();
+    if (roomId !== initialRoomId) router.navigate({ pathname: "/room/[roomId]", params: { roomId } });
   }
 
   return (
