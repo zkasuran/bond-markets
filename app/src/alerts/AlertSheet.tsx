@@ -20,7 +20,12 @@ const kindLabel: Record<AlertKind, string> = {
   liquidity_drop_pct: "Liquidity drop",
 };
 
-function RoomAlerts({ room, token }: { room: Room; token: string }) {
+interface AlertDefaults {
+  initialKind?: "price_above" | "price_below";
+  initialThreshold?: string;
+}
+
+function RoomAlerts({ room, token, initialKind = "price_above", initialThreshold = "" }: { room: Room; token: string } & AlertDefaults) {
   const { c, space, radius } = useTokens();
   const did = useBond((s) => s.identity?.did);
   const secretKey = useBond((s) => s.secretKey);
@@ -33,8 +38,8 @@ function RoomAlerts({ room, token }: { room: Room; token: string }) {
     queryFn: () => client?.list(room.id) ?? Promise.reject(new Error("Wait for Bond to open and try again.")),
     retry: false,
   });
-  const [kind, setKind] = useState<AlertKind>("price_above");
-  const [threshold, setThreshold] = useState("");
+  const [kind, setKind] = useState<AlertKind>(initialKind);
+  const [threshold, setThreshold] = useState(initialThreshold);
   const [minutes, setMinutes] = useState("15");
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState("");
@@ -153,7 +158,9 @@ function RoomAlerts({ room, token }: { room: Room; token: string }) {
   );
 }
 
-function AlertSheet({ token, roomId, name, close }: { token: string; roomId?: string; name?: string; close: () => void }) {
+export function AlertSheet({ token, roomId, name, close, initialKind, initialThreshold }: {
+  token: string; roomId?: string; name?: string; close: () => void;
+} & AlertDefaults) {
   const { c, space, radius } = useTokens();
   const rooms = useBond((s) => s.rooms);
   const [selected, setSelected] = useState(() => rooms.some((room) => room.id === roomId) ? roomId : rooms.length === 1 ? rooms[0].id : undefined);
@@ -171,7 +178,7 @@ function AlertSheet({ token, roomId, name, close }: { token: string; roomId?: st
                 <Txt variant="callout" numberOfLines={2} style={{ flex: 1 }}>{room.title}</Txt>
                 {rooms.length > 1 ? <Button title="Change room" variant="ghost" onPress={() => setSelected(undefined)} /> : null}
               </View>
-              <RoomAlerts key={room.id} room={room} token={token} />
+              <RoomAlerts key={room.id} room={room} token={token} initialKind={initialKind} initialThreshold={initialThreshold} />
             </> : rooms.length > 0 ? <>
               <Txt variant="body" muted>Choose where to post this alert.</Txt>
               {rooms.map((room) => <Button key={room.id} title={room.title} variant="secondary" onPress={() => setSelected(room.id)} />)}
