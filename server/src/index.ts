@@ -10,7 +10,8 @@ import { gatewayRoutes } from "./gateway.js";
 import { agentRoutes } from "./agent/route.js";
 import { marketRoutes, type MarketRoutesOptions } from "./market/routes.js";
 import { seekerRoutes } from "./seeker/route.js";
-import { mountSync } from "./sync.js";
+import { AlertEngine } from "./alerts/engine.js";
+import { alertRoutes, attachAlertDelivery } from "./alerts/routes.js";
 import { buildCsp, hashesForDist } from "./csp.js";
 import { androidAssetLinks } from "./assetlinks.js";
 import { spaFileFor, spaRoutes } from "./spa.js";
@@ -82,7 +83,10 @@ const deviceLimiter = new KeyedRateLimiter(DEVICE_RATE_BURST, DEVICE_RATE_PER_SE
 
 // Build the configured Fastify app without listening, so a test can drive it with
 // inject and the process entry can listen on it.
-export async function buildApp(options: { market?: MarketRoutesOptions } = {}): Promise<FastifyInstance> {
+export async function buildApp(
+  options: { market?: MarketRoutesOptions; alerts?: AlertEngine } = {},
+): Promise<FastifyInstance> {
+  const alerts = options.alerts ?? new AlertEngine();
   const app = Fastify({
     logger: true,
     // Chat context can be large, so lift the body limit well above the 1 MB
@@ -150,7 +154,9 @@ export async function buildApp(options: { market?: MarketRoutesOptions } = {}): 
     await secured.register(agentRoutes);
     await secured.register(marketRoutes, options.market ?? {});
     await secured.register(seekerRoutes);
+    await secured.register(alertRoutes, { engine: alerts });
   });
+  attachAlertDelivery(app, alerts);
 
   app.get("/health", async () => ({ ok: true }));
   await app.register(healthRoutes);
@@ -210,9 +216,6 @@ async function main(): Promise<void> {
   installCrashHandlers();
 
   const app = await buildApp();
-
-  // The sync WebSocket server shares the same HTTP server.
-  mountSync(app.server);
 
   // HOST defaults to 127.0.0.1, which keeps the plaintext port private behind a
   // TLS reverse proxy. An operator opens it on every interface deliberately with

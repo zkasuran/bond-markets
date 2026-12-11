@@ -1,0 +1,43 @@
+{
+  "entries": [
+    {
+      "cursor": 1796992260000,
+      "node": {
+        "id": "01M9JHBNX0ZTFEZXAMX9P9HB54",
+        "roomId": "crew",
+        "parentId": null,
+        "lamport": 1796992260000,
+        "createdAt": "2026-12-11T12:31:00.000Z",
+        "type": "alert",
+        "payload": {
+          "ruleId": "00000000-0000-4000-8000-000000000008",
+          "kind": "price_above",
+          "token": "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN",
+          "threshold": "0.19151507483",
+          "windowMinutes": null,
+          "priceUsd": "0.191515074834895271671819160279504771631202714265793984641899812",
+          "liquidityUsd": "3110454.47837893374986231204693639095070925825576922695509953548586869496581946915279866691065",
+          "asOf": "2026-12-11T12:31:00.000Z",
+          "referenceUsd": "0.1915150748",
+          "referenceAt": "2026-12-11T12:30:00.000Z",
+          "attribution": {
+            "text": "Powered by Coingecko API",
+            "url": "https://www.coingecko.com/en/api/?utm_source=bond-markets&utm_medium=referral"
+          }
+        },
+        "author": {
+          "kind": "agent",
+          "displayName": "Bond Alerts",
+          "did": "did:key:z6Mkey6vMwfKFZki7L28cVcofoZvUzRfTzrJX6ttPVo6TM1L"
+        },
+        "sig": {
+          "alg": "ed25519",
+          "canon": "jcs-v1",
+          "signer": "did:key:z6Mkey6vMwfKFZki7L28cVcofoZvUzRfTzrJX6ttPVo6TM1L",
+          "sig": "rmF3oPXBeNS63zPN5rDNqB2wEnxDPgud9os8U0E_70tkeaE_mh51FSBHMlbVEJh5HvmsLV9w0t2A4VhH06lSAQ"
+        }
+      }
+    }
+  ],
+  "nextSince": 1796992260000
+}

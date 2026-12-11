@@ -150,7 +150,7 @@ export async function replaySince(ws: WebSocket, nodes: readonly SyncNode[]): Pr
 // Fan a node out to every other live member of a room, with the same outbound cap
 // as the replay. A member whose buffer is already past the ceiling is dropped
 // rather than fed, so a single slow reader in a busy room cannot grow memory.
-function broadcastNode(room: string, from: WebSocket, payload: string): void {
+function broadcastNode(room: string, from: WebSocket | null, payload: string): void {
   for (const client of roomMembers(room)) {
     if (client === from || client.readyState !== WebSocket.OPEN) continue;
     if (client.bufferedAmount > MAX_SOCKET_BUFFER_BYTES) {
@@ -167,6 +167,36 @@ function broadcastNode(room: string, from: WebSocket, payload: string): void {
       // A failed send to one peer must not stop the broadcast to the rest.
     }
   }
+}
+
+function relayNode(room: string, node: SyncNode, from: WebSocket | null): void {
+  const nodes = roomStore(room);
+  const nodeJson = JSON.stringify(node);
+  const existing = nodes.get(node.id);
+  // Reconnect echoes are common. A different node under the same ID still goes out for client verification.
+  if (existing && JSON.stringify(existing) === nodeJson) return;
+  if (!existing) storeNode(nodes, node, nodeJson);
+  broadcastNode(room, from, JSON.stringify({ type: "node", node }));
+}
+
+/** Server authors use the same replay store, duplicate checks and backpressure as a peer. */
+export function publishRoomNode(room: string, node: SyncNode): void {
+  if (members.has(room)) relayNode(room, node, null);
+}
+
+export function roomLamport(room: string): number {
+  let max = 0;
+  for (const node of store.get(room)?.values() ?? []) {
+    if (Number.isSafeInteger(node.lamport) && node.lamport < Number.MAX_SAFE_INTEGER - MAX_NODES_PER_ROOM) {
+      max = Math.max(max, node.lamport);
+    }
+  }
+  return max;
+}
+
+interface SyncHooks {
+  deviceJoined(room: string, did: string): Promise<void>;
+  roomNodes(room: string, since: number): SyncNode[];
 }
 
 function bearerFrom(header?: string): string | null {
@@ -207,7 +237,7 @@ function originAllowed(req: IncomingMessage): boolean {
 // Mount the sync WebSocket server on an existing HTTP server. Auth, the origin,
 // a rate limit and the room parameter are all checked during the upgrade so a
 // bad client never gets an open socket.
-export function mountSync(server: Server): WebSocketServer {
+export function mountSync(server: Server, hooks?: SyncHooks): WebSocketServer {
   // maxPayload closes an oversized frame at the library boundary rather than
   // buffering it, so one hostile frame cannot exhaust memory.
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_NODE_BYTES });
@@ -251,7 +281,8 @@ export function mountSync(server: Server): WebSocketServer {
       // A session token is short-lived, so one leaked from an access log expires.
       const token =
         bearerFrom(req.headers.authorization) ?? url.searchParams.get("token");
-      if (!authenticate(token)) {
+      const principal = authenticate(token);
+      if (!principal) {
         reject(socket, 401, "Unauthorized");
         return;
       }
@@ -279,6 +310,9 @@ export function mountSync(server: Server): WebSocketServer {
       }
 
       wss.handleUpgrade(req, socket, head, (ws) => {
+        if (hooks && principal.kind === "device") {
+          void hooks.deviceJoined(room, principal.did).catch(() => ws.close(1013, "Room registration unavailable"));
+        }
         wss.emit("connection", ws, req, room);
       });
     },
@@ -316,7 +350,9 @@ export function mountSync(server: Server): WebSocketServer {
 
         if (m.type === "hello") {
           const since = Number(m.lastLamport ?? 0);
-          const toReplay = [...roomStore(room).values()]
+          const nodes = new Map(roomStore(room));
+          for (const node of hooks?.roomNodes(room, since) ?? []) nodes.set(node.id, node);
+          const toReplay = [...nodes.values()]
             .filter((n) => n.lamport > since)
             .sort((a, b) => a.lamport - b.lamport);
           // Backpressure-aware replay. One tiny hello cannot force the server to
@@ -331,28 +367,7 @@ export function mountSync(server: Server): WebSocketServer {
           if (!node || typeof node.id !== "string") return;
           if (typeof node.lamport !== "number") node.lamport = 0;
 
-          const nodes = roomStore(room);
-          const nodeJson = JSON.stringify(node);
-          const payload = JSON.stringify({ type: "node", node });
-          const existing = nodes.get(node.id);
-
-          if (existing) {
-            // An identical duplicate is a reconnect echo: do not store or
-            // rebroadcast it again. A different node under the same id must not
-            // be shadowed by whichever arrived first. The relay cannot verify a
-            // signature and must not vouch for authorship, so it rebroadcasts the
-            // differing node for every live client to re-verify, keeping the
-            // authentic one reachable. It does not overwrite the stored copy or
-            // grow the store, so a forgery can neither pin an id nor evict history.
-            if (JSON.stringify(existing) === nodeJson) return;
-            broadcastNode(room, ws, payload);
-            return;
-          }
-
-          // Brand-new id. Retain it under the per-room ceiling and the global
-          // byte budget, then relay it to the room.
-          storeNode(nodes, node, nodeJson);
-          broadcastNode(room, ws, payload);
+          relayNode(room, node, ws);
         }
       });
 
