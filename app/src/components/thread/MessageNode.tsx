@@ -14,6 +14,7 @@ import Animated, {
 } from "react-native-reanimated";
 import type { BondNode, Identity } from "@/model/node";
 import { isType } from "@/model/messages";
+import type { VisibleMarketQuote } from "@/market/hooks";
 import type { RenderRow } from "@/model/thread";
 import { verifyNode } from "@/identity/sign";
 import { useTokens } from "@/theme";
@@ -25,6 +26,7 @@ import { TypingDots } from "@/components/motion/Ambient";
 import { isVerifiedPnlCard } from "@/model/pnl-card";
 import { PnlReceipt } from "@/market/pnl/PnlReceipt";
 import { parseMarkdownLite } from "./markdown";
+import { TokenCard } from "./TokenCard";
 import {
   paymentView,
   toolCallView,
@@ -65,11 +67,13 @@ function Caret() {
 export const MessageNode = memo(function MessageNode({
   row,
   streaming,
+  tokenQuote,
   onReply,
   onToggleCollapse,
 }: {
   row: RenderRow;
   streaming: boolean;
+  tokenQuote?: VisibleMarketQuote;
   onReply: (node: BondNode) => void;
   onToggleCollapse: (nodeId: string) => void;
 }) {
@@ -79,7 +83,8 @@ export const MessageNode = memo(function MessageNode({
   const author = node?.author ?? UNKNOWN_AUTHOR;
   const isAgent = author.kind === "agent";
   const verify = verifyNode(node);
-  const indent = row.depth * 16;
+  const railDepth = node?.type === "token_card" ? Math.min(row.depth, 3) : row.depth;
+  const indent = railDepth * 16;
 
   const isPayment = node?.type === "payment";
   const isTool = node?.type === "tool_call" || node?.type === "tool_result";
@@ -88,13 +93,13 @@ export const MessageNode = memo(function MessageNode({
     <View style={{ flexDirection: "row", paddingRight: space[4], paddingVertical: space[2] }}>
       {/* depth rails: the thread's tree, drawn quietly */}
       <View style={{ flexDirection: "row", width: indent }}>
-        {Array.from({ length: row.depth }).map((_, i) => (
+        {Array.from({ length: railDepth }).map((_, i) => (
           <View key={i} style={{ width: 16, alignItems: "center" }}>
             <View
               style={{
                 width: 1.5,
                 flex: 1,
-                backgroundColor: i === row.depth - 1 ? (isAgent ? c.agent + "55" : c.brand + "44") : c.border,
+                backgroundColor: i === railDepth - 1 ? (isAgent ? c.agent + "55" : c.brand + "44") : c.border,
                 borderRadius: 1,
               }}
             />
@@ -122,7 +127,9 @@ export const MessageNode = memo(function MessageNode({
           <Txt variant="caption" faint style={{ fontSize: 12 }}>{timeOf(node?.createdAt)}</Txt>
         </View>
 
-        {isPayment ? (
+        {isType(node, "token_card") ? (
+          <TokenCard payload={node.payload} quote={tokenQuote} />
+        ) : isPayment ? (
           <PaymentReceipt node={node} />
         ) : isTool ? (
           <ToolCard node={node} />
