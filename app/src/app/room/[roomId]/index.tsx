@@ -14,12 +14,12 @@ import { Button } from "@/components/ui/Button";
 import { Avatar } from "@/components/ui/Avatar";
 import { PresenceDot } from "@/components/ui/PresenceDot";
 import { ThreadList } from "@/components/thread/ThreadList";
+import { RoomStarters } from "@/components/thread/RoomStarters";
 import { Composer } from "@/components/thread/Composer";
 import { PaySheet } from "@/components/thread/PaySheet";
 import type { FiatAmount } from "@/settle/fiat";
 import { billMembers } from "@/settle/ledger";
 import { lastPaymentCounterparty } from "@/components/thread/receipt";
-import { RoomStarters } from "@/components/thread/RoomStarters";
 import { PressableScale } from "@/components/motion/PressableScale";
 import { useAndroidKeyboardInset } from "@/hooks/use-keyboard-inset";
 import { SharePnlButton } from "@/market/pnl/SharePnlButton";
@@ -69,6 +69,7 @@ export default function RoomScreen() {
   const { roomId, safetyMint } = useLocalSearchParams<{ roomId: string; safetyMint?: string }>();
   const rid = normalizeRoomId(roomId);
   const router = useRouter();
+  const back = () => router.canGoBack() ? router.back() : router.replace("/");
 
   const room = useBond((s) => s.rooms.find((r) => r.id === rid));
   const ready = useBond((s) => s.ready);
@@ -135,7 +136,7 @@ export default function RoomScreen() {
           <Button
             title="Back to rooms"
             variant="secondary"
-            onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))}
+            onPress={back}
             style={{ marginTop: space[2] }}
           />
         </View>
@@ -158,7 +159,7 @@ export default function RoomScreen() {
           backgroundColor: c.bg,
         }}
       >
-        <PressableScale onPress={() => router.back()} hitSlop={10} accessibilityRole="button" accessibilityLabel="Back" style={iconButton}>
+        <PressableScale onPress={back} hitSlop={10} accessibilityRole="button" accessibilityLabel="Back" style={iconButton}>
           <Ionicons name="chevron-back" size={22} color={c.text} />
         </PressableScale>
         <View style={{ flex: 1 }}>
@@ -201,7 +202,7 @@ export default function RoomScreen() {
         keyboardVerticalOffset={Platform.OS === "ios" ? 8 : 0}
       >
         <ThreadList key={`thread:${rid}`} rows={rows} initialIds={initialIds} streaming={streaming} onReply={setReplyTo} onToggleCollapse={toggleCollapse}>
-          <RoomStarters agents={agents} walletAddress={walletAddress} onSend={send} />
+          <RoomStarters agents={agents} marketSetup={!!room?.marketPreset} walletAddress={walletAddress} onSend={send} />
         </ThreadList>
 
         {room ? <SharePnlButton key={`share-pnl:${rid}`} roomId={rid} parentId={replyTo?.id ?? null}
