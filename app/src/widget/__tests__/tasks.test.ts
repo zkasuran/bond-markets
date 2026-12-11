@@ -35,8 +35,9 @@ it("shares a batch across added, updated or resized widgets and builds working n
   const events = [event("WIDGET_ADDED"), event("WIDGET_RESIZED", wide)];
   await Promise.all(events.map(widgetTaskHandler));
   expect(prices).toHaveBeenCalledTimes(1);
+  expect(themes(events[0].renderWidget.mock.calls[0][0])[0]).toContainEqual(expect.objectContaining({ text: "Updating prices" }));
   for (const e of events) {
-    const frames = themes(e.renderWidget.mock.calls[0][0]);
+    const frames = themes(e.renderWidget.mock.lastCall![0]);
     expect(frames[0][0].backgroundColor).not.toBe(frames[1][0].backgroundColor);
     for (const view of frames) {
       const text = view.map((p) => p.text).filter(Boolean);

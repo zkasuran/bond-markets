@@ -36,9 +36,14 @@ export function createWidgetTasks(
     const ticket = Symbol();
     drawing.set(id, ticket);
     try {
+      if (widgetAction === "WIDGET_ADDED") {
+        renderWidget(renderWatchlistWidget({ rows: [], asOf: null, status: "loading" }, widgetInfo));
+      }
       const request = snapshot();
       const data = await request.data;
-      if (!request.controller.signal.aborted && drawing.get(id) === ticket) renderWidget(renderWatchlistWidget(data, widgetInfo));
+      if (!request.controller.signal.aborted && drawing.get(id) === ticket) {
+        renderWidget(renderWatchlistWidget(data, widgetInfo));
+      }
     } finally {
       if (drawing.get(id) === ticket) drawing.delete(id);
     }

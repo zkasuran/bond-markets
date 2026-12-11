@@ -1,4 +1,5 @@
 import * as SecureStore from "expo-secure-store";
+import { AppState } from "react-native";
 import * as launcher from "react-native-android-widget";
 import { buildWidgetTree, type WidgetTree } from "react-native-android-widget/src/api/build-widget-tree";
 import contract from "../../../../server/test/contracts/market-prices.json";
@@ -61,6 +62,7 @@ it("registers a cold worker and redraws the launcher's own list after a committe
     jest.mocked(launcher.requestWidgetUpdateById).mockImplementation(async (draw) => {
       nextFrame.resolve(await draw.renderWidget(info));
     });
+    const lifecycle = jest.spyOn(AppState, "addEventListener");
     unsubscribe = observeWatchlistWidgets(useBond);
     expect(shown(await nextFrame.promise)).toContain("Add tokens to your watchlist");
     expect(noNetwork).not.toHaveBeenCalled();
@@ -83,6 +85,12 @@ it("registers a cold worker and redraws the launcher's own list after a committe
     expect(shown(renderWidget.mock.lastCall![0])).toContain("-4.67%");
     expect(requests).toEqual(["/v1/session/challenge", "/v1/session", "/v1/market/prices", "/v1/market/prices"]);
 
+    nextFrame = Promise.withResolvers();
+    const [[, appStateChanged]] = lifecycle.mock.calls;
+    appStateChanged("background");
+    expect(shown(await nextFrame.promise)).toContain("-4.67%");
+    expect(requests).toHaveLength(5);
+
     setFetchImpl(async () => { throw new Error("offline"); });
     await update();
     expect(shown(renderWidget.mock.lastCall![0])).toContain("Saved 2026-12-11 12:30Z");
@@ -91,6 +99,7 @@ it("registers a cold worker and redraws the launcher's own list after a committe
     expect(shown(await nextFrame.promise)).toContain("Add tokens to your watchlist");
   } finally {
     unsubscribe?.();
+    jest.restoreAllMocks();
     useBond.setState(previous);
     setFetchImpl(null);
   }

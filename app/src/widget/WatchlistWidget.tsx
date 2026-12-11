@@ -28,21 +28,40 @@ function WatchlistWidget({ data, width, c }: { data: WidgetData; width: number; 
   const empty = data.status === "setup" ? "Open Bond to set up your watchlist" : "Add tokens to your watchlist";
 
   return (
-    <FlexWidget style={{ width: "match_parent", height: "match_parent", paddingHorizontal: padding, paddingVertical: 4, borderRadius: radius.lg, backgroundColor: c.surface }}>
-      <FlexWidget {...watchlistLink} accessibilityLabel="Edit your Bond Markets watchlist" style={{ width: "match_parent", flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-        <TextWidget text={compact ? "Watchlist" : "Bond Markets watchlist"} maxLines={1} style={{ color: c.text, fontFamily: families.medium, fontSize: compact ? 13 : 16 }} />
+    <FlexWidget style={{
+      width: "match_parent", height: "match_parent", paddingHorizontal: padding, paddingVertical: 4,
+      borderRadius: radius.lg, backgroundColor: c.surface,
+    }}>
+      <FlexWidget {...watchlistLink} accessibilityLabel="Edit your Bond Markets watchlist"
+        style={{ width: "match_parent", flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+        <TextWidget text={compact ? "Watchlist" : "Bond Markets watchlist"} maxLines={1}
+          style={{ color: c.text, fontFamily: families.medium, fontSize: compact ? 13 : 16 }} />
         <TextWidget text="24h" style={{ color: c.textMuted, fontSize: 11 }} />
       </FlexWidget>
       <FlexWidget style={{ flex: 1, width: "match_parent", justifyContent: "center" }}>
-        {data.rows.length > 0 ? data.rows.map((row) => (
-          <FlexWidget key={row.address} clickAction="OPEN_URI" clickActionData={{ uri: `bondmarkets://token/${row.address}` }}
+        {data.rows.map((row) => (
+          <FlexWidget key={row.address} clickAction="OPEN_URI"
+            clickActionData={{ uri: `bondmarkets://token/${row.address}` }}
             accessibilityLabel={`${row.symbol}, ${row.price}, 24 hour change ${row.change}. Open token.`}
             style={{ width: "match_parent", flex: 1, flexDirection: "row", alignItems: "center" }}>
-            <TextWidget text={row.symbol} maxLines={1} truncate="END" style={{ width: symbolWidth, color: c.text, fontFamily: families.medium, fontSize: compact ? 11 : 14 }} />
-            <TextWidget text={compact ? compactPrice(row.price) : row.price} maxLines={1} style={{ ...numberStyle, width: priceWidth, color: c.text }} />
-            <TextWidget text={row.change} maxLines={1} style={{ ...numberStyle, width: contentWidth - symbolWidth - priceWidth, color: row.direction === "up" ? c.verified : row.direction === "down" ? c.tampered : c.textMuted }} />
+            <TextWidget text={row.symbol} maxLines={1} truncate="END"
+              style={{ width: symbolWidth, color: c.text, fontFamily: families.medium, fontSize: compact ? 11 : 14 }} />
+            <TextWidget text={compact ? compactPrice(row.price) : row.price} maxLines={1}
+              style={{ ...numberStyle, width: priceWidth, color: c.text }} />
+            <TextWidget text={row.change} maxLines={1} style={{
+              ...numberStyle, width: contentWidth - symbolWidth - priceWidth,
+              color: row.direction === "up" ? c.verified : row.direction === "down" ? c.tampered : c.textMuted,
+            }} />
           </FlexWidget>
-        )) : (
+        ))}
+        {data.status === "loading" && (
+          <FlexWidget style={{ flexGap: 4 }}>
+            <TextWidget text="Updating prices" style={{ color: c.textMuted, fontSize: 12 }} />
+            <FlexWidget style={{ width: contentWidth, height: 8, borderRadius: 4, backgroundColor: c.surfaceSunken }} />
+            <FlexWidget style={{ width: Math.floor(contentWidth * 0.7), height: 8, borderRadius: 4, backgroundColor: c.surfaceSunken }} />
+          </FlexWidget>
+        )}
+        {data.rows.length === 0 && data.status !== "loading" && (
           <TextWidget {...watchlistLink} text={data.status === "error" ? "Open your watchlist in Bond" : empty}
             style={{ color: c.brand, fontFamily: families.medium, fontSize: compact ? 12 : 14 }} />
         )}

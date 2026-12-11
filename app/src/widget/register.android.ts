@@ -1,4 +1,5 @@
 import { registerWidgetTaskHandler } from "react-native-android-widget";
+import { AppState } from "react-native";
 import { bondGatewayBaseUrl } from "../bridge/net";
 import { loadStoredKeypair } from "../identity/storage";
 import { readPersonalWatchlist } from "../market/personal-watchlist";
@@ -30,9 +31,13 @@ registerWidgetTaskHandler(tasks.widgetTaskHandler);
 export function observeWatchlistWidgets(store: typeof useBond) {
   const refresh = () => { void tasks.watchlistChanged().catch(() => undefined); };
   if (store.getState().ready) refresh();
-  return store.subscribe((next, previous) => {
-    if (next.ready && (!previous.ready || next.personalWatchlist !== previous.personalWatchlist || next.identity?.did !== previous.identity?.did)) {
-      refresh();
-    }
+  const unsubscribe = store.subscribe((next, previous) => {
+    const listChanged = next.personalWatchlist !== previous.personalWatchlist;
+    if (next.ready && (!previous.ready || listChanged || next.identity?.did !== previous.identity?.did)) refresh();
   });
+  // Pick up price moves from the foreground session when the launcher becomes visible.
+  const lifecycle = AppState.addEventListener("change", (state) => {
+    if (state === "background" && store.getState().ready) refresh();
+  });
+  return () => { unsubscribe(); lifecycle.remove(); };
 }

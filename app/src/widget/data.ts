@@ -39,7 +39,7 @@ function rowFor(token: WidgetToken, quote?: MarketPricesResponse["prices"][numbe
 export interface WidgetData {
   rows: ReturnType<typeof rowFor>[];
   asOf: string | null;
-  status: "ready" | "stale" | "setup" | "empty" | "error";
+  status: "ready" | "stale" | "setup" | "empty" | "error" | "loading";
 }
 
 /** Join by mint: the price response can arrive sorted or omit an unpriced token. */
