@@ -44,6 +44,14 @@ export async function marketRoutes(app: FastifyInstance, options: MarketRoutesOp
     return market.priceAt(request.query.address, request.query.ts);
   });
 
+  app.get<{ Querystring: { currencies?: unknown } }>("/v1/market/fiat", async (request) => {
+    return market.fiat(request.query.currencies);
+  });
+
+  app.get<{ Params: { address: string } }>("/v1/market/wallet/:address/pnl", async (request) => {
+    return market.walletPnl(request.params.address);
+  });
+
   app.get<{ Querystring: { q?: unknown } }>("/v1/market/search", async (request) => {
     return market.search(request.query.q);
   });

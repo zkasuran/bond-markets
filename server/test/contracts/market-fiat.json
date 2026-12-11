@@ -1,0 +1,23 @@
+{
+  "rates": {
+    "eur": {
+      "usdc": "0.92351",
+      "sol": "53.12"
+    },
+    "inr": {
+      "usdc": "92.42",
+      "sol": "5316.38"
+    },
+    "usd": {
+      "usdc": "0.999792",
+      "sol": "57.51"
+    }
+  },
+  "asOf": "2026-12-11T12:10:45.000Z",
+  "attribution": {
+    "text": "Powered by Coingecko API",
+    "url": "https://www.coingecko.com/en/api/?utm_source=bond-markets&utm_medium=referral"
+  },
+  "fetchedAt": "2026-12-11T12:30:00.000Z",
+  "stale": false
+}
