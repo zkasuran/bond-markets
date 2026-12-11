@@ -11,14 +11,14 @@ import {
 } from "./types.js";
 
 const SOLANA_PREFIX = "solana_";
-const MAX_DECIMAL_LENGTH = 256;
+export const MAX_DECIMAL_LENGTH = 256;
 const MAX_LABEL_LENGTH = 256;
 const MAX_IMAGE_URL_LENGTH = 2_048;
 const MAX_SEARCH_POOLS = 20;
 
 type JsonObject = Record<string, unknown>;
 
-function object(value: unknown): JsonObject | undefined {
+export function object(value: unknown): JsonObject | undefined {
   if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
   return value as JsonObject;
 }
@@ -125,7 +125,7 @@ function mapPool(pool: JsonObject | undefined, now: number): MarketPool | null {
   };
 }
 
-export function mapToken(raw: unknown, info: unknown, address: string, now: number): MarketToken {
+export function mapToken(raw: unknown, info: unknown, address: string, now: number): Omit<MarketToken, "spark"> {
   const { token, attrs } = tokenResource(raw, address);
   const meta = info === null || object(info)?.data === null ? undefined : tokenResource(info, address).attrs;
   const pool = topPool(raw, token);
@@ -150,8 +150,8 @@ export function mapToken(raw: unknown, info: unknown, address: string, now: numb
   };
 }
 
-/** Compare reserves without rounding them to JavaScript numbers. */
-function compareReserves(a: string | null, b: string | null): number {
+/** Compare unsigned decimals without rounding them to JavaScript numbers. */
+export function compareDecimals(a: string | null, b: string | null): number {
   if (a === b) return 0;
   if (a === null) return -1;
   if (b === null) return 1;
@@ -188,7 +188,7 @@ export function mapSearch(raw: unknown): MarketSearchResult[] {
     if (!address) continue;
     const liquidityUsd = decimal(attrs.reserve_in_usd);
     const existing = byMint.get(address);
-    if (existing && compareReserves(liquidityUsd, existing.liquidityUsd) <= 0) continue;
+    if (existing && compareDecimals(liquidityUsd, existing.liquidityUsd) <= 0) continue;
 
     const meta = metadata.get(address);
     // A response without included metadata still names the base symbol in the pair.
@@ -206,7 +206,7 @@ export function mapSearch(raw: unknown): MarketSearchResult[] {
     });
   }
 
-  return [...byMint.values()].sort((a, b) => compareReserves(b.liquidityUsd, a.liquidityUsd));
+  return [...byMint.values()].sort((a, b) => compareDecimals(b.liquidityUsd, a.liquidityUsd));
 }
 
 export function mapExactToken(raw: unknown, address: string): MarketSearchResult | null {

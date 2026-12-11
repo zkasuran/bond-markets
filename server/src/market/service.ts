@@ -1,5 +1,6 @@
 import { MarketCache } from "./cache.js";
 import { getCoingeckoClient, MarketError, type CoingeckoClient } from "./client.js";
+import { createMarketHistory, getMarketHistory } from "./history.js";
 import { isSolanaMint, mapExactToken, mapPrices, mapSearch, mapToken, marketResponse } from "./shape.js";
 import type {
   MarketPrice,
@@ -32,7 +33,9 @@ async function optionalResource<T>(load: Promise<T>): Promise<T | null> {
   }
 }
 
-export function createMarketService({ client = getCoingeckoClient(), now = Date.now }: MarketServiceOptions = {}) {
+export function createMarketService(options: MarketServiceOptions = {}) {
+  const { client = getCoingeckoClient(), now = Date.now } = options;
+  const history = options.client || options.now ? createMarketHistory(client, now) : getMarketHistory();
   const pricesCache = new MarketCache<{ prices: MarketPrice[] }>({ now });
   const tokenCache = new MarketCache<{ token: MarketToken }>({ now });
   const searchCache = new MarketCache<{ results: MarketSearchResult[] }>({ now });
@@ -61,6 +64,8 @@ export function createMarketService({ client = getCoingeckoClient(), now = Date.
 
   return {
     prices,
+    ohlcv: history.ohlcv,
+    priceAt: history.priceAt,
 
     async token(address: unknown): Promise<MarketTokenResponse> {
       if (!isSolanaMint(address)) throw new MarketError("bad_request");
@@ -75,7 +80,7 @@ export function createMarketService({ client = getCoingeckoClient(), now = Date.
           const quote = await optionalResource(prices([address]));
           if (quote && !quote.stale) token.change24hPct = quote.prices[0]?.change24hPct ?? null;
         }
-        return { token };
+        return { token: { ...token, spark: await history.spark(address, token.topPool?.address ?? null) } };
       });
       return marketResponse(snapshot);
     },

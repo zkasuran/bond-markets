@@ -51,6 +51,8 @@ export interface MarketToken extends TokenIdentity {
   marketCapUsd: string | null;
   topPool: MarketPool | null;
   gtScore: number | null;
+  /** Hourly USD closes ordered oldest to newest. */
+  spark: string[];
 }
 
 export type MarketTokenResponse = MarketResponse<{ token: MarketToken }>;
