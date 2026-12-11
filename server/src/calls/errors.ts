@@ -8,6 +8,7 @@ const errors = {
   signature_conflict: [409, "This signature already verifies a different call or cluster."],
   invalid_attestation: [422, "Use a Seeker attestation for the caller and device on this call."],
   store_full: [409, "The call history is full."],
+  busy: [429, "Call verification is busy. Try again shortly."],
   rpc_unavailable: [503, "The Solana RPC could not verify the transaction. Try again shortly."],
 } as const;
 

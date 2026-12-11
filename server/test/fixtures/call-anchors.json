@@ -1,0 +1,26 @@
+[
+  {
+    "signature": "3sY9jxhXSFApWgDPc9SJprXus12okvo81No315QenteN7RuyhVuW9tUuNKMqMr7RusNsaZGs8FnYZc5zVTNaTcL8",
+    "wire": "AY+dgX3/XnOg/Aep6FuY+0gpz3Xll9Vzik/+TwP2+Cnn1xLEEpx5B+Yl4j1JX/wAG+YJFh831BYrvK46oMTIswEBAAECDuCeoKCrAAhIEV7jBDVMDQhtT/bPGc8c632jTMvFit0FSlNamSkhBk0k6HFg2jh8fDW13bySu4HkH6hAQQVEje5HI4ip4zNJNcyxpS99HpKO/91F5IDzDu1vUc+voYPhAQEATWJvbmQ6Y2FsbDp2MTplNGQ2YjZmNjRjY2JkY2FhN2I2M2QzNjM5ZTUzNzI2NDdkNDJlOTM0YWFkMzU1NThhNzE2ZDVlODM1ZDFkY2Qy",
+    "blockTime": 1796970120
+  },
+  {
+    "call": {
+      "v": "1",
+      "kind": "bond.call",
+      "room": "crew-café",
+      "caller": "J6VFYidhhT7Ty2AiEvJfXp7FNrwxHg44zEriNgkGzvRa",
+      "did": "did:key:z6MkfQT3cCdqhg7FtvGLHhWNqat1RLB44oZCWLJew7wQkVuz",
+      "network": "solana",
+      "token": "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN",
+      "direction": "down",
+      "horizon": "24h",
+      "entryPriceUsd": "0.2",
+      "entryAt": "2026-12-10T12:00:00.000Z",
+      "nonce": "dc25f936e128ab77"
+    },
+    "signature": "5SJ9Z2MtA4M17eWKedPsXGEakN16Vet9YzCjLA9AQdwfMML8hdeaBJDeqfTZfTJaEVozWLfHBGb5ufDUEZcmBjo1",
+    "wire": "Ad3hyqIkpsrRkXG7jCxOmpSurTXT0OKHTWlOxWHC0G7nyKw1a01lvMyOg0MZ7fjsxBsykidt1R/QP7UFPVG85wQBAAEC/f6Ga+K+kTkSqDKPhjBVqxlosYP+S/0BcUxAS5VVlf0FSlNamSkhBk0k6HFg2jh8fDW13bySu4HkH6hAQQVEjc3H9o0h1z528zwglpzSCa36LtlQ4f+6IxI93fePWMtkAQEATWJvbmQ6Y2FsbDp2MTo4NDA4ZTM1NDRlZjA0NmQ5OTQzOTIxYjFlYWYwMTBhNWJjN2FkYzc5MzVkOTQwMzI2NTdhMzQ3ZGZjMmZlMWVk",
+    "blockTime": 1796904015
+  }
+]

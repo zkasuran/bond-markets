@@ -8,6 +8,7 @@ import { config, assertStartupConfig } from "./config.js";
 import { authenticate, issueSession, issueSessionChallenge } from "./session.js";
 import { gatewayRoutes } from "./gateway.js";
 import { agentRoutes } from "./agent/route.js";
+import { callsRoutes } from "./calls/routes.js";
 import { marketRoutes } from "./market/routes.js";
 import { mountSync } from "./sync.js";
 import { buildCsp, hashesForDist } from "./csp.js";
@@ -151,6 +152,7 @@ export async function buildApp(): Promise<FastifyInstance> {
     });
     await secured.register(gatewayRoutes);
     await secured.register(agentRoutes);
+    await secured.register(callsRoutes);
     await secured.register(marketRoutes);
   });
 
