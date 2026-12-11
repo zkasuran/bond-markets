@@ -9,7 +9,7 @@ import { Connection, type Cluster } from "@solana/web3.js";
  *  devnet USDC so nothing needs real funds. Jupiter is mainnet-only (see swap.ts). */
 export const SOLANA_CLUSTER: Cluster = "devnet";
 
-export const DEVNET_RPC = "https://api.devnet.solana.com";
+export const DEVNET_RPC = process.env.EXPO_PUBLIC_SOLANA_DEVNET_RPC || "https://api.devnet.solana.com";
 export const MAINNET_RPC = "https://api.mainnet-beta.solana.com";
 
 /** Devnet USDC. 6 decimals, the standard for USDC on every cluster. */
