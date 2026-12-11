@@ -3,13 +3,14 @@
 // bond adapter can consume them with no translation. Sits behind the same
 // bearer auth as the rest of /v1 (enforced in index.ts).
 import { parseClaims, issueSkillChallenge } from "./skills.js";
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { ModelMessage } from "ai";
 import { runAgentTurn } from "./loop.js";
 import { sseFor, errText } from "./events.js";
 import { MAX_AGENT_STEPS } from "../limits.js";
-import type { Principal } from "../session.js";
-import type { CreateScoutAlert, ScoutAlertRule } from "./market-tools.js";
+import type { AlertEngine } from "../alerts/engine.js";
+import { AlertError, validRoom } from "../alerts/rules.js";
+import type { CreateScoutAlert } from "./market-tools.js";
 import { SCOUT_HANDLE } from "./scout.js";
 
 interface RawMessage {
@@ -79,16 +80,25 @@ export function sanitizeHandle(raw: unknown): string | undefined {
 }
 
 interface AgentRouteOptions {
-  createRoomAlert?: (scope: { room: string; did: string }, rule: ScoutAlertRule, signal?: AbortSignal) => Promise<{ id: string }>;
+  alerts?: Pick<AlertEngine, "create">;
 }
 
 function scoutAlertCreator(
+  request: FastifyRequest,
   room: string | undefined,
-  principal: Principal | null,
-  create: NonNullable<AgentRouteOptions["createRoomAlert"]>,
+  alerts: Pick<AlertEngine, "create">,
 ): CreateScoutAlert | undefined {
-  if (!room || room.length > 96 || /[^a-zA-Z0-9_-]/.test(room) || principal?.kind !== "device") return undefined;
-  return (rule, signal) => create({ room, did: principal.did }, rule, signal);
+  const { principal } = request;
+  if (!validRoom(room) || principal?.kind !== "device") return undefined;
+  return async (rule) => {
+    try {
+      return await alerts.create(principal.did, { ...rule, room });
+    } catch (error) {
+      if (error instanceof AlertError) throw error;
+      request.log.error({ err: error }, "Scout alert storage failed");
+      throw new Error("Alert storage is unavailable. Try again shortly.");
+    }
+  };
 }
 
 export async function agentRoutes(app: FastifyInstance, options: AgentRouteOptions = {}): Promise<void> {
@@ -122,8 +132,8 @@ export async function agentRoutes(app: FastifyInstance, options: AgentRouteOptio
     const agentName = sanitizeAgentName(body.agentName);
     const agentHandle = sanitizeHandle(body.agentHandle);
     // Bond sends the open room as runId. Never take a room or owner from model arguments.
-    const createScoutAlert = agentHandle === SCOUT_HANDLE && options.createRoomAlert
-      ? scoutAlertCreator(runId, request.getDecorator<Principal | null>("principal"), options.createRoomAlert)
+    const createScoutAlert = agentHandle === SCOUT_HANDLE && options.alerts
+      ? scoutAlertCreator(request, runId, options.alerts)
       : undefined;
     // The step count is clamped to the hard ceiling. A client that asks for more
     // (or a non-number) gets MAX_AGENT_STEPS, never an unbounded loop. The system

@@ -151,7 +151,7 @@ export async function buildApp(
       }
     });
     await secured.register(gatewayRoutes);
-    await secured.register(agentRoutes);
+    await secured.register(agentRoutes, { alerts });
     await secured.register(marketRoutes, options.market ?? {});
     await secured.register(seekerRoutes);
     await secured.register(alertRoutes, { engine: alerts });

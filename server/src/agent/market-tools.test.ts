@@ -192,12 +192,13 @@ test("strict schemas reject unknown fields and malformed arguments before market
 
 test("set_alert streams the rule saved by its room-bound creator", async () => {
   const savedRules: object[] = [];
-  const args = { address: jup, type: "move_pct", threshold: "5.25", windowMinutes: 60 };
+  const args = { token: jup, kind: "move_pct", threshold: "5.25", windowMinutes: 60 };
+  const receipt = { id: "saved-alert", createdAt: new Date(CONTRACT_TIME).toISOString() };
   const { events, upstream } = await runTool("set_alert", args, async (rule) => {
     savedRules.push(rule);
-    return { id: "saved-alert" };
+    return { room: "crew", ...rule, windowMinutes: rule.windowMinutes ?? null, ...receipt };
   });
-  assert.deepEqual(successfulResult(events, "set_alert", args), { card: null, alert: { id: "saved-alert", ...args } });
+  assert.deepEqual(successfulResult(events, "set_alert", args), { card: null, alert: { ...args, ...receipt } });
   assert.deepEqual(savedRules, [args]);
   assert.equal(upstream.calls.length, 0);
 });
@@ -206,14 +207,16 @@ test("set_alert rejects room overrides and bad rule parameters before writing", 
   let writes = 0;
   const createAlert: CreateScoutAlert = async () => {
     writes += 1;
-    return { id: "unexpected" };
+    throw new Error("Invalid rule reached the writer");
   };
   for (const args of [
-    { address: jup, type: "price_above", threshold: "0.25", room: "other-room" },
-    { address: jup, type: "price_below", threshold: "0" },
-    { address: jup, type: "move_pct", threshold: "5" },
-    { address: jup, type: "liquidity_drop_pct", threshold: "101" },
-    { address: jup, type: "price_below", threshold: "0.25", windowMinutes: 5 },
+    { token: jup, kind: "price_above", threshold: "0.25", room: "other-room" },
+    { token: jup, kind: "price_above", threshold: "0.25", did: "other-device" },
+    { token: jup, kind: "price_below", threshold: "0" },
+    { token: jup, kind: "move_pct", threshold: "5" },
+    { token: jup, kind: "move_pct", threshold: "5", windowMinutes: 61 },
+    { token: jup, kind: "liquidity_drop_pct", threshold: "101" },
+    { token: jup, kind: "price_below", threshold: "0.25", windowMinutes: 5 },
   ]) {
     const { events } = await runTool("set_alert", args, createAlert);
     assert.ok(events.some((e) => e.kind === "tool_result" && e.id === "market-call" && e.isError));

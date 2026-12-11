@@ -1,8 +1,9 @@
 import { tool, type ToolSet } from "ai";
 import { z } from "zod";
+import { MAX_WINDOW_MINUTES, type AlertRule } from "../alerts/rules.js";
 import type { MarketPoolListResponse } from "../market/discover-types.js";
 import { FIAT_CURRENCIES } from "../market/fiat.js";
-import { compareDecimals, decimal, isSolanaMint } from "../market/shape.js";
+import { compareDecimals, decimal, isSolanaMint, MAX_DECIMAL_LENGTH } from "../market/shape.js";
 import type { MarketService } from "../market/service.js";
 
 const MAX_LOOKUP_MATCHES = 5;
@@ -10,7 +11,6 @@ const MAX_CARD_POOLS = 5;
 const MAX_CHART_CANDLES = 24;
 const MAX_CARD_PNL_TOKENS = 5;
 const MAX_CARD_IMAGE_CHARS = 2_048;
-const MAX_ALERT_WINDOW_MINUTES = 24 * 60;
 const USDC_BASE_UNITS = 1_000_000n;
 
 const address = z.string().min(32).max(44).refine(isSolanaMint, "Expected a Solana address");
@@ -22,22 +22,24 @@ const fiatAmount = z.string().regex(/^(?:0|[1-9]\d{0,14})(?:\.\d{1,6})?$/).refin
   (value) => value === value.trim() && /[1-9]/.test(value), "Expected a positive fiat amount as a decimal string",
 );
 const alertInput = z.object({
-  address,
-  type: z.enum(["price_above", "price_below", "move_pct", "liquidity_drop_pct"]),
-  threshold: z.string().max(64).refine((value) => decimal(value) !== null && compareDecimals(value, "0") > 0,
+  token: address,
+  kind: z.enum(["price_above", "price_below", "move_pct", "liquidity_drop_pct"]),
+  threshold: z.string().max(MAX_DECIMAL_LENGTH).refine((value) => decimal(value) !== null && compareDecimals(value, "0") > 0,
     "Expected a positive decimal string"),
-  windowMinutes: z.number().int().min(1).max(MAX_ALERT_WINDOW_MINUTES).optional(),
-}).strict().superRefine(({ type, windowMinutes, threshold }, ctx) => {
-  if ((type === "move_pct") !== (windowMinutes !== undefined)) {
-    ctx.addIssue({ code: "custom", path: ["windowMinutes"], message: "Only move_pct requires a window in minutes" });
+  windowMinutes: z.number().int().min(1).max(MAX_WINDOW_MINUTES).optional(),
+}).strict().superRefine(({ kind, windowMinutes, threshold }, ctx) => {
+  if (kind === "move_pct" && windowMinutes === undefined) {
+    ctx.addIssue({ code: "custom", path: ["windowMinutes"], message: "A price move requires a window in minutes" });
   }
-  if (type === "liquidity_drop_pct" && compareDecimals(threshold, "100") > 0) {
+  if ((kind === "price_above" || kind === "price_below") && windowMinutes !== undefined) {
+    ctx.addIssue({ code: "custom", path: ["windowMinutes"], message: "A price level has no time window" });
+  }
+  if (kind === "liquidity_drop_pct" && compareDecimals(threshold, "100") > 0) {
     ctx.addIssue({ code: "custom", path: ["threshold"], message: "A liquidity drop cannot exceed 100%" });
   }
 });
 
-export type ScoutAlertRule = z.infer<typeof alertInput>;
-export type CreateScoutAlert = (rule: ScoutAlertRule, signal?: AbortSignal) => Promise<{ id: string }>;
+export type CreateScoutAlert = (rule: z.infer<typeof alertInput>) => Promise<AlertRule>;
 
 function decimalParts(value: string) {
   const [whole, fraction = ""] = value.split(".");
@@ -139,12 +141,12 @@ export function marketTools(market: MarketService, createAlert?: CreateScoutAler
     }),
     ...(createAlert && {
       set_alert: tool({
-        description: "Create an alert in this room when requested. Use USD for price thresholds or percent points for percentage thresholds. Supply windowMinutes for move_pct only.",
+        description: "Create an alert in this room when requested. Use USD for price levels and percent points for moves or liquidity drops. Specify windowMinutes for move_pct. Liquidity drops default to 60 minutes.",
         inputSchema: alertInput,
         execute: async (rule, { abortSignal }) => {
           abortSignal?.throwIfAborted();
-          const { id } = await createAlert(rule, abortSignal);
-          return { card: null, alert: { id, ...rule } };
+          const { room: _room, ...alert } = await createAlert(rule);
+          return { card: null, alert };
         },
       }),
     }),
