@@ -1,12 +1,15 @@
 import { base58 } from "@scure/base";
 import { didToPublicKey } from "../identity/keys";
 import { isSolanaAddress } from "../market/reference";
+import { isTransactionCluster, type TransactionCluster } from "../solana/transaction-network";
+
+export { DEFAULT_TRANSACTION_CLUSTER as DEFAULT_CALL_CLUSTER, isTransactionCluster as isCallCluster,
+  transactionClusterLabel as callClusterLabel } from "../solana/transaction-network";
 
 export type CallDirection = "up" | "down";
 export type CallHorizon = "24h" | "7d";
-export type CallCluster = "devnet" | "mainnet-beta";
+export type CallCluster = TransactionCluster;
 
-export const DEFAULT_CALL_CLUSTER: CallCluster = "devnet";
 export const MAX_CALL_NOTE_LENGTH = 280;
 
 /** The exact flat, all-string object committed to by the Solana memo. */
@@ -35,14 +38,6 @@ export interface CallAnchor {
 export interface CallNodePayload extends CallAnchor {
   symbol?: string;
   note?: string;
-}
-
-export function isCallCluster(value: unknown): value is CallCluster {
-  return value === "devnet" || value === "mainnet-beta";
-}
-
-export function callClusterLabel(cluster: CallCluster): string {
-  return cluster === "mainnet-beta" ? "Mainnet" : "Devnet";
 }
 
 export function isCallSignature(value: unknown): value is string {
@@ -84,7 +79,7 @@ export function isCallSymbol(value: unknown): value is string {
 export function isCallNodePayload(value: unknown): value is CallNodePayload {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const { call, signature, cluster, symbol, note } = value as Partial<CallNodePayload>;
-  return isCallPayload(call) && isCallSignature(signature) && isCallCluster(cluster)
+  return isCallPayload(call) && isCallSignature(signature) && isTransactionCluster(cluster)
     && (symbol === undefined || isCallSymbol(symbol))
     && (note === undefined || (typeof note === "string" && note.length <= MAX_CALL_NOTE_LENGTH));
 }

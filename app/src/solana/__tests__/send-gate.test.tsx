@@ -71,13 +71,13 @@ jest.mock("@/solana/store", () => {
     bindIdentity: jest.fn(),
     loadStoredBinding: jest.fn(async () => {}),
   };
-  return { useWallet: (sel: (s: typeof state) => unknown) => sel(state), __state: state };
+  return { useWallet: Object.assign((sel: (s: typeof state) => unknown) => sel(state), { getState: () => state }), __state: state };
 });
 
-jest.mock("@/state/store", () => ({
-  useBond: (sel: (s: { identity: unknown }) => unknown) =>
-    sel({ identity: { did: "did:key:zMe", displayName: "Me", kind: "human" } }),
-}));
+jest.mock("@/state/store", () => {
+  const state = { identity: { did: "did:key:zMe", displayName: "Me", kind: "human" }, transactionCluster: "devnet" };
+  return { useBond: Object.assign((sel: (s: typeof state) => unknown) => sel(state), { getState: () => state }) };
+});
 
 jest.mock("@/protection/gate", () => ({ requireAuth: jest.fn() }));
 

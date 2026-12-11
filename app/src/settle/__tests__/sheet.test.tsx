@@ -138,7 +138,7 @@ it("posts a custom split from the composer and pays the remaining fiat share fro
       to: recipient, signature: base58.encode(crypto.getRandomValues(new Uint8Array(64))), status: "confirmed", amount: "1082017" } }, peer.secretKey);
   await act(async () => { useBond.setState({ nodes: { [mockRoomId]: [hello, request, receipt] } }); });
   expect(renderedText()).toContain("100 INR reported");
-  expect(button("Check on devnet")).toBeDefined();
+  expect(button("Check on Devnet")).toBeDefined();
   await tap("Pay my share");
   expect(button("Pay 3.24605 USDC").props.disabled).toBe(false);
 
@@ -157,7 +157,7 @@ it("posts a custom split from the composer and pays the remaining fiat share fro
       meta: { err: null, preTokenBalances: [balance(guestWallet)], postTokenBalances: [balance(recipient)] },
     };
   });
-  await tap("Check on devnet");
+  await tap("Check on Devnet");
   expect(mockReadTransfer).toHaveBeenCalledTimes(2);
-  expect(renderedText()).toContain("Paid on devnet");
+  expect(renderedText()).toContain("Paid on Devnet");
 });

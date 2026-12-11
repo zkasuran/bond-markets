@@ -114,6 +114,7 @@ export async function reauthorizeOrAuthorize(
   authToken: string,
   expectedAddress?: string,
   chain: Chain = MWA_CHAIN,
+  publishSession = true,
 ): Promise<WalletConnection> {
   const request = { chain, identity: APP_IDENTITY };
   let result: AuthorizationResult;
@@ -127,7 +128,7 @@ export async function reauthorizeOrAuthorize(
   if (expectedAddress && conn.address !== expectedAddress) {
     throw new WalletAccountChangedError(expectedAddress, conn.address);
   }
-  if (conn.authToken !== authToken) onSessionRenewed(conn);
+  if (publishSession && conn.authToken !== authToken) onSessionRenewed(conn);
   return conn;
 }
 
@@ -184,7 +185,7 @@ export async function signMessage(
   message: Uint8Array,
   ctx: { authToken: string; addressBase64: string },
 ): Promise<Uint8Array> {
-  const { signedPayload } = await signMessageWithSession(message, ctx);
+  const { signedPayload } = await signMessageWithSession(message, ctx, true);
   return signedPayload;
 }
 
@@ -192,12 +193,14 @@ export async function signMessage(
 export async function signMessageWithSession(
   message: Uint8Array,
   ctx: { authToken: string; addressBase64: string },
+  publishSession = false,
 ): Promise<{ signedPayload: Uint8Array; connection: WalletConnection }> {
   assertAndroid();
   const expected = publicKeyToSolanaAddress(Uint8Array.from(Buffer.from(ctx.addressBase64, "base64")));
   const transact = loadTransact();
   return transact(async (wallet) => {
-    const conn = await reauthorizeOrAuthorize(wallet, ctx.authToken, expected);
+    // Binding adopts this session only after both signatures verify and the proof is saved.
+    const conn = await reauthorizeOrAuthorize(wallet, ctx.authToken, expected, MWA_CHAIN, publishSession);
     const signed = await wallet.signMessages({
       addresses: [conn.addressBase64],
       payloads: [message],

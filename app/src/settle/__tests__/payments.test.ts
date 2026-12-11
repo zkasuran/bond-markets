@@ -75,7 +75,7 @@ it("records the displayed quote and exact net transfer only after authorization 
   expect(mockBuild).not.toHaveBeenCalled();
   const node = await send();
   expect(mockGate).toHaveBeenCalledWith("spend", { amountUsdc: 5.410084 });
-  expect(mockSign).toHaveBeenCalledWith(tx, { authToken: mockWallet.authToken });
+  expect(mockSign).toHaveBeenCalledWith(tx, { authToken: mockWallet.authToken, chain: "solana:devnet" });
   expect(node.payload).toMatchObject({ fiat, signature, cluster: "devnet", amount: "5410084", from, to, status: "confirmed" });
   expect(verifyNode(node)).toBe("verified");
   expect(await useBond.getState().storage!.nodesForRoom(roomId)).toEqual([node]);

@@ -5,7 +5,7 @@ import { create } from "zustand";
 import { ulid } from "ulidx";
 import type { BondNode, Identity } from "../model/node";
 import { isType, type PayloadMap, type TypedNode } from "../model/messages";
-import { DEFAULT_CALL_CLUSTER, isCallCluster, isCallNodePayload, type CallCluster, type CallNodePayload } from "../model/call";
+import { isCallNodePayload, type CallNodePayload } from "../model/call";
 import { isTokenCardPayload, type TokenCardSnapshot } from "../model/token-card";
 import type {
   AdapterKind,
@@ -52,6 +52,8 @@ import { isWatchPayload, type WatchedToken, type WatchPayload } from "../model/w
 import { PERSONAL_WATCHLIST_KEY, readPersonalWatchlist, updatePersonalWatchlist } from "../market/personal-watchlist";
 import type { SettlePayload } from "../model/settle";
 import type { FiatPayment } from "../settle/payments";
+import { DEFAULT_FIAT_PREFERENCE, isFiatPreference, type FiatPreference } from "../settings/fiat-currency";
+import { DEFAULT_TRANSACTION_CLUSTER, isTransactionCluster, type TransactionCluster } from "../solana/transaction-network";
 
 const SYSTEM_PROMPT =
   "You are an agent inside Bond, a messaging app where humans and agents share a room. " +
@@ -63,6 +65,8 @@ const KEY_AGENTS = "bond.agents";
 const KEY_BRIDGES = "bond.bridges";
 const KEY_RUNS = "bond.monthlyRuns";
 const KEY_CALL_CLUSTER = "bond.callCluster";
+const KEY_TRANSACTION_CLUSTER = "bond.transactionCluster";
+const KEY_FIAT_PREFERENCE = "bond.fiatCurrency";
 
 // The gateway URL and model are public build-time values. No credential is inlined: the app
 // authenticates with a short-lived device session minted from its did:key (bridge/session.ts),
@@ -243,7 +247,10 @@ export interface BondState {
   streaming: Record<string, boolean>;
   monthlyRuns: number;
   onboarded: boolean;
-  callCluster: CallCluster;
+  /** Calls may retain an older call-only preference until a transaction network is saved. */
+  callCluster: TransactionCluster;
+  transactionCluster: TransactionCluster;
+  fiatCurrency: FiatPreference;
   /** Live, read-only SKR mainnet view. Null before the first read. */
   skr: SkrTouchpointState | null;
   personalWatchlist: WatchedToken[];
@@ -262,7 +269,8 @@ export interface BondState {
   ) => Promise<BondNode>;
   sharePnl: (roomId: string, parentId: string | null, signal?: AbortSignal) => Promise<BondNode>;
   postCall: (payload: CallNodePayload, parentId?: string) => Promise<BondNode<CallNodePayload>>;
-  setCallCluster: (cluster: CallCluster) => Promise<void>;
+  setTransactionCluster: (cluster: TransactionCluster) => Promise<void>;
+  setFiatCurrency: (currency: FiatPreference) => Promise<void>;
   connectBridge: (
     kind: AdapterKind,
     config: GatewayConfig,
@@ -369,7 +377,9 @@ export const useBond = create<BondState>((set, get) => ({
   streaming: {},
   monthlyRuns: 0,
   onboarded: false,
-  callCluster: DEFAULT_CALL_CLUSTER,
+  callCluster: DEFAULT_TRANSACTION_CLUSTER,
+  transactionCluster: DEFAULT_TRANSACTION_CLUSTER,
+  fiatCurrency: DEFAULT_FIAT_PREFERENCE,
   skr: null,
   personalWatchlist: [],
 
@@ -387,7 +397,10 @@ export const useBond = create<BondState>((set, get) => ({
     });
     const monthlyRuns = (await storage.getItem<number>(KEY_RUNS)) ?? 0;
     const onboarded = (await storage.getItem<boolean>("bond.onboarded")) ?? false;
-    const callCluster = await storage.getItem(KEY_CALL_CLUSTER);
+    const [savedCluster, savedCallCluster, savedFiat] = await Promise.all([
+      storage.getItem(KEY_TRANSACTION_CLUSTER), storage.getItem(KEY_CALL_CLUSTER), storage.getItem(KEY_FIAT_PREFERENCE),
+    ]);
+    const transactionCluster = isTransactionCluster(savedCluster) ? savedCluster : DEFAULT_TRANSACTION_CLUSTER;
     const personalWatchlist = await readPersonalWatchlist(storage);
     const nodes: Record<string, BondNode[]> = {};
     for (const r of rooms) nodes[r.id] = await storage.nodesForRoom(r.id);
@@ -413,7 +426,9 @@ export const useBond = create<BondState>((set, get) => ({
       nodes,
       monthlyRuns,
       onboarded,
-      callCluster: isCallCluster(callCluster) ? callCluster : DEFAULT_CALL_CLUSTER,
+      callCluster: !isTransactionCluster(savedCluster) && isTransactionCluster(savedCallCluster) ? savedCallCluster : transactionCluster,
+      transactionCluster,
+      fiatCurrency: isFiatPreference(savedFiat) ? savedFiat : DEFAULT_FIAT_PREFERENCE,
       personalWatchlist,
       bridges: [bondBridge],
       ready: true,
@@ -544,11 +559,18 @@ export const useBond = create<BondState>((set, get) => ({
     return node;
   },
 
-  setCallCluster: async (cluster) => {
+  setTransactionCluster: async (cluster) => {
     const { storage } = get();
-    if (!storage || !isCallCluster(cluster)) throw new Error("Could not save the call network. Try again.");
-    await storage.setItem(KEY_CALL_CLUSTER, cluster);
-    set({ callCluster: cluster });
+    if (!storage || !isTransactionCluster(cluster)) throw new Error("Could not save the network. Try again.");
+    await storage.setItem(KEY_TRANSACTION_CLUSTER, cluster);
+    set({ transactionCluster: cluster, callCluster: cluster });
+  },
+
+  setFiatCurrency: async (currency) => {
+    const { storage } = get();
+    if (!storage || !isFiatPreference(currency)) throw new Error("Could not save the currency. Try again.");
+    await storage.setItem(KEY_FIAT_PREFERENCE, currency);
+    set({ fiatCurrency: currency });
   },
 
   sharePnl: async (roomId, parentId, signal) => {

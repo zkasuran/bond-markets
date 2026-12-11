@@ -16,6 +16,7 @@ import {
 } from "./wallet";
 import { bindWalletToIdentity, loadBinding, type WalletBinding } from "./binding";
 import { loadOrCreateIdentity } from "../identity/storage";
+import { requireAuth } from "../protection/gate";
 
 // The MWA session (account + auth token) is cached so a restart does not leave the UI
 // looking connected while every signing call fails for want of a token. MWA's guidance is
@@ -72,7 +73,7 @@ export interface WalletStoreState {
   connect: () => Promise<WalletConnection | null>;
   disconnect: () => Promise<void>;
   reconnect: () => Promise<void>;
-  bindIdentity: (did: string) => Promise<WalletBinding | null>;
+  bindIdentity: (did: string, options?: { chooseNewWallet: boolean }) => Promise<WalletBinding | null>;
   loadStoredBinding: (did: string) => Promise<void>;
   /** Restore the cached MWA session at startup. Safe to call more than once. */
   restoreSession: () => Promise<void>;
@@ -90,6 +91,7 @@ export const useWallet = create<WalletStoreState>((set, get) => ({
   error: null,
 
   connect: async () => {
+    if (get().connecting) return null;
     if (!isWalletAvailable()) {
       set({ error: "Wallet is Android-only. Connect a Seeker wallet on an Android device." });
       return null;
@@ -103,7 +105,7 @@ export const useWallet = create<WalletStoreState>((set, get) => ({
       if (bound && bound.walletAddress !== conn.address) {
         set({
           connecting: false,
-          error: "This wallet does not match your bound identity. Connect the bound wallet or clear the binding first.",
+          error: "This wallet does not match your bound identity. Connect the bound wallet or rebind in Settings.",
         });
         return null;
       }
@@ -123,6 +125,8 @@ export const useWallet = create<WalletStoreState>((set, get) => ({
   },
 
   disconnect: async () => {
+    if (get().connecting) return;
+    set({ connecting: true });
     const token = get().authToken;
     if (token) {
       try {
@@ -136,14 +140,14 @@ export const useWallet = create<WalletStoreState>((set, get) => ({
       addressBase64: null,
       authToken: null,
       label: null,
-      binding: null,
     });
     await saveSession(null);
+    set({ connecting: false });
   },
 
   reconnect: async () => {
-    const token = get().authToken;
-    if (!token || !isWalletAvailable()) return;
+    const { authToken: token, connecting } = get();
+    if (!token || connecting || !isWalletAvailable()) return;
     set({ connecting: true, error: null });
     try {
       const conn = await reauthorize(token);
@@ -160,8 +164,11 @@ export const useWallet = create<WalletStoreState>((set, get) => ({
     }
   },
 
-  bindIdentity: async (did) => {
-    const { connectedAddress, addressBase64, authToken, label } = get();
+  bindIdentity: async (did, options) => {
+    const { connectedAddress, addressBase64, authToken, label, connecting } = get();
+    if (connecting) return null;
+    const chooseNewWallet = options?.chooseNewWallet === true;
+    set({ connecting: true, error: null });
     try {
       // Only this device can bind its own did. Load the device identity and refuse a did
       // that is not its own, so a bind always counter-signs with a key we actually hold.
@@ -170,11 +177,17 @@ export const useWallet = create<WalletStoreState>((set, get) => ({
         set({ error: "Can only bind this device's own identity." });
         return null;
       }
+      if (chooseNewWallet) {
+        const auth = await requireAuth("unlockKey", { reason: "rebind your wallet" });
+        if (!auth.ok) throw new Error(auth.outcome === "no_pin"
+          ? "Set a PIN in Protection to approve a new wallet."
+          : "Wallet rebind was not approved. Try again when ready.");
+      }
       const connection: WalletConnection | undefined =
-        connectedAddress && addressBase64 && authToken
+        !chooseNewWallet && connectedAddress && addressBase64 && authToken
           ? { address: connectedAddress, addressBase64, authToken, label: label ?? undefined }
           : undefined;
-      const { binding, connection: bound } = await bindWalletToIdentity(did, self.secretKey, connection);
+      const { binding, connection: bound } = await bindWalletToIdentity(did, self.secretKey, connection, { allowRebind: chooseNewWallet });
       // Persist the full session the bind signed with, not just the address, so the UI does
       // not show "connected" over a null token that the next signing call would replay.
       set({
@@ -189,15 +202,18 @@ export const useWallet = create<WalletStoreState>((set, get) => ({
     } catch (e) {
       set({ error: errorMessage(e) });
       return null;
+    } finally {
+      set({ connecting: false });
     }
   },
 
   loadStoredBinding: async (did) => {
+    const previous = get().binding;
     // Restore the cached MWA session first, so "connected" always carries a usable token.
     await get().restoreSession();
     try {
       const binding = await loadBinding(did);
-      if (binding) {
+      if (get().binding === previous) {
         // A binding is proof of past ownership, not a live session: it never fills in
         // connectedAddress on its own, or the UI would offer actions it cannot sign.
         set({ binding });

@@ -1,5 +1,6 @@
 // Pure USDC amounts shared by the transfer builder and room receipts.
 export const USDC_DEVNET_MINT = "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU";
+export const USDC_MAINNET_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 export const USDC_DECIMALS = 6;
 export const MAX_U64 = 18_446_744_073_709_551_615n;
 export const MAX_AMOUNT_INPUT_LEN = 32;

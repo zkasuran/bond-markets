@@ -94,7 +94,7 @@ export async function saveBinding(binding: WalletBinding, opts: { allowRebind?: 
         throw new Error("A current wallet binding already exists for this identity; a rebind must use a newer version");
       }
       if (existing.walletAddress !== binding.walletAddress && !opts.allowRebind) {
-        throw new Error("This identity is already bound to a different wallet; clear the binding before rebinding");
+        throw new Error("This identity is already bound to a different wallet. Rebind in Settings.");
       }
     }
   }

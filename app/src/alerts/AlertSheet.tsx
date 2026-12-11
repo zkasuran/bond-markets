@@ -12,13 +12,7 @@ import { createAlertClient } from "./client";
 import type { AlertRule } from "./contracts";
 import { alertConditionText } from "./description";
 import { enableAlertNotifications, getAlertNotificationAccess, type AlertNotificationAccess } from "./notifications";
-
-const kindLabel: Record<AlertKind, string> = {
-  price_above: "Price above",
-  price_below: "Price below",
-  move_pct: "Price move",
-  liquidity_drop_pct: "Liquidity drop",
-};
+import { ALERT_KIND_LABELS, alertNotificationsEnabled } from "./preferences";
 
 function RoomAlerts({ room, token }: { room: Room; token: string }) {
   const { c, space, radius } = useTokens();
@@ -84,7 +78,7 @@ function RoomAlerts({ room, token }: { room: Room; token: string }) {
       void queryClient.invalidateQueries({ queryKey });
       setThreshold("");
       setMessage("Alert set. Bond will post it here when the condition is met.");
-      try { setAccess(await enableAlertNotifications("first-create")); }
+      try { if (await alertNotificationsEnabled(kind)) setAccess(await enableAlertNotifications("first-create")); }
       catch { setAccess("settings"); }
     });
   }
@@ -104,11 +98,11 @@ function RoomAlerts({ room, token }: { room: Room; token: string }) {
       <Txt variant="caption" muted>Bond posts a signed receipt in this room when the condition is met.</Txt>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[2] }}>
         {ALERT_KINDS.map((choice) => (
-          <Pressable key={choice} accessibilityRole="radio" accessibilityLabel={kindLabel[choice]} accessibilityState={{ checked: choice === kind }}
+          <Pressable key={choice} accessibilityRole="radio" accessibilityLabel={ALERT_KIND_LABELS[choice]} accessibilityState={{ checked: choice === kind }}
             disabled={busy !== null} onPress={() => setKind(choice)}
             style={{ backgroundColor: choice === kind ? c.brandSoft : c.surfaceAlt, borderRadius: radius.pill,
               borderColor: choice === kind ? c.brand : c.border, borderWidth: 1, paddingHorizontal: space[3], paddingVertical: space[2] }}>
-            <Txt variant="caption" color={choice === kind ? c.brand : c.text}>{kindLabel[choice]}</Txt>
+            <Txt variant="caption" color={choice === kind ? c.brand : c.text}>{ALERT_KIND_LABELS[choice]}</Txt>
           </Pressable>
         ))}
       </View>
