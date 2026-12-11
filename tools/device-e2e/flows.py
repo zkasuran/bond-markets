@@ -71,7 +71,6 @@ class Flows:
         self.d.tap('^Message,')
         self.d.enter(JUP)
         self.d.tap('^Send token card$')
-        self.d.hide_keyboard()
         self.d.expect(r'Posted price \$0\.19')
         self.d.expect('Since posted')
         return 'The signed room card shows the JUP snapshot, its posted price and the change since posting.'
@@ -97,6 +96,8 @@ class Flows:
         self.d.tap('^Authorize$', package=WALLET)
         self.d.expect('devnet', package=WALLET)
         self.d.tap('^Simulate submitted$', package=WALLET)
+        self.d.expect(r'^Call pending$|^Digit \d$')
+        self.unlock_if_needed()
         self.d.expect('^Call pending$')
         proof = self.state / 'signed-call.json'
         wait_for(proof.is_file, 'independent Ed25519 verification of the posted memo')
@@ -108,13 +109,26 @@ class Flows:
         return 'The bound wallet signed the memo. Fake Wallet simulated submission. The app shows Call pending.'
 
     def alert_rule(self):
-        # The command opens the same alert sheet as the token card with the threshold filled in.
-        self.d.tap('^Message,')
-        self.d.enter('/alert $JUP above ' + THRESHOLD)
-        self.d.tap('^Review price alert$')
-        self.d.tap('^Create alert$')
+        self.d.shell('am', 'start', '-W', '-a', 'android.intent.action.VIEW', '-d', 'bondmarkets://token/' + JUP, APP)
+        def alert_form():
+            if self.d.find(r'^0\.25$'):
+                return True
+            self.unlock_if_needed()
+            button = self.d.find('set-price-alert$', enabled=True)
+            if button:
+                self.d.shell('input', 'tap', *self.d.center(button))
+            return False
+
+        wait_for(alert_form, 'the token alert form')
+        self.d.tap(r'^0\.25$')
+        self.d.enter(THRESHOLD)
+        self.d.expect('^' + re.escape(THRESHOLD) + '$')
+        self.d.hide_keyboard()
+        self.d.tap('create-price-alert$')
         self.d.tap('^Allow$')
-        self.d.expect(r'Alert set\.')
+        self.d.expect(r'Alert set\.|^Digit \d$')
+        self.unlock_if_needed()
+        self.d.expect(r'Price above \$' + re.escape(THRESHOLD))
         return f'The room has a JUP price-above rule at USD {THRESHOLD} and Android notification permission.'
 
     def notification(self):
@@ -125,9 +139,11 @@ class Flows:
         # Expedite the registered Android worker rather than post a shell notification.
         def worker():
             jobs = self.d.shell('dumpsys', 'jobscheduler', APP)
-            return re.search(r'JOB #[^\s/]+/(\d+):[^\n]+ ' + re.escape(APP) + r'/androidx.work.impl.background.systemjob.SystemJobService', jobs)
+            return re.search(r'JOB (?:(?P<namespace>[\w.]+):|#)[^\s/]+/(?P<id>\d+):\s+\S+\s+'
+                             r'(?:@[^@\s]+@)?' + re.escape(APP) + r'/androidx\.work\.impl\.background\.systemjob\.SystemJobService', jobs)
         job = wait_for(worker, 'the app WorkManager job')
-        self.d.shell('cmd', 'jobscheduler', 'run', '-f', APP, job[1])
+        namespace = ['-n', job['namespace']] if job['namespace'] else []
+        self.d.shell('cmd', 'jobscheduler', 'run', '-f', *namespace, APP, job['id'])
         self.d.shell('cmd', 'statusbar', 'expand-notifications')
         self.d.expect('^Price alert$', timeout=90)
         self.d.expect('JUPyiw')
@@ -135,20 +151,33 @@ class Flows:
 
     def open_alert(self):
         self.d.tap('^Price alert$')
+        self.d.expect(r'^Token overview$|^Digit \d$')
         self.unlock_if_needed()
-        self.d.expect('^Jupiter$|^JUP$')
+        self.d.expect('^Token overview$')
+        self.d.expect('^' + JUP + '$')
         self.d.expect('Powered by Coingecko API')
         return 'Tapping the notification opened JUP in the installed APK.'
 
     def unlock_if_needed(self):
         if self.d.find('^Digit [0-9]$'):
             self.enter_pin('^Confirm$|^Unlock$')
+            def unlocked():
+                nodes = self.d.nodes()
+                return nodes and not any(n.get('text') == 'Bond is locked' or
+                                         n.get('content-desc', '').startswith('Digit ') for n in nodes)
+            wait_for(unlocked, 'the app lock overlay to close')
 
     def widget(self):
         self.d.key('HOME')
+        self.d.expect('^At a glance$')
         width, height = map(int, re.findall(r'(\d+)x(\d+)', self.d.shell('wm', 'size'))[-1])
         x, y = width // 2, int(height * 0.45)
-        self.d.shell('input', 'swipe', x, y, x, y, 1100)
+        def picker_menu():
+            if self.d.find('^Widgets$'):
+                return True
+            self.d.shell('input', 'swipe', x, y, x, y, 1100)
+            return False
+        wait_for(picker_menu, 'the home screen widgets menu')
         self.d.tap('^Widgets$')
         self.d.tap('widgets_search_bar_edit_text$')
         self.d.enter('Bond Markets')
@@ -157,13 +186,20 @@ class Flows:
         node = self.d.expect('^Bond Markets watchlist$')
         self.d.shell('input', 'tap', *self.d.center(node))
         self.d.tap(r'^Add(?: to home screen)?$')
-        self.d.expect(r'JUP, \$0\.19[^,]*, 24 hour change', timeout=90)
-        return 'The Pixel launcher hosts the watchlist widget with the recorded JUP price and signed 24h change.'
+        price_row = r'^JUP, \$0\.19, 24 hour change -4\.67%'
+        self.d.expect(price_row, timeout=90)
+        self.d.key('BACK')  # Finish the launcher's widget resize mode.
+        self.d.expect(price_row)
+        self.d.expect('^Bond Markets watchlist$', package='com.google.android.apps.nexuslauncher')
+        return 'The Pixel home screen shows JUP at $0.19 with a 24h change of -4.67%.'
 
     def no_crash(self):
         log = self.d.run('logcat', '-b', 'crash', '-d')
         if re.search(r'(?:Process: |>>> )' + re.escape(APP) + r'\b', log):
             raise RuntimeError('The crash buffer contains a Bond Markets crash')
+        exits = self.d.shell('dumpsys', 'activity', 'exit-info', APP)
+        if re.search(r'reason=\d+ \((CRASH|CRASH_NATIVE|ANR)\)', exits):
+            raise RuntimeError('Android recorded a crash or ANR for Bond Markets')
         if not self.d.shell('pidof', APP):
             raise RuntimeError('The app process is no longer running')
         return 'The app process is alive with no Bond Markets exception in the Android crash buffer.'

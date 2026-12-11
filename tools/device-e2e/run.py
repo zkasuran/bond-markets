@@ -93,7 +93,8 @@ def emulator(avd, scratch):
            'XDG_RUNTIME_DIR': str(runtime), 'TMPDIR': str(scratch), 'PATH': f'{adb.parent}:{os.environ["PATH"]}'}
     with ExitStack() as stack:
         log = stack.enter_context((scratch / 'android.log').open('w'))
-        server = stack.enter_context(process([adb, '-L', env['ADB_SERVER_SOCKET'], 'server', 'nodaemon'],
+        # adb accepts a host for client connections but expects tcp:PORT for its listener (loopback by default).
+        server = stack.enter_context(process([adb, '-L', f'tcp:{adb_port}', 'server', 'nodaemon'],
                                              env=env, stdout=log, stderr=log))
 
         def adb_ready():
@@ -161,9 +162,14 @@ def drive(apk, wallet, avd, device, scratch, out):
         url = (state / 'listening').read_text()
         port = urlsplit(url).port
         # Check the emulator's host alias. Bearer-authenticated requests use the app's loopback policy.
-        health = device.shell('sh', '-c', f'printf "GET /health HTTP/1.0\\r\\n\\r\\n" | nc -w 5 10.0.2.2 {port}')
-        if '200 OK' not in health or '{"ok":true}' not in health:
-            raise RuntimeError('Android cannot reach /health through 10.0.2.2')
+        def host_reachable():
+            try:
+                health = device.shell('sh', '-c', f'printf "GET /health HTTP/1.0\\r\\n\\r\\n" | nc -w 5 -W 5 10.0.2.2 {port}')
+                return '200 OK' in health and '{"ok":true}' in health
+            except subprocess.CalledProcessError:
+                return False  # Network setup can finish after the launcher appears.
+
+        wait_for(host_reachable, '/health through the Android host alias 10.0.2.2', 120)
         device.run('reverse', 'tcp:8080', f'tcp:{port}')
         for pkg in (wallet, apk):
             if 'Success' not in device.run('install', '-r', pkg, timeout=180):
