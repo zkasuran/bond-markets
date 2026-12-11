@@ -116,8 +116,13 @@ export function verifyBytes(
   sig: Uint8Array,
   message: Uint8Array,
   publicKey: Uint8Array,
+  options?: { requirePrimeOrder?: boolean },
 ): boolean {
   try {
+    if (options?.requirePrimeOrder) {
+      if (!ed.Point.fromBytes(publicKey).isTorsionFree()) return false;
+      return ed.verify(sig, message, publicKey, { zip215: false });
+    }
     return ed.verify(sig, message, publicKey);
   } catch {
     return false;

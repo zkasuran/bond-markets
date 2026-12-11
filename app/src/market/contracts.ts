@@ -204,13 +204,29 @@ export const readMarketSearch = object({ ...meta, results: array(readSearchResul
 export const readMarketSafety = object({
   ...meta, address, symbol: nullableText, verdict: safetyLevel, reasons: array(readSafetyReason, 32), facts: readSafetyFacts,
 });
+const MAX_WALLET_MOVERS = 10;
+const MAX_WALLET_SYMBOL_LENGTH = 256;
 export const readMarketWalletPnl = object({
   ...meta, address, totalRealizedPnlUsd: decimal, totalUnrealizedPnlUsd: decimal, totalTokens: count, tokensRanked: count,
   topTokens: array(object({
     address, symbol: nullableText, realizedPnlUsd: decimal, unrealizedPnlUsd: nullableDecimal,
     averageBuyPriceUsd: nullableDecimal, averageSellPriceUsd: nullableDecimal,
-  }), 10),
+  }), MAX_WALLET_MOVERS),
 });
+
+/** Scout summaries carry a shorter list. Wallet lookups and signed receipts require the full ranking. */
+export function readWalletPnlSnapshot(value: unknown) {
+  const result = readMarketWalletPnl(value);
+  const { tokensRanked, totalTokens, topTokens } = result;
+  if (tokensRanked > totalTokens || topTokens.length !== Math.min(tokensRanked, MAX_WALLET_MOVERS) ||
+      topTokens.some(({ symbol }) => symbol !== null && symbol.length > MAX_WALLET_SYMBOL_LENGTH) ||
+      new Set(topTokens.map((token) => token.address)).size !== topTokens.length ||
+      new Date(result.asOf).toISOString() !== result.asOf || new Date(result.fetchedAt).toISOString() !== result.fetchedAt) {
+    throw new InvalidMarketResponse();
+  }
+  return result;
+}
+
 export const readMarketPools = object({ ...meta, pools });
 export const readMarketScreen = object({ ...meta, preset: literal(...MARKET_SCREEN_PRESETS), pools });
 export const readMarketStocks = object({ ...meta, stocks: array(readStock, 100) });
@@ -234,6 +250,8 @@ export type MarketSafetyResponse = ReturnType<typeof readMarketSafety>;
 export type MarketPoolListResponse = ReturnType<typeof readMarketPools>;
 export type MarketScreenResponse = ReturnType<typeof readMarketScreen>;
 export type MarketStocksResponse = ReturnType<typeof readMarketStocks>;
+export type MarketWalletPnlResponse = ReturnType<typeof readWalletPnlSnapshot>;
+export type MarketWalletMover = MarketWalletPnlResponse["topTokens"][number];
 export type MarketMeta = Pick<MarketPricesResponse, keyof typeof meta>;
 export type MarketPrice = ReturnType<typeof readPrice>;
 export type MarketPriceEvent = ReturnType<typeof readMarketPriceEvent>;

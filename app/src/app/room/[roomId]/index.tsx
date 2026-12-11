@@ -22,6 +22,7 @@ import { lastPaymentCounterparty } from "@/components/thread/receipt";
 import { RoomStarters } from "@/components/thread/RoomStarters";
 import { PressableScale } from "@/components/motion/PressableScale";
 import { useAndroidKeyboardInset } from "@/hooks/use-keyboard-inset";
+import { SharePnlButton } from "@/market/pnl/SharePnlButton";
 import { RoomWatchlist } from "@/market/RoomWatchlist";
 
 const EMPTY: never[] = [];
@@ -212,6 +213,8 @@ export default function RoomScreen() {
           <RoomStarters agents={agents} walletAddress={walletAddress} onSend={send} />
         </ThreadList>
 
+        {room ? <SharePnlButton key={`share-pnl:${rid}`} roomId={rid} parentId={replyTo?.id ?? null}
+          onShared={() => setReplyTo((current) => current === replyTo ? null : current)} /> : null}
         <Composer
           key={rid}
           roomId={rid}

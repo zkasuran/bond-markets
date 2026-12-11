@@ -2,6 +2,7 @@
 // Shapes are pinned to real protocols where one exists (MCP, A2A, SSE streaming) so
 // downstream agents can rely on them. See docs/DESIGN.md sec 3.
 import type { BondNode, MessageType } from "./node";
+import { isPnlCardPayload, type PnlCardPayload } from "./pnl-card";
 import { isTokenCardPayload, type TokenCardPayload } from "./token-card";
 import { isAlertPayload, type AlertPayload } from "./alert";
 import { isCallNodePayload, type CallNodePayload } from "./call";
@@ -152,6 +153,7 @@ export interface PayloadMap {
   handoff: HandoffPayload;
   status: StatusPayload;
   payment: PaymentPayload;
+  pnl_card: PnlCardPayload;
   watch: WatchPayload;
   settle: SettlePayload;
 }
@@ -218,6 +220,8 @@ export function isValidPayload(type: MessageType, payload: unknown): boolean {
       );
     case "settle":
       return isSettlePayload(payload);
+    case "pnl_card":
+      return isPnlCardPayload(payload);
     default:
       return false;
   }

@@ -22,7 +22,7 @@ import {
   readMarketStocks,
   readMarketToken,
   readMarketTrades,
-  readMarketWalletPnl,
+  readWalletPnlSnapshot,
   type MarketChartTimeframe,
   type MarketPriceEvent,
   type MarketScreenPreset,
@@ -30,6 +30,8 @@ import {
 import { isSolanaAddress } from "./reference";
 
 const REQUEST_TIMEOUT_MS = 25_000;
+// Wallet rankings can page through Coingecko for up to 60 seconds on the server.
+const WALLET_PNL_TIMEOUT_MS = 75_000;
 const STREAM_INACTIVITY_MS = 45_000;
 const STREAM_EVENT_LIMITS = { maxBufferLen: 8_192, maxEventLen: 1_024, maxDataLines: 4 };
 const MAX_RESPONSE_BYTES = 2 << 20;
@@ -54,8 +56,8 @@ const STATUS_ERRORS: Partial<Record<number, MarketErrorCode>> = {
 };
 
 export class MarketClientError extends Error {
-  constructor(readonly code: MarketErrorCode) {
-    super(ERROR_MESSAGES[code]);
+  constructor(readonly code: MarketErrorCode, message = ERROR_MESSAGES[code]) {
+    super(message);
     this.name = "MarketClientError";
   }
 
@@ -174,12 +176,12 @@ export function createMarketClient({ signer, baseUrl = bondGatewayBaseUrl(), ses
     return response;
   }
 
-  async function get<T>(path: string, read: (value: unknown) => T, signal?: AbortSignal): Promise<T> {
+  async function get<T>(path: string, read: (value: unknown) => T, signal?: AbortSignal, timeoutMs = REQUEST_TIMEOUT_MS): Promise<T> {
     if (signal?.aborted) throw new MarketClientError("cancelled");
     const controller = new AbortController();
     const abort = () => controller.abort();
     signal?.addEventListener("abort", abort, { once: true });
-    const timer = setTimeout(abort, REQUEST_TIMEOUT_MS);
+    const timer = setTimeout(abort, timeoutMs);
     try {
       const response = await request(path, "application/json", controller.signal);
       return read(await readJson(response, controller.signal));
@@ -306,7 +308,13 @@ export function createMarketClient({ signer, baseUrl = bondGatewayBaseUrl(), ses
     },
 
     async walletPnl(address: string, signal?: AbortSignal) {
-      const result = await get(`wallet/${checkedAddress(address)}/pnl`, readMarketWalletPnl, signal);
+      const result = await get(`wallet/${checkedAddress(address)}/pnl`, readWalletPnlSnapshot, signal, WALLET_PNL_TIMEOUT_MS)
+        .catch((error: unknown) => {
+          if (error instanceof MarketClientError && error.code === "not_found") {
+            throw new MarketClientError("not_found", "No PnL data for this address. Check the address or try another wallet.");
+          }
+          throw error;
+        });
       if (result.address !== address) throw new MarketClientError("bad_response");
       return result;
     },

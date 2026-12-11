@@ -7,6 +7,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Linking, Pressable, ScrollView, TextInput, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { PublicKey } from "@solana/web3.js";
+import { useRouter } from "expo-router";
 import { Screen } from "@/components/ui/Screen";
 import { Txt } from "@/components/ui/Text";
 import { Button } from "@/components/ui/Button";
@@ -108,6 +109,7 @@ export function formatSkrPrice(priceInUsdc: number): string {
 }
 export default function WalletScreen() {
   const { c, space } = useTokens();
+  const router = useRouter();
   const identity = useBond((s) => s.identity);
   const address = useWallet((s) => s.connectedAddress);
   const authToken = useWallet((s) => s.authToken);
@@ -253,6 +255,7 @@ export default function WalletScreen() {
           <Txt variant="body" muted>
             Connect your Seeker wallet, send USDC and price a swap.
           </Txt>
+          <Button title="Look up wallet PnL" variant="secondary" onPress={() => router.push("/pnl")} />
         </View>
 
         <View>
