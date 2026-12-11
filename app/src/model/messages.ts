@@ -2,6 +2,7 @@
 // Shapes are pinned to real protocols where one exists (MCP, A2A, SSE streaming) so
 // downstream agents can rely on them. See docs/DESIGN.md sec 3.
 import type { BondNode, MessageType } from "./node";
+import { isWatchPayload, type WatchPayload } from "./watch";
 
 /** Prose from a human or agent. Markdown allowed. */
 export interface TextPayload {
@@ -139,6 +140,7 @@ export interface PayloadMap {
   handoff: HandoffPayload;
   status: StatusPayload;
   payment: PaymentPayload;
+  watch: WatchPayload;
 }
 
 /** A node narrowed to a single message type, so payload is precisely typed. */
@@ -186,6 +188,8 @@ export function isValidPayload(type: MessageType, payload: unknown): boolean {
     case "status":
       // Every StatusPayload field is optional, so any object is a valid status.
       return true;
+    case "watch":
+      return isWatchPayload(payload);
     case "payment":
       return (
         typeof p.mint === "string" &&

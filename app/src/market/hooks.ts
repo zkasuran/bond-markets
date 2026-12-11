@@ -12,12 +12,7 @@ const PRICE_FRESH_MS = 15_000;
 const TOKEN_FRESH_MS = 60_000;
 const SAFETY_FRESH_MS = 5 * 60_000;
 
-function useMarketQuery<T>(
-  key: readonly unknown[],
-  staleTime: number,
-  load: (client: MarketClient, signal: AbortSignal) => Promise<T>,
-  enabled = true,
-) {
+export function useMarketSession() {
   const baseUrl = bondGatewayBaseUrl();
   const did = useBond((state) => state.identity?.did);
   const secretKey = useBond((state) => state.secretKey);
@@ -25,20 +20,31 @@ function useMarketQuery<T>(
     baseUrl,
     signer: did && secretKey ? { did, secretKey } : null,
   }), [baseUrl, did, secretKey]);
+  return { client, baseUrl, did, ready: Boolean(did && secretKey) };
+}
 
+function useMarketQuery<T>(
+  key: readonly unknown[],
+  staleTime: number,
+  load: (client: MarketClient, signal: AbortSignal) => Promise<T>,
+  enabled = true,
+  refetchInterval: number | false = false,
+) {
+  const { client, baseUrl, did, ready } = useMarketSession();
   return useQuery({
     queryKey: ["market", baseUrl, did ?? null, ...key],
     queryFn: ({ signal }) => load(client, signal),
-    enabled: Boolean(did && secretKey) && enabled,
+    enabled: ready && enabled,
     staleTime,
+    refetchInterval,
     retry: (count, error) => count < 1 && error instanceof MarketClientError && error.retryable,
   });
 }
 
-export function useMarketPrices(addresses: readonly string[]) {
+export function useMarketPrices(addresses: readonly string[], refetchInterval: number | false = false) {
   const sorted = normalizePriceAddresses(addresses);
   const enabled = sorted.length > 0 && sorted.length <= MAX_PRICE_ADDRESSES && sorted.every(isSolanaAddress);
-  return useMarketQuery(["prices", sorted], PRICE_FRESH_MS, (client, signal) => client.prices(sorted, signal), enabled);
+  return useMarketQuery(["prices", sorted], PRICE_FRESH_MS, (client, signal) => client.prices(sorted, signal), enabled, refetchInterval);
 }
 
 export function useMarketToken(address?: string | null) {

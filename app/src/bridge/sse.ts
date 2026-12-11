@@ -96,16 +96,18 @@ export function resetBridgeStreamLimitsForTest(): void {
  */
 export async function* streamBytes(
   body: ReadableStream<Uint8Array>,
-  opts: { inactivityMs?: number } = {},
+  opts: { inactivityMs?: number; signal?: AbortSignal } = {},
 ): AsyncGenerator<Uint8Array> {
   const inactivityMs = opts.inactivityMs ?? active.inactivityMs;
   const maxStreamMs = active.maxStreamMs;
   const maxStreamBytes = active.maxStreamBytes;
   const hardDeadline = Date.now() + maxStreamMs;
   const reader = body.getReader();
+  const cancel = () => { void reader.cancel().catch(() => undefined); };
+  opts.signal?.addEventListener("abort", cancel, { once: true });
   let totalBytes = 0;
   try {
-    for (;;) {
+    while (!opts.signal?.aborted) {
       const remaining = hardDeadline - Date.now();
       if (remaining <= 0) {
         throw new BridgeStreamError(`agent stream exceeded its total time cap of ${maxStreamMs}ms`, false);
@@ -140,6 +142,7 @@ export async function* streamBytes(
       }
     }
   } finally {
+    opts.signal?.removeEventListener("abort", cancel);
     await reader.cancel().catch(() => {});
   }
 }
