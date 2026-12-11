@@ -9,6 +9,7 @@ import { billMemo, settleProgress } from "../ledger";
 import fixture from "../../../../server/test/contracts/market-fiat.json";
 import { toBaseUnits, USDC_DEVNET_MINT } from "../../solana/usdc-amount";
 import { MEMO_PROGRAM } from "../../solana/confirm";
+import { readLatestBlockhash } from "../../solana/rpc";
 
 jest.mock("@react-native-async-storage/async-storage", () => require("@react-native-async-storage/async-storage/jest/async-storage-mock"));
 jest.mock("@solana/web3.js", () => ({
@@ -24,7 +25,9 @@ jest.mock("../../solana/usdc", () => ({ buildUsdcTransfer: (...args: unknown[]) 
 jest.mock("../../solana/wallet", () => ({ signAndSendTransaction: (...args: unknown[]) => mockSign(...args) }));
 jest.mock("../../solana/store", () => ({ useWallet: { getState: () => mockWallet } }));
 jest.mock("../../protection/gate", () => ({ requireAuth: (...args: unknown[]) => mockGate(...args) }));
+jest.mock("../../utils/network-state", () => ({ isOffline: () => mockOffline }));
 
+let mockOffline = false;
 const mockWallet = { connectedAddress: "", authToken: "test" };
 const mockConnection = { confirmTransaction: jest.fn(), getParsedTransaction: jest.fn(), getEpochInfo: jest.fn(), getSignatureStatus: jest.fn() };
 const mockSign = jest.fn();
@@ -56,6 +59,7 @@ function transfer(base: string, memo?: string) {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockOffline = false;
   useBond.setState({ storage: new MemoryStorage(), nodes: { [roomId]: [] }, members: { [roomId]: people } });
   seat(1);
   mockGate.mockResolvedValue({ ok: true });
@@ -68,6 +72,54 @@ beforeEach(() => {
 });
 
 const send = () => useBond.getState().sendPayment(roomId, null, to, "5.410084", "Lunch", { fiat });
+
+it.each([
+  [-3, "Payment cancelled"],
+  ["Session not established: Local association cancelled by user", "Payment cancelled"],
+  ["ERROR_WALLET_NOT_FOUND", "Install a Mobile Wallet Adapter wallet"],
+  ["ERROR_SESSION_CLOSED", "Check wallet activity before trying again"],
+])("stops after a wallet failure (%s) without re-signing or claiming a receipt", async (code, message) => {
+  mockSign.mockRejectedValueOnce({ code });
+  await expect(send()).rejects.toThrow(message);
+  expect(mockSign).toHaveBeenCalledTimes(1);
+  expect(mockConnection.confirmTransaction).not.toHaveBeenCalled();
+  expect(room()).toHaveLength(0);
+});
+
+it("backs off payment preparation on an RPC failure and never opens the wallet", async () => {
+  const getLatestBlockhash = jest.fn().mockRejectedValue(new Error("RPC unavailable"));
+  mockBuild.mockImplementationOnce(() => readLatestBlockhash({ getLatestBlockhash }));
+  await expect(send()).rejects.toThrow("Could not reach Solana");
+  expect(getLatestBlockhash).toHaveBeenCalledTimes(2);
+  expect(mockSign).not.toHaveBeenCalled();
+  expect(room()).toHaveLength(0);
+});
+
+it("keeps a submitted receipt through airplane mode and checks it after reconnecting without a second signature", async () => {
+  mockOffline = true;
+  await expect(send()).rejects.toThrow("You're offline");
+  expect(mockGate).not.toHaveBeenCalled();
+  expect(mockBuild).not.toHaveBeenCalled();
+  expect(mockSign).not.toHaveBeenCalled();
+
+  mockOffline = false;
+  mockSign.mockImplementationOnce(async () => { mockOffline = true; return signature; });
+  await expect(send()).rejects.toThrow("Transfer submitted. Turn off airplane mode");
+  expect(mockConnection.confirmTransaction).not.toHaveBeenCalled();
+  expect(room()).toHaveLength(0);
+  const storage = useBond.getState().storage!;
+  const key = `bond.payment.${peer.did}.${roomId}.direct`;
+  expect(await storage.getItem(key)).toMatchObject({ payload: { signature, status: "pending" } });
+
+  await expect(send()).rejects.toThrow("Transfer submitted");
+  expect(mockConnection.getSignatureStatus).not.toHaveBeenCalled();
+  mockOffline = false;
+  await expect(send()).resolves.toMatchObject({ payload: { signature, status: "confirmed" } });
+  expect(mockConnection.getSignatureStatus).toHaveBeenCalledWith(signature, { searchTransactionHistory: true });
+  expect(mockSign).toHaveBeenCalledTimes(1);
+  expect(await storage.getItem(key)).toBeNull();
+  expect(room()).toHaveLength(1);
+});
 
 it("records the displayed quote and exact net transfer only after authorization and confirmation", async () => {
   mockGate.mockResolvedValueOnce({ ok: false, outcome: "no_pin" });

@@ -28,10 +28,13 @@ import { callHash, callMemo } from "../payload";
 
 const mockWallet = { authorize: jest.fn(), signAndSendTransactions: jest.fn() };
 const mockRouter = { dismissTo: jest.fn(), push: jest.fn(), back: jest.fn(), canGoBack: () => true };
+let mockOffline = false;
+let mockAssociationError: unknown;
 let mockParams: { roomId?: string; address?: string };
 jest.mock("@solana-mobile/mobile-wallet-adapter-protocol", () => ({
-  transact: (session: (wallet: typeof mockWallet) => unknown) => session(mockWallet),
+  transact: (session: (wallet: typeof mockWallet) => unknown) => mockAssociationError ? Promise.reject(mockAssociationError) : session(mockWallet),
 }));
+jest.mock("@/utils/network-state", () => ({ isOffline: () => mockOffline }));
 jest.mock("expo-router", () => ({
   useLocalSearchParams: () => mockParams, useIsFocused: () => true, useRouter: () => mockRouter,
 }));
@@ -65,6 +68,8 @@ beforeEach(() => {
   mockWallet.authorize.mockReset();
   mockWallet.signAndSendTransactions.mockReset();
   mockVerify.mockReset();
+  mockOffline = false;
+  mockAssociationError = undefined;
   jest.mocked(requireAuth).mockReset();
   (Platform as { OS: string }).OS = "android";
   asOf = new Date().toISOString();
@@ -147,11 +152,13 @@ async function choose(label: string) {
   await act(async () => choice!.props.onPress());
 }
 
-it("signs the selected call from a room token card and shows the verified entry without changing the node", async () => {
+it("renews wallet authorization and signs the selected call once before checking its entry", async () => {
   const auth = Promise.withResolvers<typeof authGranted>();
   jest.mocked(requireAuth).mockReturnValueOnce(auth.promise);
   const api = Promise.withResolvers<Response>();
   mockVerify.mockReturnValueOnce(api.promise);
+  mockWallet.authorize.mockRejectedValueOnce({ code: -1 });
+  mockWallet.authorize.mockResolvedValueOnce({ accounts: [{ address: addressBase64 }], auth_token: "refreshed-wallet-session" });
   const parent = await useBond.getState().postText(crew, null, "$JUP", [], { tokenCard: {
     address: mint, symbol: "JUP", snapshotAt: asOf, snapshotPriceUsd: "0.188000",
   } });
@@ -182,7 +189,10 @@ it("signs the selected call from a room token card and shows the verified entry 
     direction: "down", horizon: "7d", entryPriceUsd: "0.189900", entryAt: asOf, nonce: expect.stringMatching(/^[0-9a-f]{16}$/) });
   expect(anchor.cluster).toBe("devnet");
   expect(getConnection).toHaveBeenCalledWith("devnet");
-  expect(mockWallet.authorize).toHaveBeenCalledWith(expect.objectContaining({ chain: "solana:devnet" }));
+  expect(mockWallet.authorize).toHaveBeenNthCalledWith(1, expect.objectContaining({ chain: "solana:devnet", auth_token: "fake-wallet-session" }));
+  expect(mockWallet.authorize.mock.calls[1][0]).not.toHaveProperty("auth_token");
+  expect(useWallet.getState().authToken).toBe("refreshed-wallet-session");
+  expect(mockWallet.signAndSendTransactions).toHaveBeenCalledTimes(1);
   expect(walletTransaction?.message.staticAccountKeys[0].toBase58()).toBe(walletAddress);
   const [ix] = walletTransaction!.message.compiledInstructions;
   expect(Buffer.from(ix.data).toString("utf8")).toBe(callMemo(anchor.call));
@@ -204,7 +214,7 @@ it("signs the selected call from a room token card and shows the verified entry 
 
 it("keeps the token screen draft after denied protection, wallet cancellation and send failure", async () => {
   jest.mocked(requireAuth).mockResolvedValueOnce({ ok: false, trigger: "unlockKey", method: "pin", outcome: "no_pin" });
-  mockWallet.signAndSendTransactions.mockRejectedValueOnce({ code: -3 }).mockRejectedValueOnce(new Error("wallet offline"));
+  mockWallet.signAndSendTransactions.mockRejectedValueOnce({ code: -3 }).mockRejectedValueOnce({ code: "ERROR_SESSION_CLOSED" });
   mockParams = { address: mint };
   await show(<TokenScreen />);
   await press("open-call-sheet");
@@ -219,12 +229,42 @@ it("keeps the token screen draft after denied protection, wallet cancellation an
   await press("submit-call");
   await settle(() => text("Signing cancelled. No call was posted."));
   await press("submit-call");
-  await settle(() => text("Wallet could not send the call. Check its SOL balance and try again."));
+  await settle(() => text("Could not confirm the wallet sent this call. Check wallet activity before trying again."));
   expect(mockWallet.signAndSendTransactions).toHaveBeenCalledTimes(2);
   expect(mockVerify).not.toHaveBeenCalled();
   expect(await storage.nodesForRoom(crew)).toEqual([]);
   expect(await storage.nodesForRoom(otherRoom)).toEqual([]);
   expect(mockRouter.dismissTo).not.toHaveBeenCalled();
+});
+
+it("keeps the draft and skips signing when the phone is offline, RPC is down or no wallet is installed", async () => {
+  mockParams = { address: mint };
+  const rpc = jest.fn().mockRejectedValue(new Error("RPC unreachable"));
+  jest.mocked(getConnection).mockReturnValueOnce({ getLatestBlockhash: rpc } as unknown as ReturnType<typeof getConnection>);
+  await show(<TokenScreen />);
+  await press("open-call-sheet");
+  await choose("Research");
+  await settle(() => button("submit-call")?.props.disabled === false);
+
+  mockOffline = true;
+  await press("submit-call");
+  await settle(() => text("You're offline. Turn off airplane mode or connect to Wi-Fi then try again."));
+  expect(requireAuth).not.toHaveBeenCalled();
+  expect(rpc).not.toHaveBeenCalled();
+
+  mockOffline = false;
+  await press("submit-call");
+  await settle(() => text("Could not reach Solana. Check your connection and turn off airplane mode if it's on. Then try again."));
+  expect(rpc).toHaveBeenCalledTimes(2);
+  expect(mockWallet.authorize).not.toHaveBeenCalled();
+
+  mockAssociationError = { code: "ERROR_WALLET_NOT_FOUND" };
+  await press("submit-call");
+  await settle(() => text("No Solana wallet found. Install a Mobile Wallet Adapter wallet then connect it in Bond."));
+  expect(mockWallet.authorize).not.toHaveBeenCalled();
+  expect(mockWallet.signAndSendTransactions).not.toHaveBeenCalled();
+  expect(mockVerify).not.toHaveBeenCalled();
+  expect(await storage.nodesForRoom(otherRoom)).toEqual([]);
 });
 
 it("uses the saved mainnet setting and retries a room write without a second wallet prompt", async () => {

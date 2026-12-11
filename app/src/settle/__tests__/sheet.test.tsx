@@ -1,7 +1,7 @@
 import { base58 } from "@scure/base";
 import { notifyManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
-import { Text, TextInput } from "react-native";
+import { Pressable, Text, TextInput } from "react-native";
 import RoomScreen from "../../app/room/[roomId]";
 import { PaySheet } from "../../components/thread/PaySheet";
 import { Button } from "../../components/ui/Button";
@@ -15,6 +15,7 @@ import { useWallet } from "../../solana/store";
 import { USDC_DEVNET_MINT } from "../../solana/usdc-amount";
 import { MEMO_PROGRAM } from "../../solana/confirm";
 import { billMemo } from "../ledger";
+import { MarketClientError } from "../../market/client";
 import { Choice } from "../fields";
 import fixture from "../../../../server/test/contracts/market-fiat.json";
 
@@ -93,6 +94,7 @@ it("keeps a stale or missing rate out of the send path and supports a direct USD
   await tap("INR");
   await input("Amount (INR)", "500");
   await input("Recipient address", guestWallet);
+  expect(renderedText()).toContain("Cached as of 2026-12-11 12:10:45 UTC");
   expect(button("Send USDC").props.disabled).toBe(true);
   await tap("Send USDC");
   expect(send).not.toHaveBeenCalled();
@@ -102,6 +104,29 @@ it("keeps a stale or missing rate out of the send path and supports a direct USD
   await input("Amount (USDC)", "0.000001");
   await tap("Send USDC");
   expect(send).toHaveBeenCalledWith(mockRoomId, null, guestWallet, "0.000001", undefined, undefined);
+});
+
+it("keeps the fiat form open with recovery copy after a rate limit or a wallet cancellation", async () => {
+  const refetch = jest.fn();
+  mockRead.mockReturnValue({ error: new MarketClientError("rate_limited"), isError: true, refetch });
+  await tap("INR");
+  await input("Recipient address", guestWallet);
+  await input("Amount (INR)", "500");
+  expect(renderedText()).toContain("Market data is rate limited");
+  expect(button("Send USDC").props.disabled).toBe(true);
+  const refresh = tree.root.findAllByType(Pressable).find((node) =>
+    node.findAllByType(Text).some(({ props }) => props.children === "Refresh rate"));
+  expect(refresh).toBeDefined();
+  await act(async () => refresh!.props.onPress());
+  expect(refetch).toHaveBeenCalledTimes(1);
+  expect(send).not.toHaveBeenCalled();
+
+  await tap("USDC");
+  send.mockRejectedValueOnce(new Error("Payment cancelled. Review it before trying again."));
+  await tap("Send USDC");
+  expect(renderedText()).toContain("Payment cancelled. Review it before trying again.");
+  expect(tree.root.findAllByType(TextInput).find((item) => item.props.testID === "pay-amount-input")?.props.value).toBe("500");
+  expect(send).toHaveBeenCalledTimes(1);
 });
 
 it("posts a custom split from the composer and pays the remaining fiat share from the signed card", async () => {

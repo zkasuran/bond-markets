@@ -3,7 +3,7 @@
 // USDC runs on devnet with no real funds. Swap quotes are live mainnet prices and free to
 // view; executing a swap is mainnet and moves real funds, so this screen shows the quote
 // and leaves execution gated. Built on Bond's tokens and ui components.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Linking, Pressable, ScrollView, TextInput, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { PublicKey } from "@solana/web3.js";
@@ -28,8 +28,10 @@ import {
 import { buildUsdcTransfer, fromBaseUnits, getUsdcBalance, toBaseUnits } from "@/solana/usdc";
 import { getQuote, summarizeQuote, type QuoteSummary } from "@/solana/swap";
 import { signAndSendTransaction } from "@/solana/wallet";
+import { paymentWalletMessage } from "@/solana/wallet-errors";
 import { explorerTxUrl } from "@/solana/explorer";
 import { requireAuth } from "@/protection/gate";
+import { requireConnection } from "@/utils/offline";
 
 function SectionLabel({ children }: { children: string }) {
   const { space } = useTokens();
@@ -126,6 +128,7 @@ export default function WalletScreen() {
   const [recipient, setRecipient] = useState("");
   const [sendAmount, setSendAmount] = useState("");
   const [sending, setSending] = useState(false);
+  const sendingRef = useRef(false);
   const [sendResult, setSendResult] = useState<string | null>(null);
   const [sendError, setSendError] = useState<string | null>(null);
 
@@ -170,6 +173,7 @@ export default function WalletScreen() {
     return () => clearTimeout(t);
   }, [address, refreshSkr]);
   const onSend = useCallback(async () => {
+    if (sendingRef.current) return;
     setSendError(null);
     setSendResult(null);
     if (!address || !authToken) {
@@ -193,8 +197,10 @@ export default function WalletScreen() {
       setSendError("Enter a valid USDC amount.");
       return;
     }
+    sendingRef.current = true;
     setSending(true);
     try {
+      requireConnection();
       // Route through the spend gate before building or signing anything, the same gate the
       // in-thread pay flow uses. A denied or fail-closed gate stops the send here.
       const gate = await requireAuth("spend", { amountUsdc });
@@ -210,13 +216,16 @@ export default function WalletScreen() {
       }
       const connection = getConnection();
       const built = await buildUsdcTransfer(connection, new PublicKey(address), to, sendAmount.trim());
-      const signature = await signAndSendTransaction(built.transaction, { authToken });
+      const signature = await signAndSendTransaction(built.transaction, { authToken }).catch((error: unknown) => {
+        throw new Error(paymentWalletMessage(error));
+      });
       setSendResult(signature);
       setSendAmount("");
       void refreshBalance();
     } catch (e) {
       setSendError(String((e as Error)?.message ?? e));
     } finally {
+      sendingRef.current = false;
       setSending(false);
     }
   }, [address, authToken, recipient, sendAmount, refreshBalance]);

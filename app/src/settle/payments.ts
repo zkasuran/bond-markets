@@ -5,6 +5,7 @@ import { getConnection } from "../solana/config";
 import { useWallet } from "../solana/store";
 import { buildUsdcTransfer } from "../solana/usdc";
 import { signAndSendTransaction } from "../solana/wallet";
+import { paymentWalletMessage } from "../solana/wallet-errors";
 import { signNode, verifyNode } from "../identity/sign";
 import type { BondNode, Identity } from "../model/node";
 import { isType, type PaymentPayload } from "../model/messages";
@@ -15,6 +16,8 @@ import { fromBaseUnits, toBaseUnits, USDC_DECIMALS, USDC_DEVNET_MINT } from "../
 import { createSignedNode, maxLamport } from "../state/engine";
 import type { BondState } from "../state/store";
 import type { Storage } from "../store/types";
+import { isOffline } from "../utils/network-state";
+import { requireConnection } from "../utils/offline";
 import { fiatToUsdcBase, isFiatAmount, type FiatAmount } from "./fiat";
 import { billMembers, billMemo, installment, settleProgress } from "./ledger";
 
@@ -84,6 +87,10 @@ async function submitPayment(connection: Connection, get: GetState, identity: Id
   if (base <= 0n) throw new Error("Payment amount must be greater than zero");
   const validate = () => details && checkPayment(get, roomId, parentId, to, base, details);
   const transferMemo = validate();
+  requireConnection();
+  const wallet = useWallet.getState();
+  if (!wallet.connectedAddress || !wallet.authToken) throw new Error("Connect a Solana wallet in the Wallet tab before sending USDC.");
+  if (details && wallet.connectedAddress === to) throw new Error("Choose a recipient other than the paying wallet.");
   // Only the existing protection threshold takes a JS number. Unknown amounts require fresh
   // authorization, so use that path above the precision needed to distinguish micro-USDC.
   const thresholdAmount = base < 2n ** 52n ? Number(fromBaseUnits(base)) : undefined;
@@ -91,11 +98,8 @@ async function submitPayment(connection: Connection, get: GetState, identity: Id
   if (!gate.ok) {
     if (gate.outcome === "no_pin") throw new Error("Set a PIN in Protection to approve payments");
     if (gate.outcome === "locked_out") throw new Error("Too many attempts. Try again shortly.");
-    throw new Error("Payment was not authorized");
+    throw new Error("Payment was not approved. Review it before trying again.");
   }
-  const wallet = useWallet.getState();
-  if (!wallet.connectedAddress || !wallet.authToken) throw new Error("Connect a wallet before sending USDC");
-  if (details && wallet.connectedAddress === to) throw new Error("Choose a recipient other than the paying wallet.");
   const from = new PublicKey(wallet.connectedAddress);
   const built = await buildUsdcTransfer(connection, from, new PublicKey(to), uiAmount);
   if (transferMemo) {
@@ -106,7 +110,13 @@ async function submitPayment(connection: Connection, get: GetState, identity: Id
     }));
   }
   if (details?.settleId) validate(); // A receipt may have arrived while the gate was open.
-  const signature = await signAndSendTransaction(built.transaction, { authToken: wallet.authToken });
+  const currentWallet = useWallet.getState();
+  if (currentWallet.connectedAddress !== wallet.connectedAddress || !currentWallet.authToken) {
+    throw new Error("Wallet changed. Review the payment with the connected account before sending.");
+  }
+  const signature = await signAndSendTransaction(built.transaction, { authToken: currentWallet.authToken }).catch((error: unknown) => {
+    throw new Error(paymentWalletMessage(error));
+  });
   const payload: Submission["payload"] = {
     cluster: "devnet", mint: USDC_DEVNET_MINT, decimals: USDC_DECIMALS, asset: "USDC",
     amount: built.amountBaseUnits.toString(), from: wallet.connectedAddress, to, signature, status: "pending", memo,
@@ -148,6 +158,7 @@ export async function sendRoomPayment(get: GetState, append: Append, roomId: str
     const expected = p.fiat ? { amount: p.amount, mint: USDC_DEVNET_MINT, from: p.from, to: p.to,
       memo: request ? billMemo(request, submitted.author.did) : undefined } : undefined;
     try {
+      requireConnection();
       if (recovering) await resumeConfirmation(connection, p.signature, block, expected);
       else await confirmSignature(connection, p.signature, block, "confirmed", { expected });
     } catch (error) {
@@ -155,7 +166,9 @@ export async function sendRoomPayment(get: GetState, append: Append, roomId: str
         await storage.removeItem(key);
         throw error;
       }
-      throw new Error("Transfer submitted. Tap again to check its receipt.");
+      throw new Error(isOffline()
+        ? "Transfer submitted. Turn off airplane mode or connect to Wi-Fi then check its receipt."
+        : "Transfer submitted. Could not check Solana. Tap again to check its receipt.");
     }
     const confirmed = { ...submitted, payload: { ...p, status: "confirmed" as const } };
     confirmed.sig = signNode(confirmed, secretKey);

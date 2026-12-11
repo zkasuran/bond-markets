@@ -12,6 +12,7 @@ import {
 } from "@solana/spl-token";
 import { PublicKey, Transaction, type Connection } from "@solana/web3.js";
 import { USDC_DECIMALS, USDC_DEVNET_MINT } from "./config";
+import { readLatestBlockhash } from "./rpc";
 import { fromBaseUnits, toBaseUnits } from "./usdc-amount";
 export { fromBaseUnits, toBaseUnits, MAX_U64, MAX_AMOUNT_INPUT_LEN } from "./usdc-amount";
 
@@ -64,7 +65,7 @@ export async function buildUsdcTransfer(
     decimals,
   );
 
-  const { blockhash, lastValidBlockHeight } = await connection.getLatestBlockhash();
+  const { blockhash, lastValidBlockHeight } = await readLatestBlockhash(connection);
   const transaction = new Transaction({ feePayer: from, blockhash, lastValidBlockHeight }).add(
     createRecipientAta,
     transfer,

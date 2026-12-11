@@ -201,8 +201,9 @@ export async function confirmSignature(
       if (e instanceof PaymentMismatchError) throw e; // a wrong transfer is never retried
       lastError = e instanceof Error ? e : new Error(String(e));
     }
-    if (attempt < maxAttempts && Date.now() + retryDelayMs < deadline) {
-      await delay(retryDelayMs);
+    const backoff = retryDelayMs * 2 ** (attempt - 1);
+    if (attempt < maxAttempts && Date.now() + backoff < deadline) {
+      await delay(backoff);
     }
   }
   throw lastError;

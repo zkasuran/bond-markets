@@ -90,7 +90,7 @@ export function WalletConnectButton({
         left={<Ionicons name="wallet-outline" size={16} color={variant === "primary" ? c.onBrand : c.brand} />}
       />
       {error ? (
-        <Txt variant="caption" color={c.tampered}>
+        <Txt variant="caption" color={c.tampered} accessibilityLiveRegion="polite">
           {error}
         </Txt>
       ) : null}

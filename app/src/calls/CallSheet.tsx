@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/Button";
 import { Txt } from "@/components/ui/Text";
 import { formatPriceUsd } from "@/market/format";
 import { useMarketPrices } from "@/market/hooks";
+import { MarketAsOf } from "@/market/MarketAsOf";
 import { PoweredByCoingecko } from "@/market/PoweredByCoingecko";
 import { callClusterLabel, MAX_CALL_NOTE_LENGTH, type CallDirection, type CallHorizon, type CallNodePayload } from "@/model/call";
 import { WalletConnectButton } from "@/solana/WalletConnectButton";
@@ -55,7 +56,8 @@ function CallSheet({ token, symbol, roomId, parentId, onPosted, busy, setBusy, o
   const quote = useMarketPrices([token]);
   const price = quote.data?.prices.find((item) => item.address === token)?.priceUsd;
   const at = quote.data?.asOf ?? "";
-  const canSign = walletReady && !quote.isError && !quote.data?.stale && isRecentCallQuote(price, at);
+  const recent = isRecentCallQuote(price, at);
+  const canSign = walletReady && !quote.isError && !quote.data?.stale && recent;
   const sourceRoom = rooms.find((item) => item.id === roomId);
   const room = sourceRoom ?? (rooms.length === 1 ? rooms[0] : rooms.find((item) => item.id === selectedRoom));
 
@@ -146,7 +148,11 @@ function CallSheet({ token, symbol, roomId, parentId, onPosted, busy, setBusy, o
               {quote.isPending ? <View accessibilityLabel="Loading entry quote" style={{ width: "45%", height: 20, backgroundColor: c.surfaceSunken, borderRadius: radius.sm }} /> : (
                 <Txt variant="callout" style={{ fontVariant: ["tabular-nums"] }}>{`Quote ${formatPriceUsd(price)}`}</Txt>
               )}
-              {at ? <Txt variant="caption" muted>{`${at.slice(0, 19).replace("T", " ")} UTC`}</Txt> : null}
+              {at ? <MarketAsOf asOf={at} cached={quote.data?.stale || quote.isError || !recent} /> : null}
+              {quote.error ? <Txt variant="caption" color={c.warning} accessibilityLiveRegion="polite">{quote.error.message}</Txt> : null}
+              {!quote.isPending && !quote.error && (!recent || quote.data?.stale) ? (
+                <Txt variant="caption" color={c.warning}>Refresh the entry quote before signing.</Txt>
+              ) : null}
               <PoweredByCoingecko />
               <Txt variant="caption" color={c.brand} accessibilityRole="button" onPress={() => void quote.refetch()}>
                 Refresh entry quote
