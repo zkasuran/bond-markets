@@ -106,8 +106,10 @@ it("mounts only while focused and active and rechecks permission on return", () 
   });
   render();
   expect(tree.root.findByType(CameraView).props.barcodeScannerSettings).toEqual({ barcodeTypes: ["qr"] });
+  AppState.currentState = "background";
   act(() => changed("background"));
   expect(tree.root.findAllByType(CameraView)).toHaveLength(0);
+  AppState.currentState = "active";
   act(() => changed("active"));
   expect(mockRefresh).toHaveBeenCalledTimes(2);
   mockFocused = false;

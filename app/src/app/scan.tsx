@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { AppState, ScrollView, View } from "react-native";
 import { useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import { Button } from "@/components/ui/Button";
@@ -10,18 +10,18 @@ import { ScanCamera } from "@/scan/ScanCamera";
 import { ScanPayment } from "@/scan/ScanPayment";
 import { useTokens } from "@/theme";
 
+function watchAppState(notify: () => void) {
+  const sub = AppState.addEventListener("change", notify);
+  return () => sub.remove();
+}
+
 export default function ScanScreen() {
   const router = useRouter();
   const focused = useIsFocused();
   const { roomId } = useLocalSearchParams<{ roomId?: string }>();
   const { c, space } = useTokens();
-  const [active, setActive] = useState(AppState.currentState === "active");
+  const active = useSyncExternalStore(watchAppState, () => AppState.currentState === "active", () => false);
   const [result, setResult] = useState<ScanResult | "invalid" | null>(null);
-  useEffect(() => {
-    const sub = AppState.addEventListener("change", (state) => setActive(state === "active"));
-    setActive(AppState.currentState === "active");
-    return () => sub.remove();
-  }, []);
 
   const onCode = (data: string) => {
     const scan = parseScan(data);
