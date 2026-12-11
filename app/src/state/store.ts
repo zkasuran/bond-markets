@@ -15,7 +15,7 @@ import type {
   GatewayConfig,
 } from "../bridge/adapter";
 import type { Membership } from "../rooms/roles";
-import { SCOUT_PROFILE, withScoutProfile } from "../rooms/scout";
+import { withScoutProfile } from "../rooms/scout";
 import { makeAdapter } from "../bridge/registry";
 import { createStorage, type Storage } from "../store";
 import { presentableOnRead } from "../store/guard";
@@ -49,6 +49,7 @@ import { readPnlToShare } from "../market/pnl/share";
 import { acceptInvite, createInvite, registerSkrRoom, type IssuedInvite } from "../rooms/invite-api";
 import type { RoomInviteLink } from "../rooms/invite-links";
 import { mergeInviteRoster } from "../rooms/invite-roster";
+import { scoutMembership, type MarketRoomPreset } from "../rooms/market-room";
 import { isWatchPayload, type WatchedToken, type WatchPayload } from "../model/watch";
 import { PERSONAL_WATCHLIST_KEY, readPersonalWatchlist, updatePersonalWatchlist } from "../market/personal-watchlist";
 import type { SettlePayload } from "../model/settle";
@@ -168,6 +169,13 @@ async function buildSkillClaims(
 const syncClients = new Map<string, SyncClient>();
 const watchWrites = new Map<string, Promise<BondNode>>();
 let personalWatchWrite = Promise.resolve();
+let roomWrite = Promise.resolve();
+
+function queueRoomWrite<T>(save: () => Promise<T>): Promise<T> {
+  const write = roomWrite.then(save);
+  roomWrite = write.then(() => undefined, () => undefined);
+  return write;
+}
 
 // Relay a locally created node to the room's peers, when a socket is open. A no-op when sync
 // is off or the room has no client, so every call site stays a one-liner that is safe with
@@ -196,6 +204,8 @@ export interface Room {
   title: string;
   createdAt: string;
   skrOnly?: true;
+  /** The original owner lets a preset rebuild its initial roster without inheriting a new device key. */
+  marketPreset?: { kind: MarketRoomPreset; owner: Identity };
 }
 
 export interface Bridge {
@@ -251,7 +261,7 @@ export interface BondState {
 
   init: () => Promise<void>;
   completeOnboarding: () => Promise<void>;
-  createRoom: (title: string, options?: { skrOnly?: boolean }) => Promise<Room>;
+  createRoom: (title: string, options?: { skrOnly?: boolean } | MarketRoomPreset) => Promise<Room>;
   inviteToRoom: (roomId: string, maxUses: number) => Promise<IssuedInvite>;
   joinRoom: (link: RoomInviteLink) => Promise<Room>;
   postText: (
@@ -307,18 +317,23 @@ export interface BondState {
   closeRoomSync: (roomId: string) => void;
 }
 
-function selfMembership(id: Identity): Membership {
+function selfMembership(id: Identity, joinedAt = new Date().toISOString()): Membership {
   return {
     did: id.did,
     displayName: id.displayName,
     kind: "human",
     role: "owner",
-    joinedAt: new Date().toISOString(),
+    joinedAt,
   };
 }
 
-function defaultAgentMemberships(): Membership[] {
-  return [bondAgentProfile(), SCOUT_PROFILE].map((profile) => membershipFor(profile, profile.displayName));
+function defaultAgentMemberships(joinedAt: string): Membership[] {
+  const bond = bondAgentProfile();
+  return [membershipFor(bond, bond.displayName, undefined, joinedAt), scoutMembership(joinedAt)];
+}
+
+function initialRoomMembers(identity: Identity, room: Room): Membership[] {
+  return [selfMembership(identity, room.createdAt), ...defaultAgentMemberships(room.createdAt)];
 }
 
 function bondAgentProfile(): AgentProfile {
@@ -332,13 +347,13 @@ function bondAgentProfile(): AgentProfile {
 }
 
 /** A room membership for one of your agents. */
-function membershipFor(profile: AgentProfile, displayName: string, job?: string): Membership {
+function membershipFor(profile: AgentProfile, displayName: string, job?: string, joinedAt = new Date().toISOString()): Membership {
   const mem: Membership = {
     did: profile.did,
     displayName,
     kind: "agent",
     role: "agent",
-    joinedAt: new Date().toISOString(),
+    joinedAt,
     bridgeId: profile.bridgeId,
     handle: profile.handle,
   };
@@ -392,7 +407,10 @@ export const useBond = create<BondState>((set, get) => ({
     const callCluster = await storage.getItem(KEY_CALL_CLUSTER);
     const personalWatchlist = await readPersonalWatchlist(storage);
     const nodes: Record<string, BondNode[]> = {};
-    for (const r of rooms) nodes[r.id] = await storage.nodesForRoom(r.id);
+    for (const room of rooms) {
+      if (room.marketPreset && !members[room.id]) members[room.id] = initialRoomMembers(room.marketPreset.owner, room);
+      nodes[room.id] = await storage.nodesForRoom(room.id);
+    }
 
     const bond = makeAdapter("bond");
     const config = defaultBondConfig();
@@ -441,26 +459,36 @@ export const useBond = create<BondState>((set, get) => ({
       void get().connectBridge(sb.kind, sb.config, sb.displayName);
     }
   },
-  createRoom: async (title, { skrOnly = false } = {}) => {
-    const { identity, storage } = get();
+  createRoom: (title, options) => queueRoomWrite(async () => {
+    const { identity, storage, rooms } = get();
     if (!identity || !storage) throw new Error("Bond is not ready");
+    const marketPreset = typeof options === "string" ? options : undefined;
+    const skrOnly = typeof options === "object" && options.skrOnly;
+    const existing = marketPreset && rooms.find((room) =>
+      room.marketPreset?.kind === marketPreset && room.marketPreset.owner.did === identity.did);
+    if (existing) return existing;
     const room: Room = {
       id: ulid(),
       title: title.trim() || "New room",
       createdAt: new Date().toISOString(),
       ...(skrOnly ? { skrOnly: true } : {}),
+      ...(marketPreset ? { marketPreset: { kind: marketPreset, owner: identity } } : {}),
     };
     if (room.skrOnly) await registerSkrRoom(defaultBondConfig(), room);
-    const mem = [selfMembership(identity), ...defaultAgentMemberships()];
+    // The preset reconstructs its initial roster on launch. One write commits the room
+    // and its Scout membership together before either is exposed to the UI.
+    if (marketPreset) await storage.setItem(KEY_ROOMS, [room, ...rooms]);
     set((s) => ({
       rooms: [room, ...s.rooms],
-      members: { ...s.members, [room.id]: mem },
+      members: { ...s.members, [room.id]: initialRoomMembers(identity, room) },
       nodes: { ...s.nodes, [room.id]: [] },
     }));
-    await storage.setItem(KEY_ROOMS, get().rooms);
-    await storage.setItem(KEY_MEMBERS, get().members);
+    if (!marketPreset) {
+      await storage.setItem(KEY_ROOMS, get().rooms);
+      await storage.setItem(KEY_MEMBERS, get().members);
+    }
     return room;
-  },
+  }),
 
   inviteToRoom: async (roomId, maxUses) => {
     const { rooms, members, identity } = get();
@@ -477,21 +505,23 @@ export const useBond = create<BondState>((set, get) => ({
     if (!identity || !storage) throw new Error("Wait for your device identity and try again.");
     const binding = await loadBinding(identity.did).catch(() => null);
     const { room, ownerDid } = await acceptInvite(defaultBondConfig(), link, binding);
-    const self = selfMembership(identity);
-    const roster: Membership[] = [self, ...defaultAgentMemberships()];
-    if (ownerDid !== self.did) {
-      self.role = "member";
-      roster.unshift({ did: ownerDid, displayName: "Room owner", kind: "human", role: "owner", joinedAt: room.createdAt });
-    }
-    set((s) => ({
-      rooms: s.rooms.some((r) => r.id === room.id) ? s.rooms : [room, ...s.rooms],
-      members: { ...s.members, [room.id]: s.members[room.id] ?? roster },
-    }));
-    // Persist membership before making the room visible at next launch. Repeat both writes
-    // on retry in case local storage failed after the server admitted this device.
-    await storage.setItem(KEY_MEMBERS, get().members);
-    await storage.setItem(KEY_ROOMS, get().rooms);
-    return room;
+    return queueRoomWrite(async () => {
+      const self = selfMembership(identity);
+      const roster: Membership[] = [self, ...defaultAgentMemberships(self.joinedAt)];
+      if (ownerDid !== self.did) {
+        self.role = "member";
+        roster.unshift({ did: ownerDid, displayName: "Room owner", kind: "human", role: "owner", joinedAt: room.createdAt });
+      }
+      set((s) => ({
+        rooms: s.rooms.some((r) => r.id === room.id) ? s.rooms : [room, ...s.rooms],
+        members: { ...s.members, [room.id]: s.members[room.id] ?? roster },
+      }));
+      // Persist membership before making the room visible at next launch. Repeat both writes
+      // on retry in case local storage failed after the server admitted this device.
+      await storage.setItem(KEY_MEMBERS, get().members);
+      await storage.setItem(KEY_ROOMS, get().rooms);
+      return room;
+    });
   },
 
   postText: async (roomId, parentId, body, mentions, { tokenCard, waitForReplies = true, connectRoom = false } = {}) => {
@@ -637,12 +667,13 @@ export const useBond = create<BondState>((set, get) => ({
   createAgent: async (roomId, bridge, input) => {
     const storage = get().storage;
     const handle = normalizeHandle(input.handle);
+    const current = get().members[roomId] ?? [];
+    if (current.some((member) => member.handle === handle)) throw new Error(`@${handle} is already in this room.`);
     const problem = handleProblem(
       handle,
       Object.values(get().agents).map((a) => a.handle),
     );
     if (problem) throw new Error(problem);
-    const current = get().members[roomId] ?? [];
     const displayName = uniqueAgentName(input.displayName, current);
     const profile: AgentProfile = {
       did: agentDidForHandle(handle),
@@ -705,9 +736,10 @@ export const useBond = create<BondState>((set, get) => ({
   },
 
   completeOnboarding: async () => {
-    set({ onboarded: true });
     const storage = get().storage;
-    if (storage) await storage.setItem("bond.onboarded", true);
+    if (!storage) throw new Error("Bond is not ready");
+    await storage.setItem("bond.onboarded", true);
+    set({ onboarded: true });
   },
 
   runAgentTurn: async (roomId, mentionNodeId, agent) => {

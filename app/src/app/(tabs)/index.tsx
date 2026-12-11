@@ -24,6 +24,7 @@ import { PresenceDot } from "@/components/ui/PresenceDot";
 import { BondMark } from "@/components/motion/BondMark";
 import { AmbientGlow } from "@/components/motion/Ambient";
 import { PressableScale } from "@/components/motion/PressableScale";
+import { OpenDemoRoom } from "@/rooms/OpenDemoRoom";
 
 function timeAgo(iso: string | undefined): string {
   if (!iso) return "";
@@ -194,9 +195,10 @@ export default function RoomsScreen() {
               </View>
               <Txt variant="title" style={{ textAlign: "center" }}>No rooms yet</Txt>
               <Txt variant="body" muted style={{ textAlign: "center" }}>
-                Create a room and message Bond. Every message is signed by your device identity.
+                Create a room for your crew or try @scout in a separate demo room.
               </Txt>
               <Button title="Create your first room" onPress={() => setCreating(true)} style={{ alignSelf: "stretch" }} />
+              <OpenDemoRoom />
             </Card>
           </Animated.View>
         ) : (
