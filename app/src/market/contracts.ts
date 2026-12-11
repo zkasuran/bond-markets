@@ -235,3 +235,5 @@ export type MarketToken = ReturnType<typeof readToken>;
 export type MarketSearchResult = ReturnType<typeof readSearchResult>;
 export type MarketDiscoverPool = ReturnType<typeof pools>[number];
 export type MarketStock = ReturnType<typeof readStock>;
+
+export const marketFields = { object, array, nullable, literal, address, decimal, boolean, timestamp, text };
