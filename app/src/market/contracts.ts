@@ -100,6 +100,7 @@ const meta = {
   asOf: timestamp,
   stale: boolean,
 };
+export const readMarketMeta = object(meta);
 const nullableText = nullable(text);
 const nullableDecimal = nullable(decimal);
 const nullableNumber = nullable(number);

@@ -39,13 +39,13 @@ export function AddressReport({ title, address, query, children }: {
             <Button title="Retry report" variant="secondary" onPress={() => void query.refetch()} />
           </>
         ) : null}
-        {address ? children : null}
         {address && query.data ? (
           <View style={{ gap: space[1] }}>
-            <Txt variant="caption" muted>{query.data.stale ? "Cached as of" : "As of"} {new Date(query.data.asOf).toLocaleString()}</Txt>
+            <Txt variant="caption" muted>{query.data.stale || query.error ? "Cached as of" : "As of"} {new Date(query.data.asOf).toLocaleString()}</Txt>
             <PoweredByCoingecko />
           </View>
         ) : null}
+        {address ? children : null}
       </ScrollView>
     </Screen>
   );

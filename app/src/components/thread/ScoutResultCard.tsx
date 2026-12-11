@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { View } from "react-native";
 import { Card } from "@/components/ui/Card";
 import { Txt } from "@/components/ui/Text";
+import type { MarketMeta } from "@/market/contracts";
 import { PoweredByCoingecko } from "@/market/PoweredByCoingecko";
 import { PercentChange, Sparkline } from "@/market/PriceFigures";
 import { formatCompactUsd, formatMarketTime, formatPriceUsd, priceChangePercent } from "@/market/format";
@@ -51,6 +52,7 @@ function ResultBody({ card }: { card: ScoutCard }) {
         <Txt variant="heading">{`${shortMiddle(card.address)} · ${card.tf} candles`}</Txt>
         {first && last ? <>
           <Txt variant="callout" style={figures}>{`Last close ${formatPriceUsd(last[4])}`}</Txt>
+          <Txt variant="caption" muted>{`Candle at ${formatMarketTime(new Date(last[0] * 1_000).toISOString())}`}</Txt>
           {card.candles.length > 1 ? <Sparkline values={card.candles.map((candle) => candle[4])} /> : null}
           <PercentChange label="Over this period" value={priceChangePercent(last[4], first[1])} />
         </> : <Txt variant="caption" muted>No candles in this period.</Txt>}
@@ -84,11 +86,20 @@ export function ScoutResultCard({ card, children }: { card: ScoutCard; children:
     <Card glow="agent" style={{ padding: space[3], gap: space[2] }}>
       <Txt variant="label" color={c.agent}>{title}</Txt>
       <ResultBody card={card} />
-      <Txt variant="caption" color={card.stale ? c.warning : c.textMuted} style={figures}>
-        {`${card.stale ? "Stale data as of" : "As of"} ${formatMarketTime(card.asOf)}`}
-      </Txt>
-      <PoweredByCoingecko />
+      <ScoutMarketSource asOf={card.asOf} stale={card.stale} />
       {children}
     </Card>
+  );
+}
+
+export function ScoutMarketSource({ asOf, stale }: Pick<MarketMeta, "asOf" | "stale">) {
+  const { c } = useTokens();
+  return (
+    <>
+      <Txt variant="caption" color={stale ? c.warning : c.textMuted} style={figures}>
+        {`${stale ? "Stale data as of" : "As of"} ${formatMarketTime(asOf)}`}
+      </Txt>
+      <PoweredByCoingecko />
+    </>
   );
 }

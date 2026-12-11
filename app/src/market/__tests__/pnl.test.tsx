@@ -5,6 +5,7 @@ import { notifyManager, QueryClient, QueryClientProvider } from "@tanstack/react
 import { base64urlnopad } from "@scure/base";
 import * as SecureStore from "expo-secure-store";
 import contract from "../../../../server/test/contracts/market-wallet-pnl.json";
+import { expectSingleMarketCredit } from "../../../test/market-credit";
 import RoomScreen from "@/app/room/[roomId]";
 import WalletLookupScreen from "@/app/pnl";
 import ScannedWalletScreen from "@/app/pnl/[address]";
@@ -22,6 +23,7 @@ import { useBond } from "@/state/store";
 import { MemoryStorage } from "@/store/memory";
 import { readMarketWalletPnl } from "../contracts";
 import { comparePnl } from "../pnl/compare";
+import { PnlReceipt } from "../pnl/PnlReceipt";
 
 jest.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
 jest.mock("expo-localization", () => ({ getLocales: () => [{ languageTag: "en-US" }] }));
@@ -162,7 +164,7 @@ it("shares from the room button as a signed node and rechecks it through Bond", 
   expect(isType(node, "pnl_card") && node.payload).toStrictEqual({ snapshot, binding });
   expect(fetch).toHaveBeenCalledTimes(2);
   expect(display()).toContain("Checked live · 2026-12-11 12:30:00 UTC");
-  expect(display()).toContain("Powered by Coingecko API");
+  expectSingleMarketCredit(tree.root.findByType(PnlReceipt));
 });
 
 it("offers Wallet if the member has not bound a wallet and posts nothing", async () => {
@@ -258,7 +260,7 @@ it("loads the scanner's wallet route and all ranked movers without binding that 
   expect(display()).toContain("Unrealized");
   expect(display()).toContain("15 of 14,065 tokens ranked");
   for (const { symbol } of contract.topTokens) expect(display()).toContain(symbol);
-  expect(display()).toContain("Powered by Coingecko API");
+  expectSingleMarketCredit(tree.root);
   expect(fetch).toHaveBeenCalledTimes(1);
   await act(async () => { button("Look up another wallet").props.onPress(); });
   expect(mockRouter.push).toHaveBeenCalledWith("/pnl");

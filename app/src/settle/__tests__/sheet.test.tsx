@@ -4,6 +4,7 @@ import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { Text, TextInput } from "react-native";
 import RoomScreen from "../../app/room/[roomId]";
 import { PaySheet } from "../../components/thread/PaySheet";
+import { MessageNode } from "../../components/thread/MessageNode";
 import { Button } from "../../components/ui/Button";
 import { generateKeypair, publicKeyToSolanaAddress } from "../../identity/keys";
 import { verifyNode } from "../../identity/sign";
@@ -16,7 +17,9 @@ import { USDC_DEVNET_MINT } from "../../solana/usdc-amount";
 import { MEMO_PROGRAM } from "../../solana/confirm";
 import { billMemo } from "../ledger";
 import { Choice } from "../fields";
+import { SettleCard } from "../SettleCard";
 import fixture from "../../../../server/test/contracts/market-fiat.json";
+import { expectSingleMarketCredit } from "../../../test/market-credit";
 
 jest.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
 jest.mock("@react-native-async-storage/async-storage", () => require("@react-native-async-storage/async-storage/jest/async-storage-mock"));
@@ -81,7 +84,7 @@ it("opens in the phone currency and sends the shown INR quote with the room paym
   const text = renderedText(tree.root.findByType(PaySheet));
   expect(text).toContain("5.410084");
   expect(text).toContain("2026-12-11 12:10:45");
-  expect(text).toContain(fixture.attribution.text);
+  expectSingleMarketCredit(tree.root.findByType(PaySheet));
   expect(button("Send USDC").props.disabled).toBe(false);
   await tap("Send USDC");
   expect(send).toHaveBeenCalledWith(mockRoomId, null, guestWallet, "5.410084", undefined,
@@ -122,6 +125,9 @@ it("posts a custom split from the composer and pays the remaining fiat share fro
   const request = useBond.getState().nodes[mockRoomId].find((n) => n.type === "settle")!;
   expect(isType(request, "settle") && request.payload.shares.map((s) => s.amount)).toEqual(["100", "400"]);
   expect(verifyNode(request)).toBe("verified");
+  const bill = tree.root.findByType(SettleCard);
+  expect(renderedText(bill)).toContain("2026-12-11 12:10:45");
+  expectSingleMarketCredit(bill);
   expect(button("Pay my share")).toBeUndefined();
 
   await act(async () => { useBond.setState({ identity: guest, secretKey: peer.secretKey }); useWallet.setState({ connectedAddress: guestWallet }); });
@@ -160,4 +166,18 @@ it("posts a custom split from the composer and pays the remaining fiat share fro
   await tap("Check on devnet");
   expect(mockReadTransfer).toHaveBeenCalledTimes(2);
   expect(renderedText()).toContain("Paid on devnet");
+});
+
+it("renders one credit and the embedded rate time on a fiat payment receipt", async () => {
+  const receipt = createSignedNode({ roomId: mockRoomId, parentId: null, author: guest, type: "payment", lamport: 2,
+    payload: { fiat: { currency: "INR", rate: fixture.rates.inr.usdc, asOf: fixture.asOf, amount: "100" },
+      cluster: "devnet", mint: USDC_DEVNET_MINT, asset: "USDC", decimals: 6, from: guestWallet, to: recipient,
+      status: "proposed", amount: "1082017" },
+  }, peer.secretKey);
+  await act(async () => {
+    tree.update(<MessageNode row={{ node: receipt, depth: 0, hiddenCount: 0 }} streaming={false}
+      onReply={jest.fn()} onToggleCollapse={jest.fn()} />);
+  });
+  expect(renderedText()).toContain("2026-12-11 12:10:45");
+  expectSingleMarketCredit(tree.root);
 });

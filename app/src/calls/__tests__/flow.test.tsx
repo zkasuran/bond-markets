@@ -13,7 +13,7 @@ import { invalidateSession } from "@/bridge/session";
 import { Button } from "@/components/ui/Button";
 import { generateKeypair, publicKeyToSolanaAddress, signBytes } from "@/identity/keys";
 import { verifyNode } from "@/identity/sign";
-import { formatPriceUsd } from "@/market/format";
+import { formatMarketTime, formatPriceUsd } from "@/market/format";
 import { isType } from "@/model/messages";
 import type { CallAnchor } from "@/model/call";
 import { requireAuth } from "@/protection/gate";
@@ -24,6 +24,9 @@ import { MemoryStorage } from "@/store/memory";
 import prices from "../../../../server/test/contracts/market-prices.json";
 import token from "../../../../server/test/contracts/market-token.json";
 import verified from "../../../../server/test/contracts/calls-verify.json";
+import { expectSingleMarketCredit } from "../../../test/market-credit";
+import { CallReceipt } from "../CallReceipt";
+import { CallAction } from "../CallSheet";
 import { callHash, callMemo } from "../payload";
 
 const mockWallet = { authorize: jest.fn(), signAndSendTransactions: jest.fn() };
@@ -161,6 +164,8 @@ it("signs the selected call from a room token card and shows the verified entry 
   await choose("7d");
   await act(async () => tree!.root.findAllByType(TextInput).find((n) => n.props.testID === "call-note")!.props.onChangeText(" Watch liquidity "));
   await settle(() => button("submit-call")?.props.disabled === false);
+  expect(text(formatMarketTime(asOf))).toBe(true);
+  expectSingleMarketCredit(tree!.root.findByType(CallAction));
   const submit = button("submit-call")!.props.onPress;
   await act(async () => { submit(); submit(); });
   expect(requireAuth).toHaveBeenCalledTimes(1);
@@ -189,11 +194,15 @@ it("signs the selected call from a room token card and shows the verified entry 
   expect(anchor.signature).toBe(base58.encode(signBytes(walletTransaction!.message.serialize(), walletKey.secretKey)));
 
   const blockTime = Math.floor(Date.parse(asOf) / 1_000);
+  const candleAt = new Date((blockTime - blockTime % 60) * 1_000).toISOString();
   await act(async () => api.resolve(Response.json({ ...verified, ...anchor, blockTime, hash: callHash(anchor.call),
-    entry: { ...verified.entry, at: new Date((blockTime - blockTime % 60) * 1_000).toISOString() },
+    entry: { ...verified.entry, at: candleAt },
   })));
   await settle(() => text("Call verified"));
   expect(text(`Entry price ${formatPriceUsd(verified.entry.priceUsd)}`)).toBe(true);
+  expect(text(`1m candle at ${formatMarketTime(candleAt)}`)).toBe(true);
+  expect(text(`Solana block time ${formatMarketTime(asOf)}`)).toBe(true);
+  expectSingleMarketCredit(tree!.root.findByType(CallReceipt));
   expect(text("Watch liquidity")).toBe(true);
   expect(await storage.nodesForRoom(crew)).toEqual([original, node]);
   const openURL = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);

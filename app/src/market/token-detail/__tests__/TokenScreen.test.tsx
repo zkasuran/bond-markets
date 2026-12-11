@@ -5,6 +5,7 @@ import { Polyline } from "react-native-svg";
 import TokenScreen from "@/app/token/[address]";
 import { bondGatewayBaseUrl, setFetchImpl } from "@/bridge/net";
 import { invalidateSession } from "@/bridge/session";
+import { Card } from "@/components/ui/Card";
 import { generateKeypair } from "@/identity/keys";
 import { verifyNode } from "@/identity/sign";
 import { useBond } from "@/state/store";
@@ -13,6 +14,7 @@ import ohlcv from "../../../../../server/test/contracts/market-ohlcv.json";
 import safety from "../../../../../server/test/contracts/market-safety-jup.json";
 import token from "../../../../../server/test/contracts/market-token.json";
 import trades from "../../../../../server/test/contracts/market-trades.json";
+import { expectSingleMarketCredit } from "../../../../test/market-credit";
 
 const mint = token.token.address;
 const roomId = "01KBZQPZNP0M27MAP1HP1SK9Q5";
@@ -125,14 +127,40 @@ it("shows skeletons while the four market reads are in flight", async () => {
 
 it.each(["light", "dark"])("renders all six attributed sections from recorded contracts in %s mode", async (scheme) => {
   mockScheme = scheme;
-  serve();
+  const quoteAt = "2026-12-11T13:00:01.000Z";
+  const chartAt = "2026-12-11T13:00:02.000Z";
+  const safetyAt = "2026-12-11T13:00:03.000Z";
+  const tradesAt = "2026-12-11T13:00:04.000Z";
+  const timed = new Map([
+    [tokenPath, { ...token, asOf: quoteAt }],
+    [chartPath("1h"), { ...ohlcv, asOf: chartAt }],
+    [`${tokenPath}/safety`, { ...safety, asOf: safetyAt }],
+    [`${tokenPath}/trades`, { ...trades, asOf: tradesAt, stale: true }],
+  ] as const);
+  serve((path) => timed.has(path) ? Response.json(timed.get(path)) : undefined);
   await render();
-  await until(() => texts().filter((text) => text === token.attribution.text).length === 6);
+  await until(() => texts().includes("Sell") && texts().includes("824,519") && texts().includes("Close $0.191515"));
   expect(texts()).toEqual(expect.arrayContaining([
     "Jupiter", "JUP", "$0.1915", "24h -4.67%", "$3.11M", "$1.31B", "$635.71M", "$2.60M", "824,519", "997 days",
     "Caution", ...safety.reasons.map((reason) => reason.text), "24.776%", "64.7052%", "Buy", "Sell", "$132.19", "$0.03",
     "2026-12-11 12:10:18 UTC",
   ]));
+  const cards = tree!.root.findAllByType(Card);
+  for (const [label, sourceTime] of [
+    ["Token overview", "As of 2026-12-11 13:00:01 UTC"],
+    ["Price history", "As of 2026-12-11 13:00:02 UTC"],
+    ["Market stats", "Market stats as of 2026-12-11 13:00:01 UTC"],
+    ["Safety report", "As of 2026-12-11 13:00:03 UTC"],
+    ["Top holders", "As of 2026-12-11 13:00:03 UTC"],
+    ["Recent trades", "Last update: 2026-12-11 13:00:04 UTC"],
+  ]) {
+    const block = cards.find((card) => card.findAllByType(Text).some(({ props }) => props.children === label));
+    expect(block).toBeDefined();
+    const visible = block!.findAllByType(Text).map(({ props }) => props.children);
+    expect(visible).toContain(sourceTime);
+    if (label === "Market stats") expect(visible).toContain("As of 2026-12-11 13:00:03 UTC");
+    expectSingleMarketCredit(block!);
+  }
   expect(tree!.root.findByType(Image).props.source).toEqual({ uri: token.token.imageUrl });
   expect(tree!.root.findAllByType(Polyline)[0].props.points.split(" ")).toHaveLength(ohlcv.candles.length);
   expect(tree!.root.findAllByProps({ testID: "holder-bar-Top 10 holders" })[0].props.style.width).toBe("64.7052%");

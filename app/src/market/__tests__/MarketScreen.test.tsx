@@ -11,6 +11,7 @@ import stream from "../../../../server/test/contracts/market-stream.json";
 import token from "../../../../server/test/contracts/market-token.json";
 import skr from "../../../../server/test/contracts/market-token-skr.json";
 import trending from "../../../../server/test/contracts/market-trending.json";
+import { expectSingleMarketCredit } from "../../../test/market-credit";
 import MarketScreen from "../../app/(tabs)/markets";
 import { bondGatewayBaseUrl, setFetchImpl } from "../../bridge/net";
 import { invalidateSession } from "../../bridge/session";
@@ -439,7 +440,7 @@ it("renders the shared watchlist and signs removal from it", async () => {
   }
   await render(<RoomHeader />);
   expect(text()).toContain("Room watchlist (1)");
-  expect(text()).toContain("Powered by Coingecko API");
+  expectSingleMarketCredit(tree.root.findByType(RoomWatchlist));
   await tap("Remove JUP from the room watchlist");
   const nodes = await storage.nodesForRoom(room.id);
   expect(nodes[1].payload).toEqual({ action: "remove", address: jup });

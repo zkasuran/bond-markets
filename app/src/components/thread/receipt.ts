@@ -12,7 +12,8 @@ import type {
 import type { BondNode } from "@/model/node";
 import { explorerTxUrl, type ExplorerCluster } from "@/solana/explorer";
 import { bridgeStreamLimits } from "../../bridge/sse";
-import { readScoutCard, type ScoutCard } from "../../market/scout-card";
+import type { MarketMeta } from "../../market/contracts";
+import { readScoutCard, readScoutMarketSource, type ScoutCard } from "../../market/scout-card";
 
 /** Format an integer base-unit amount string with its decimals, without float rounding.
  *  Mirrors solana/usdc.fromBaseUnits but stays solana-free so this module imports nothing
@@ -169,6 +170,7 @@ export interface ToolView {
   /** Flattened textual result for a tool_result, undefined for a tool_call. */
   resultText?: string;
   marketCard?: ScoutCard;
+  marketSource?: MarketMeta;
   isError: boolean;
   /** Shown on every tool card: these figures are the agent's claim, not a signed receipt. */
   disclaimer: string;
@@ -247,11 +249,15 @@ export function toolResultView(payload: ToolResultPayload, fromScout = false): T
   const withinLimit = raw.length <= bridgeStreamLimits().maxEventDataLen;
   let text = raw;
   let marketCard: ScoutCard | undefined;
+  let marketSource: MarketMeta | undefined;
   if (withinLimit) {
     try {
       const parsed: unknown = JSON.parse(raw);
       if (parsed && typeof parsed === "object") {
-        if (fromScout && !payload.isError) marketCard = readScoutCard(parsed) ?? undefined;
+        if (fromScout && !payload.isError) {
+          marketCard = readScoutCard(parsed) ?? undefined;
+          if (!marketCard) marketSource = readScoutMarketSource(parsed) ?? undefined;
+        }
         text = JSON.stringify(parsed, null, 2);
         // Keep the whole result when only the indentation would push it over the display cap.
         if (marketCard && text.length > MAX_TOOL_TEXT_CHARS) text = raw;
@@ -264,6 +270,7 @@ export function toolResultView(payload: ToolResultPayload, fromScout = false): T
     name: "result",
     resultText: clipText(text) || (payload.isError ? "tool error" : "tool result"),
     marketCard,
+    marketSource,
     isError: !!payload.isError,
     disclaimer: TOOL_DISCLAIMER,
     summary: !marketCard && withinLimit && text ? summarize(raw) : "",

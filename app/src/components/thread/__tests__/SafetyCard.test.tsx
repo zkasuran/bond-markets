@@ -6,6 +6,7 @@ import { readMarketSafety } from "@/market/contracts";
 import type { BondNode } from "@/model/node";
 import { safetyCardSnapshot, type SafetyLevel } from "@/model/safety-card";
 import { createSignedNode } from "@/state/engine";
+import { expectSingleMarketCredit } from "../../../../test/market-credit";
 import { MessageNode } from "../MessageNode";
 
 jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush }) }));
@@ -48,6 +49,7 @@ it.each(["ok", "caution", "danger", "unknown"] as const)("renders a signed %s sa
   }
   expect(text()).toContain(verdict === "unknown" ? "Cached check from" : "Checked at");
   expect(text()).toContain(new Date(fixture.asOf).toLocaleString());
+  expectSingleMarketCredit(tree.root);
   expect(text()).not.toContain(fixture.reasons[0].text);
   const expand = tree.root.findAllByProps({ testID: "safety-card-toggle-reasons" }).find(({ props }) => typeof props.onPress === "function");
   expect(expand).toBeDefined();
