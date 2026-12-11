@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { AppState, Linking, type AppStateStatus } from "react-native";
 import { CameraView } from "expo-camera";
@@ -21,6 +22,7 @@ jest.mock("expo-router", () => ({
   useRouter: () => mockRouter, useLocalSearchParams: () => mockParams, useIsFocused: () => mockFocused,
 }));
 jest.mock("../../market/hooks", () => ({
+  ...jest.requireActual("../../market/hooks"),
   useMarketSearch: () => ({}),
   useMarketToken: (addr: string | null) => mockToken(addr),
   useMarketPoolToken: (addr: string | null) => mockPool(addr),
@@ -217,10 +219,14 @@ it.each([`solana:${wallet}?amount=1`, `solana:${wallet}?amount=1&spl-token=${min
 });
 
 it("opens the scanner from both the market tab and the room composer", () => {
-  render(<MarketsTab />);
+  const client = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity } } });
+  render(<QueryClientProvider client={client}><MarketsTab /></QueryClientProvider>);
   press("Scan a QR code");
   expect(mockRouter.push).toHaveBeenCalledWith("/scan");
+  press("Browse the Skills Market");
+  expect(mockRouter.push).toHaveBeenCalledWith("/market");
   act(() => tree.update(<Composer roomId={room.id} agents={[]} replyingTo={null} onCancelReply={jest.fn()} onSend={jest.fn()} />));
+  client.clear();
   act(() => tree.root.findByProps({ testID: "composer-scan" }).props.onPress());
   expect(mockRouter.push).toHaveBeenCalledWith({ pathname: "/scan", params: { roomId: room.id } });
 });

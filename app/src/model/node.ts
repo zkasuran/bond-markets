@@ -16,7 +16,8 @@ export type MessageType =
   | "handoff"
   | "status"
   | "payment"
-  | "pnl_card";
+  | "pnl_card"
+  | "watch";
 
 /** Why a branch exists, recorded on the child node that starts it. */
 export type ForkKind = "tool_fan" | "subagent" | "alternative" | "reply";

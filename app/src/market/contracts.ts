@@ -214,6 +214,7 @@ export function readMarketWalletPnl(value: unknown) {
 
 export const MAX_PRICE_ADDRESSES = 30;
 export const readMarketPrices = object({ ...meta, prices: array(readPrice, MAX_PRICE_ADDRESSES) });
+export const readMarketPriceEvent = object({ address, priceUsd: decimal, at: timestamp });
 export const readMarketToken = object({ ...meta, token: readToken });
 export const readMarketOhlcv = object({
   ...meta, address, tf: literal(...MARKET_CHART_TIMEFRAMES), candles: array(readCandle, MAX_MARKET_CANDLES),
@@ -243,6 +244,7 @@ export type MarketWalletPnlResponse = ReturnType<typeof readMarketWalletPnl>;
 export type MarketWalletMover = ReturnType<typeof readWalletMover>;
 export type MarketMeta = Pick<MarketPricesResponse, keyof typeof meta>;
 export type MarketPrice = ReturnType<typeof readPrice>;
+export type MarketPriceEvent = ReturnType<typeof readMarketPriceEvent>;
 export type MarketToken = ReturnType<typeof readToken>;
 export type MarketSearchResult = ReturnType<typeof readSearchResult>;
 export type MarketDiscoverPool = ReturnType<typeof pools>[number];

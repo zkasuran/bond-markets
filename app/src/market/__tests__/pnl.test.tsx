@@ -71,7 +71,7 @@ function installIdentity() {
   useBond.setState({
     ready: true, identity, secretKey: device.secretKey, storage, rooms: [room], nodes: {},
     members: { [roomId]: [{ ...identity, role: "owner", joinedAt: room.createdAt }] },
-    openRoomSync: jest.fn(async () => {}), closeRoomSync: jest.fn(),
+    openRoomSync: jest.fn(async () => false), closeRoomSync: jest.fn(),
   });
   return { device, identity, storage };
 }
