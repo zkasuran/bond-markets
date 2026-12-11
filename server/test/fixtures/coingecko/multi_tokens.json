@@ -1,0 +1,97 @@
+{
+ "data": [
+  {
+   "id": "solana_JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN",
+   "type": "token",
+   "attributes": {
+    "address": "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN",
+    "name": "Jupiter",
+    "symbol": "JUP",
+    "decimals": 6,
+    "image_url": "https://coin-images.coingecko.com/coins/images/34188/large/jup.png?1704266489",
+    "coingecko_coin_id": "jupiter-exchange-solana",
+    "total_supply": "6861485326920008.0",
+    "normalized_total_supply": "6861485326.92001",
+    "price_usd": "0.1915150748",
+    "fdv_usd": "1314077875.86362",
+    "total_reserve_in_usd": "3110454.47837893374986231204693639095070925825576922695509953548586869496581946915279866691065",
+    "volume_usd": {
+     "h24": "2604740.47704548"
+    },
+    "market_cap_usd": "635709241.579567"
+   },
+   "relationships": {
+    "top_pools": {
+     "data": [
+      {
+       "id": "solana_C8Gr6AUuq9hEdSYJzoEpNcdjpojPZwqG5MtQbeouNNwg",
+       "type": "pool"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "solana_DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
+   "type": "token",
+   "attributes": {
+    "address": "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
+    "name": "Bonk",
+    "symbol": "Bonk",
+    "decimals": 5,
+    "image_url": "https://coin-images.coingecko.com/coins/images/28600/large/bonk.jpg?1696527587",
+    "coingecko_coin_id": "bonk",
+    "total_supply": "8799425390040386595.0",
+    "normalized_total_supply": "87994253900403.9",
+    "price_usd": "0.000001866870733",
+    "fdv_usd": "164273897.266315",
+    "total_reserve_in_usd": "1302457.30323457222838158651238777468185675620864833264064222158768546667951603591566088398640539766736102256677688529329245849396059648534626828",
+    "volume_usd": {
+     "h24": "423830.969072272"
+    },
+    "market_cap_usd": "164273897.268717"
+   },
+   "relationships": {
+    "top_pools": {
+     "data": [
+      {
+       "id": "solana_5zpyutJu9ee6jFymDGoK7F6S5Kczqtc9FomP3ueKuyA9",
+       "type": "pool"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "solana_SKRbvo6Gf7GondiT3BbTfuRDPqLWei4j2Qy2NPGZhW3",
+   "type": "token",
+   "attributes": {
+    "address": "SKRbvo6Gf7GondiT3BbTfuRDPqLWei4j2Qy2NPGZhW3",
+    "name": "Seeker",
+    "symbol": "SKR",
+    "decimals": 6,
+    "image_url": "https://coin-images.coingecko.com/coins/images/70974/large/seeker-logo.jpg?1764922774",
+    "coingecko_coin_id": "seeker",
+    "total_supply": "10780511749561973.0",
+    "normalized_total_supply": "10780511749.562",
+    "price_usd": "0.008355887779",
+    "fdv_usd": "90080746.3769885",
+    "total_reserve_in_usd": "497943.67360969768069555465173",
+    "volume_usd": {
+     "h24": "74868.6165795612"
+    },
+    "market_cap_usd": "62506317.1457508"
+   },
+   "relationships": {
+    "top_pools": {
+     "data": [
+      {
+       "id": "solana_VY1ZQXjqBwvuWgVfTfhqanJe96GGoQrX7xZZDrWPGiT",
+       "type": "pool"
+      }
+     ]
+    }
+   }
+  }
+ ]
+}

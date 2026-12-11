@@ -1,0 +1,13 @@
+{
+ "id": "gold",
+ "symbol": "xau",
+ "name": "Gold",
+ "asset_type": "commodity",
+ "image": {
+  "thumb": "https://coin-images.coingecko.com/coins/images/10481/thumb/logo.png?1774627372",
+  "small": "https://coin-images.coingecko.com/coins/images/10481/small/logo.png?1774627372",
+  "large": "https://coin-images.coingecko.com/coins/images/10481/large/logo.png?1774627372"
+ },
+ "web_slug": "gold",
+ "last_updated": "2026-12-11T12:27:20Z"
+}

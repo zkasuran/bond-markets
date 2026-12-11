@@ -1,0 +1,722 @@
+[
+ {
+  "id": "1-800-flowers-com",
+  "symbol": "flws",
+  "name": "1-800-Flowers.Com",
+  "asset_type": "stock"
+ },
+ {
+  "id": "2x-bitcoin-strategy-etf",
+  "symbol": "bitx",
+  "name": "2x Bitcoin Strategy ETF",
+  "asset_type": "etf"
+ },
+ {
+  "id": "2x-ether-etf",
+  "symbol": "ethu",
+  "name": "2x Ether ETF",
+  "asset_type": "etf"
+ },
+ {
+  "id": "3m",
+  "symbol": "mmm",
+  "name": "3M",
+  "asset_type": "stock"
+ },
+ {
+  "id": "aaon",
+  "symbol": "aaon",
+  "name": "AAON",
+  "asset_type": "stock"
+ },
+ {
+  "id": "abbott",
+  "symbol": "abt",
+  "name": "Abbott",
+  "asset_type": "stock"
+ },
+ {
+  "id": "abbvie",
+  "symbol": "abbv",
+  "name": "AbbVie",
+  "asset_type": "stock"
+ },
+ {
+  "id": "abcellera-biologics",
+  "symbol": "abcl",
+  "name": "Abcellera Biologics",
+  "asset_type": "stock"
+ },
+ {
+  "id": "abercrombie-fitch",
+  "symbol": "anf",
+  "name": "Abercrombie & Fitch",
+  "asset_type": "stock"
+ },
+ {
+  "id": "abivax-s-a",
+  "symbol": "abvx",
+  "name": "Abivax S.A.",
+  "asset_type": "stock"
+ },
+ {
+  "id": "abrdn-physical-palladium-shares-etf",
+  "symbol": "pall",
+  "name": "abrdn Physical Palladium Shares ETF",
+  "asset_type": "etf"
+ },
+ {
+  "id": "abrdn-physical-platinum-shares-etf",
+  "symbol": "pplt",
+  "name": "abrdn Physical Platinum Shares ETF",
+  "asset_type": "etf"
+ },
+ {
+  "id": "abrdn-physical-precious-metals-basket-shares-etf",
+  "symbol": "gltr",
+  "name": "abrdn Physical Precious Metals Basket Shares ETF",
+  "asset_type": "etf"
+ },
+ {
+  "id": "abrdn-physical-silver-etf",
+  "symbol": "sivr",
+  "name": "abrdn Physical Silver ETF",
+  "asset_type": "etf"
+ },
+ {
+  "id": "absci",
+  "symbol": "absi",
+  "name": "Absci",
+  "asset_type": "stock"
+ },
+ {
+  "id": "ab-ultra-short-income-etf",
+  "symbol": "year",
+  "name": "AB Ultra Short Income ETF",
+  "asset_type": "etf"
+ },
+ {
+  "id": "accelink-technologies",
+  "symbol": "002281.sz",
+  "name": "Accelink Technologies",
+  "asset_type": "stock"
+ },
+ {
+  "id": "accenture",
+  "symbol": "acn",
+  "name": "Accenture",
+  "asset_type": "stock"
+ },
+ {
+  "id": "aci-worldwide",
+  "symbol": "aciw",
+  "name": "ACI Worldwide",
+  "asset_type": "stock"
+ },
+ {
+  "id": "acm-research",
+  "symbol": "acmr",
+  "name": "ACM Research",
+  "asset_type": "stock"
+ },
+ {
+  "id": "acuity-brands",
+  "symbol": "ayi",
+  "name": "Acuity Brands",
+  "asset_type": "stock"
+ },
+ {
+  "id": "adecoagro",
+  "symbol": "agro",
+  "name": "Adecoagro",
+  "asset_type": "stock"
+ },
+ {
+  "id": "adobe",
+  "symbol": "adbe",
+  "name": "Adobe",
+  "asset_type": "stock"
+ },
+ {
+  "id": "advanced-drainage-systems",
+  "symbol": "wms",
+  "name": "Advanced Drainage Systems",
+  "asset_type": "stock"
+ },
+ {
+  "id": "advanced-energy-industries",
+  "symbol": "aeis",
+  "name": "Advanced Energy Industries",
+  "asset_type": "stock"
+ },
+ {
+  "id": "advanced-micro-fabrication-equipment",
+  "symbol": "688012.ss",
+  "name": "Advanced Micro-Fabrication Equipment",
+  "asset_type": "stock"
+ },
+ {
+  "id": "advantest",
+  "symbol": "6857.t",
+  "name": "Advantest",
+  "asset_type": "stock"
+ },
+ {
+  "id": "aecom",
+  "symbol": "acm",
+  "name": "AECOM",
+  "asset_type": "stock"
+ },
+ {
+  "id": "aegon-ltd",
+  "symbol": "aeg",
+  "name": "Aegon Ltd.",
+  "asset_type": "stock"
+ },
+ {
+  "id": "aehr-test-systems",
+  "symbol": "aehr",
+  "name": "Aehr Test Systems",
+  "asset_type": "stock"
+ },
+ {
+  "id": "aercap-holdings-n-v",
+  "symbol": "aer",
+  "name": "AerCap Holdings N.V.",
+  "asset_type": "stock"
+ },
+ {
+  "id": "aerovironment",
+  "symbol": "avav",
+  "name": "AeroVironment",
+  "asset_type": "stock"
+ },
+ {
+  "id": "affiliated-managers-group",
+  "symbol": "amg",
+  "name": "Affiliated Managers Group",
+  "asset_type": "stock"
+ },
+ {
+  "id": "affirm-holdings",
+  "symbol": "afrm",
+  "name": "Affirm Holdings",
+  "asset_type": "stock"
+ },
+ {
+  "id": "aflac",
+  "symbol": "afl",
+  "name": "Aflac",
+  "asset_type": "stock"
+ },
+ {
+  "id": "agilent-technologies",
+  "symbol": "a",
+  "name": "Agilent Technologies",
+  "asset_type": "stock"
+ },
+ {
+  "id": "agnc-investment-corp",
+  "symbol": "agnc",
+  "name": "AGNC Investment Corp.",
+  "asset_type": "stock"
+ },
+ {
+  "id": "agnico-eagle",
+  "symbol": "aem",
+  "name": "Agnico Eagle",
+  "asset_type": "stock"
+ },
+ {
+  "id": "agree-realty-corporation",
+  "symbol": "adc",
+  "name": "Agree Realty Corporation",
+  "asset_type": "stock"
+ },
+ {
+  "id": "aia",
+  "symbol": "1299.hk",
+  "name": "AIA",
+  "asset_type": "stock"
+ },
+ {
+  "id": "airbnb",
+  "symbol": "abnb",
+  "name": "Airbnb",
+  "asset_type": "stock"
+ },
+ {
+  "id": "air-products-and-chemicals",
+  "symbol": "apd",
+  "name": "Air Products and Chemicals",
+  "asset_type": "stock"
+ },
+ {
+  "id": "ajinomoto",
+  "symbol": "2802.t",
+  "name": "Ajinomoto",
+  "asset_type": "stock"
+ },
+ {
+  "id": "akamai-technologies",
+  "symbol": "akam",
+  "name": "Akamai Technologies",
+  "asset_type": "stock"
+ },
+ {
+  "id": "akeso",
+  "symbol": "9926.hk",
+  "name": "Akeso",
+  "asset_type": "stock"
+ },
+ {
+  "id": "alamos-gold-inc",
+  "symbol": "agi",
+  "name": "Alamos Gold Inc.",
+  "asset_type": "stock"
+ },
+ {
+  "id": "albemarle",
+  "symbol": "alb",
+  "name": "Albemarle",
+  "asset_type": "stock"
+ },
+ {
+  "id": "alchip-technologies",
+  "symbol": "3661.tw",
+  "name": "Alchip Technologies",
+  "asset_type": "stock"
+ },
+ {
+  "id": "alcoa",
+  "symbol": "aa",
+  "name": "Alcoa",
+  "asset_type": "stock"
+ },
+ {
+  "id": "alcon",
+  "symbol": "alc",
+  "name": "Alcon",
+  "asset_type": "stock"
+ },
+ {
+  "id": "alibaba",
+  "symbol": "baba",
+  "name": "Alibaba - ADR",
+  "asset_type": "stock"
+ },
+ {
+  "id": "alibaba-group",
+  "symbol": "9988.hk",
+  "name": "Alibaba Group",
+  "asset_type": "stock"
+ },
+ {
+  "id": "align-technology",
+  "symbol": "algn",
+  "name": "Align Technology",
+  "asset_type": "stock"
+ },
+ {
+  "id": "alkermes-plc",
+  "symbol": "alks",
+  "name": "Alkermes plc",
+  "asset_type": "stock"
+ },
+ {
+  "id": "allegion-plc",
+  "symbol": "alle",
+  "name": "Allegion plc",
+  "asset_type": "stock"
+ },
+ {
+  "id": "allegro-microsystems",
+  "symbol": "algm",
+  "name": "Allegro MicroSystems",
+  "asset_type": "stock"
+ },
+ {
+  "id": "alliant-energy",
+  "symbol": "lnt",
+  "name": "Alliant Energy",
+  "asset_type": "stock"
+ },
+ {
+  "id": "allient",
+  "symbol": "alnt",
+  "name": "Allient",
+  "asset_type": "stock"
+ },
+ {
+  "id": "allison-transmission-holdings",
+  "symbol": "alsn",
+  "name": "Allison Transmission Holdings",
+  "asset_type": "stock"
+ },
+ {
+  "id": "allstate",
+  "symbol": "all",
+  "name": "Allstate",
+  "asset_type": "stock"
+ },
+ {
+  "id": "ally-financial",
+  "symbol": "ally",
+  "name": "Ally Financial",
+  "asset_type": "stock"
+ },
+ {
+  "id": "alnylam-pharmaceuticals",
+  "symbol": "alny",
+  "name": "Alnylam Pharmaceuticals",
+  "asset_type": "stock"
+ },
+ {
+  "id": "alpha-and-omega-semiconductor",
+  "symbol": "aosl",
+  "name": "Alpha and Omega Semiconductor",
+  "asset_type": "stock"
+ },
+ {
+  "id": "alpha-architect-1-3-month-box-etf",
+  "symbol": "boxx",
+  "name": "Alpha Architect 1-3 Month Box ETF",
+  "asset_type": "etf"
+ },
+ {
+  "id": "alphabet-class-a",
+  "symbol": "googl",
+  "name": "Alphabet Class A",
+  "asset_type": "stock"
+ },
+ {
+  "id": "alphabet-class-c",
+  "symbol": "goog",
+  "name": "Alphabet Class C",
+  "asset_type": "stock"
+ },
+ {
+  "id": "altria",
+  "symbol": "mo",
+  "name": "Altria",
+  "asset_type": "stock"
+ },
+ {
+  "id": "aluminium-futures",
+  "symbol": "xal",
+  "name": "Aluminium",
+  "asset_type": "commodity"
+ },
+ {
+  "id": "amazon",
+  "symbol": "amzn",
+  "name": "Amazon",
+  "asset_type": "stock"
+ },
+ {
+  "id": "ambarella",
+  "symbol": "amba",
+  "name": "Ambarella",
+  "asset_type": "stock"
+ },
+ {
+  "id": "amber",
+  "symbol": "ambr",
+  "name": "Amber",
+  "asset_type": "stock"
+ },
+ {
+  "id": "ambev-s-a",
+  "symbol": "abev",
+  "name": "Ambev S.A.",
+  "asset_type": "stock"
+ },
+ {
+  "id": "amc-entertainment",
+  "symbol": "amc",
+  "name": "AMC Entertainment",
+  "asset_type": "stock"
+ },
+ {
+  "id": "amcor",
+  "symbol": "amcr",
+  "name": "Amcor",
+  "asset_type": "stock"
+ },
+ {
+  "id": "amd",
+  "symbol": "amd",
+  "name": "Advanced Micro Devices",
+  "asset_type": "stock"
+ },
+ {
+  "id": "amentum-holdings",
+  "symbol": "amtm",
+  "name": "Amentum Holdings",
+  "asset_type": "stock"
+ },
+ {
+  "id": "ameren",
+  "symbol": "aee",
+  "name": "Ameren",
+  "asset_type": "stock"
+ },
+ {
+  "id": "american-airlines-group",
+  "symbol": "aal",
+  "name": "American Airlines Group",
+  "asset_type": "stock"
+ },
+ {
+  "id": "american-bitcoin",
+  "symbol": "abtc",
+  "name": "American Bitcoin",
+  "asset_type": "stock"
+ },
+ {
+  "id": "american-eagle-outfitters",
+  "symbol": "aeo",
+  "name": "American Eagle Outfitters",
+  "asset_type": "stock"
+ },
+ {
+  "id": "american-electric-power",
+  "symbol": "aep",
+  "name": "American Electric Power",
+  "asset_type": "stock"
+ },
+ {
+  "id": "american-express",
+  "symbol": "axp",
+  "name": "American Express",
+  "asset_type": "stock"
+ },
+ {
+  "id": "american-financial-group",
+  "symbol": "afg",
+  "name": "American Financial Group",
+  "asset_type": "stock"
+ },
+ {
+  "id": "american-healthcare-reit",
+  "symbol": "ahr",
+  "name": "American Healthcare REIT",
+  "asset_type": "stock"
+ },
+ {
+  "id": "american-homes-4-rent",
+  "symbol": "amh",
+  "name": "American Homes 4 Rent",
+  "asset_type": "stock"
+ },
+ {
+  "id": "american-international",
+  "symbol": "aig",
+  "name": "American International",
+  "asset_type": "stock"
+ },
+ {
+  "id": "american-tower",
+  "symbol": "amt",
+  "name": "American Tower",
+  "asset_type": "stock"
+ },
+ {
+  "id": "american-water-works",
+  "symbol": "awk",
+  "name": "American Water Works",
+  "asset_type": "stock"
+ },
+ {
+  "id": "ameriprise-financial",
+  "symbol": "amp",
+  "name": "Ameriprise Financial",
+  "asset_type": "stock"
+ },
+ {
+  "id": "amer-sports",
+  "symbol": "as",
+  "name": "Amer Sports",
+  "asset_type": "stock"
+ },
+ {
+  "id": "ametek",
+  "symbol": "ame",
+  "name": "AMETEK",
+  "asset_type": "stock"
+ },
+ {
+  "id": "amgen",
+  "symbol": "amgn",
+  "name": "Amgen",
+  "asset_type": "stock"
+ },
+ {
+  "id": "amkor-technology",
+  "symbol": "amkr",
+  "name": "Amkor Technology",
+  "asset_type": "stock"
+ },
+ {
+  "id": "amphenol",
+  "symbol": "aph",
+  "name": "Amphenol",
+  "asset_type": "stock"
+ },
+ {
+  "id": "amplify-cwp-enhanced-dividend-income-etf",
+  "symbol": "divo",
+  "name": "Amplify CWP Enhanced Dividend Income ETF",
+  "asset_type": "etf"
+ },
+ {
+  "id": "amplify-junior-silver-miners-etf",
+  "symbol": "silj",
+  "name": "Amplify Junior Silver Miners ETF",
+  "asset_type": "etf"
+ },
+ {
+  "id": "amplitech-group",
+  "symbol": "ampg",
+  "name": "AmpliTech Group",
+  "asset_type": "stock"
+ },
+ {
+  "id": "amprius-technologies",
+  "symbol": "ampx",
+  "name": "Amprius Technologies",
+  "asset_type": "stock"
+ },
+ {
+  "id": "amrize-group",
+  "symbol": "amrz",
+  "name": "Amrize Group",
+  "asset_type": "stock"
+ },
+ {
+  "id": "analog-devices",
+  "symbol": "adi",
+  "name": "Analog Devices",
+  "asset_type": "stock"
+ },
+ {
+  "id": "anduril-pre-ipo",
+  "symbol": "anduril",
+  "name": "Anduril (Pre-IPO)",
+  "asset_type": "stock"
+ },
+ {
+  "id": "anglogold-ashanti",
+  "symbol": "au",
+  "name": "AngloGold Ashanti",
+  "asset_type": "stock"
+ },
+ {
+  "id": "anheuser-busch-inbev-sa",
+  "symbol": "bud",
+  "name": "Anheuser-Busch Inbev SA",
+  "asset_type": "stock"
+ },
+ {
+  "id": "anhui-tongguan-copper-foil-group",
+  "symbol": "301217.sz",
+  "name": "Anhui Tongguan Copper Foil Group",
+  "asset_type": "stock"
+ },
+ {
+  "id": "annaly-capital-management",
+  "symbol": "nly",
+  "name": "Annaly Capital Management.",
+  "asset_type": "stock"
+ },
+ {
+  "id": "anta-sports-products",
+  "symbol": "2020.hk",
+  "name": "ANTA Sports Products",
+  "asset_type": "stock"
+ },
+ {
+  "id": "antero-midstream-corporation",
+  "symbol": "am",
+  "name": "Antero Midstream Corporation",
+  "asset_type": "stock"
+ },
+ {
+  "id": "antero-resources-corporation",
+  "symbol": "ar",
+  "name": "Antero Resources Corporation",
+  "asset_type": "stock"
+ },
+ {
+  "id": "anthropic",
+  "symbol": "ant",
+  "name": "Anthropic",
+  "asset_type": "stock"
+ },
+ {
+  "id": "anthropic-pre-ipo",
+  "symbol": "anthropic",
+  "name": "Anthropic (Pre-IPO)",
+  "asset_type": "stock"
+ },
+ {
+  "id": "aon-plc",
+  "symbol": "aon",
+  "name": "Aon PLC",
+  "asset_type": "stock"
+ },
+ {
+  "id": "apa",
+  "symbol": "apa",
+  "name": "APA",
+  "asset_type": "stock"
+ },
+ {
+  "id": "api",
+  "symbol": "apg",
+  "name": "APi",
+  "asset_type": "stock"
+ },
+ {
+  "id": "apollo-global-management",
+  "symbol": "apo",
+  "name": "Apollo Global Management",
+  "asset_type": "stock"
+ },
+ {
+  "id": "apple",
+  "symbol": "aapl",
+  "name": "Apple",
+  "asset_type": "stock"
+ },
+ {
+  "id": "applied-digital",
+  "symbol": "apld",
+  "name": "Applied Digital",
+  "asset_type": "stock"
+ },
+ {
+  "id": "applied-industrial-technologies",
+  "symbol": "ait",
+  "name": "Applied Industrial Technologies",
+  "asset_type": "stock"
+ },
+ {
+  "id": "applied-materials",
+  "symbol": "amat",
+  "name": "Applied Materials",
+  "asset_type": "stock"
+ },
+ {
+  "id": "applied-optoelectronics",
+  "symbol": "aaoi",
+  "name": "Applied Optoelectronics",
+  "asset_type": "stock"
+ },
+ {
+  "id": "applovin",
+  "symbol": "app",
+  "name": "AppLovin",
+  "asset_type": "stock"
+ }
+]

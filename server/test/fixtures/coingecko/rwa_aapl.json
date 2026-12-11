@@ -1,0 +1,13 @@
+{
+ "id": "apple",
+ "symbol": "aapl",
+ "name": "Apple",
+ "asset_type": "stock",
+ "image": {
+  "thumb": "https://coin-images.coingecko.com/coins/images/55586/thumb/Ticker_AAPL__Company_Name_Apple_Inc.__size_200x200_2x.png?1746807196",
+  "small": "https://coin-images.coingecko.com/coins/images/55586/small/Ticker_AAPL__Company_Name_Apple_Inc.__size_200x200_2x.png?1746807196",
+  "large": "https://coin-images.coingecko.com/coins/images/55586/large/Ticker_AAPL__Company_Name_Apple_Inc.__size_200x200_2x.png?1746807196"
+ },
+ "web_slug": "apple",
+ "last_updated": "2026-12-11T12:27:20Z"
+}
