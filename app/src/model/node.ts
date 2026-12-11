@@ -12,6 +12,7 @@ export type MessageType =
   | "token_delta"
   | "receipt"
   | "card"
+  | "token_card"
   | "handoff"
   | "status"
   | "payment"

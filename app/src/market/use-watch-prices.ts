@@ -4,7 +4,6 @@ import { normalizePriceAddresses, type MarketClient } from "./client";
 import type { MarketPriceEvent } from "./contracts";
 import { useMarketPrices, useMarketSession } from "./hooks";
 
-const POLL_MS = 15_000;
 const STREAM_RETRY_MS = 30_000;
 const QUOTE_SILENCE_MS = 45_000;
 
@@ -76,7 +75,7 @@ export function useWatchPrices(addresses: readonly string[], visible: boolean) {
   }, [active, client, key]);
 
   const live = active && feed?.client === client && feed.key === key ? feed : undefined;
-  const quote = useMarketPrices(active ? addresses : [], live?.current ? false : POLL_MS);
+  const quote = useMarketPrices(active ? addresses : [], !live?.current);
   const prices = new Map<string, { priceUsd: string; change24hPct: string | null }>();
   for (const price of quote.data?.prices ?? []) prices.set(price.address, price);
   for (const { event } of live?.ticks.values() ?? []) {

@@ -1,11 +1,11 @@
 import { useMemo } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { queryOptions, useQueries, useQuery } from "@tanstack/react-query";
 import { bondGatewayBaseUrl } from "../bridge/net";
 import { useBond } from "../state/store";
 import {
   createMarketClient, MarketClientError, marketUnixSeconds, normalizePriceAddresses, normalizeSearchTerm, type MarketClient,
 } from "./client";
-import { MARKET_SPARK_POINTS, MAX_PRICE_ADDRESSES, type MarketChartTimeframe, type MarketScreenPreset } from "./contracts";
+import { MARKET_SPARK_POINTS, MAX_PRICE_ADDRESSES, type MarketChartTimeframe, type MarketPrice, type MarketScreenPreset } from "./contracts";
 import { isSolanaAddress } from "./reference";
 
 const PRICE_FRESH_MS = 15_000;
@@ -23,33 +23,67 @@ export function useMarketSession() {
   return { client, baseUrl, did, ready: Boolean(did && secretKey) };
 }
 
-function useMarketQuery<T>(
-  key: readonly unknown[],
-  staleTime: number,
-  load: (client: MarketClient, signal: AbortSignal) => Promise<T>,
-  enabled = true,
-  refetchInterval: number | false = false,
-) {
-  const { client, baseUrl, did, ready } = useMarketSession();
-  return useQuery({
-    queryKey: ["market", baseUrl, did ?? null, ...key],
-    queryFn: ({ signal }) => load(client, signal),
-    enabled: ready && enabled,
+type MarketSession = ReturnType<typeof useMarketSession>;
+type MarketLoad<T> = (client: MarketClient, signal: AbortSignal) => Promise<T>;
+
+function marketOptions<T>(session: MarketSession, key: readonly unknown[], staleTime: number, load: MarketLoad<T>, enabled: boolean) {
+  return queryOptions({
+    queryKey: ["market", session.baseUrl, session.did ?? null, ...key],
+    queryFn: ({ signal }) => load(session.client, signal),
+    enabled: session.ready && enabled,
     staleTime,
-    refetchInterval,
     retry: (count, error) => count < 1 && error instanceof MarketClientError && error.retryable,
   });
 }
 
-export function useMarketPrices(addresses: readonly string[], refetchInterval: number | false = false) {
-  const sorted = normalizePriceAddresses(addresses);
-  const enabled = sorted.length > 0 && sorted.length <= MAX_PRICE_ADDRESSES && sorted.every(isSolanaAddress);
-  return useMarketQuery(["prices", sorted], PRICE_FRESH_MS, (client, signal) => client.prices(sorted, signal), enabled, refetchInterval);
+function useMarketQuery<T>(key: readonly unknown[], staleTime: number, load: MarketLoad<T>, enabled = true, poll = false) {
+  return useQuery({ ...marketOptions(useMarketSession(), key, staleTime, load, enabled), refetchInterval: poll ? staleTime : false });
 }
 
-export function useMarketToken(address?: string | null) {
+function priceOptions(session: MarketSession, sorted: string[]) {
+  const enabled = sorted.length > 0 && sorted.length <= MAX_PRICE_ADDRESSES && sorted.every(isSolanaAddress);
+  return marketOptions(session, ["prices", sorted], PRICE_FRESH_MS, (client, signal) => client.prices(sorted, signal), enabled);
+}
+
+export function useMarketPrices(addresses: readonly string[], poll = false) {
+  return useQuery({
+    ...priceOptions(useMarketSession(), normalizePriceAddresses(addresses)),
+    refetchInterval: poll ? PRICE_FRESH_MS : false,
+  });
+}
+
+export interface VisibleMarketQuote {
+  price?: MarketPrice;
+  asOf?: string;
+  stale: boolean;
+  pending: boolean;
+  retry: () => void;
+}
+
+/** One poll per visible set, split only at the server's per-request cap. */
+export function useVisibleMarketPrices(addresses: readonly string[]) {
+  const session = useMarketSession();
+  const sorted = normalizePriceAddresses(addresses);
+  const batches: string[][] = [];
+  for (let i = 0; i < sorted.length; i += MAX_PRICE_ADDRESSES) batches.push(sorted.slice(i, i + MAX_PRICE_ADDRESSES));
+  const queries = useQueries({ queries: batches.map((batch) => ({
+    ...priceOptions(session, batch), refetchInterval: PRICE_FRESH_MS,
+  })) });
+  const quotes = new Map<string, VisibleMarketQuote>();
+  batches.forEach((batch, i) => {
+    const query = queries[i];
+    const prices = new Map(query.data?.prices.map((price) => [price.address, price]));
+    for (const mint of batch) quotes.set(mint, {
+      price: prices.get(mint), asOf: query.data?.asOf, stale: !!query.data?.stale || query.isError,
+      pending: query.isPending, retry: query.refetch,
+    });
+  });
+  return quotes;
+}
+
+export function useMarketToken(address?: string | null, poll = false) {
   const mint = address ?? "";
-  return useMarketQuery(["token", mint], TOKEN_FRESH_MS, (client, signal) => client.token(mint, signal), isSolanaAddress(mint));
+  return useMarketQuery(["token", mint], TOKEN_FRESH_MS, (client, signal) => client.token(mint, signal), isSolanaAddress(mint), poll);
 }
 
 export function useMarketOhlcv(address: string | null, timeframe: MarketChartTimeframe, limit = MARKET_SPARK_POINTS) {
@@ -65,9 +99,9 @@ export function useMarketPriceAt(address: string | null, timestamp: number | str
     (client, signal) => client.priceAt(mint, timestamp, signal), seconds !== null && isSolanaAddress(mint));
 }
 
-export function useMarketSafety(address?: string | null) {
+export function useMarketSafety(address?: string | null, poll = false) {
   const mint = address ?? "";
-  return useMarketQuery(["safety", mint], SAFETY_FRESH_MS, (client, signal) => client.safety(mint, signal), isSolanaAddress(mint));
+  return useMarketQuery(["safety", mint], SAFETY_FRESH_MS, (client, signal) => client.safety(mint, signal), isSolanaAddress(mint), poll);
 }
 
 export function useMarketSearch(query: string) {

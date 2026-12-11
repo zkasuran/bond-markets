@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Platform, Pressable, TextInput, View, ScrollView } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import Animated, {
@@ -11,16 +11,18 @@ import Animated, {
   withSpring,
 } from "react-native-reanimated";
 import type { BondNode } from "@/model/node";
+import type { TokenCardSnapshot } from "@/model/token-card";
 import type { Membership } from "@/rooms/roles";
 import { useTokens } from "@/theme";
 import { spring } from "@/theme/motion";
 import { Txt } from "@/components/ui/Text";
 import { PressableScale } from "@/components/motion/PressableScale";
 import { completeMention, mentionQuery, suggestAgents, typedMentions } from "@/rooms/agents";
+import { TokenCardOffer, useTokenCardOffer } from "./TokenCardOffer";
 
 /** The send button wakes up when there is something to send: it grows, turns mint and the
  *  arrow lifts. Empty, it rests small and quiet. */
-function SendButton({ active, onPress }: { active: boolean; onPress: () => void }) {
+function SendButton({ active, label, onPress }: { active: boolean; label: string; onPress: () => void }) {
   const { c } = useTokens();
   const t = useSharedValue(active ? 1 : 0);
   useEffect(() => {
@@ -37,7 +39,7 @@ function SendButton({ active, onPress }: { active: boolean; onPress: () => void 
       onPress={onPress}
       disabled={!active}
       accessibilityRole="button"
-      accessibilityLabel="Send message"
+      accessibilityLabel={label}
       pressedScale={0.88}
     >
       <Animated.View style={[{ width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" }, shell]}>
@@ -59,7 +61,7 @@ export function Composer({
   agents: Membership[];
   replyingTo: BondNode | null;
   onCancelReply: () => void;
-  onSend: (body: string, mentions: string[]) => void;
+  onSend: (body: string, mentions: string[], tokenCard?: TokenCardSnapshot) => void | Promise<unknown>;
   /** Open the in-thread USDC pay sheet. Omitted on surfaces that cannot pay. */
   onRequestPay?: () => void;
 }) {
@@ -67,16 +69,32 @@ export function Composer({
   const [text, setText] = useState("");
   const [mentions, setMentions] = useState<string[]>([]);
   const [focused, setFocused] = useState(false);
+  const offer = useTokenCardOffer(text);
+  const sending = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const [sendError, setSendError] = useState<string | null>(null);
 
   const toggle = (did: string) =>
     setMentions((m) => (m.includes(did) ? m.filter((x) => x !== did) : [...m, did]));
 
-  const send = () => {
+  const send = async () => {
     const body = text.trim();
-    if (!body) return;
-    onSend(body, mentions);
-    setText("");
-    setMentions([]);
+    if (!body || sending.current || (offer.offered && !offer.snapshot)) return;
+    sending.current = true;
+    setBusy(true);
+    setSendError(null);
+    try {
+      if (offer.offered) await onSend(body, mentions, await offer.atSend());
+      else await onSend(body, mentions);
+      setText("");
+      setMentions([]);
+      offer.reset();
+    } catch (error) {
+      setSendError(error instanceof Error ? error.message : "Could not send. Try again.");
+    } finally {
+      sending.current = false;
+      setBusy(false);
+    }
   };
 
   const hasText = text.trim().length > 0;
@@ -124,6 +142,9 @@ export function Composer({
           </Pressable>
         </Animated.View>
       ) : null}
+
+      {offer.offered ? <TokenCardOffer offer={offer} sending={busy} error={sendError} /> : null}
+      {!offer.offered && sendError ? <Txt variant="caption" color={c.warning}>{sendError}</Txt> : null}
 
       {suggestions.length > 0 ? (
         <View
@@ -226,7 +247,8 @@ export function Composer({
         ) : null}
         <TextInput
           value={text}
-          onChangeText={setText}
+          editable={!busy}
+          onChangeText={(value) => { setText(value); setSendError(null); }}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
           placeholder={
@@ -253,7 +275,7 @@ export function Composer({
             outlineWidth: 0,
           }}
         />
-        <SendButton active={hasText} onPress={send} />
+        <SendButton active={hasText && !busy && (!offer.offered || !!offer.snapshot)} label={offer.offered ? "Send token card" : "Send message"} onPress={send} />
       </View>
     </View>
   );
