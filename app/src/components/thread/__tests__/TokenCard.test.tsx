@@ -49,7 +49,7 @@ function fakeMarket() {
       ...prices.prices[1], address, priceUsd: "0.000012345",
     })) })),
     ohlcv: unused, trades: unused, priceAt: unused, trending: unused, newPools: unused, screen: unused,
-    stocks: unused, walletPnl: unused, streamPrices: unused,
+    stocks: unused, walletPnl: unused, streamPrices: unused, fiat: unused,
   } satisfies market.MarketClient;
   jest.spyOn(market, "createMarketClient").mockReturnValue(fake);
   return fake;

@@ -50,7 +50,11 @@ export interface ExpectedTransfer {
   from: string;
   /** Owner wallet of the recipient. */
   to: string;
+  /** A bill transfer also commits to its request and member on-chain. */
+  memo?: string;
 }
+
+export const MEMO_PROGRAM = "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr";
 
 /** Positively assert the web3.js RpcResponseAndContext<SignatureResult> success shape rather
  *  than trusting a falsy `err`. A malformed or proxied body ({}, { value: null }, a result
@@ -111,7 +115,7 @@ function transferMatches(tx: unknown, expected: ExpectedTransfer): boolean {
   if (!tx || typeof tx !== "object") return false;
   const meta = (tx as { meta?: unknown }).meta;
   if (!meta || typeof meta !== "object") return false;
-  if ((meta as { err?: unknown }).err != null) return false;
+  if ((meta as { err?: unknown }).err !== null) return false;
   const pre = (meta as { preTokenBalances?: unknown }).preTokenBalances;
   const post = (meta as { postTokenBalances?: unknown }).postTokenBalances;
 
@@ -204,16 +208,36 @@ export async function confirmSignature(
   throw lastError;
 }
 
+/** A saved signature may already be in history. An empty lookup is definitive only on a
+ *  node caught up to a finalized block past the transfer's last valid block height. */
+export async function resumeConfirmation(connection: Connection, signature: string, block: BlockhashContext, expected?: ExpectedTransfer) {
+  const deadline = Date.now() + CONFIRM_TIMEOUT_MS;
+  const finalized = await withDeadline(connection.getEpochInfo("finalized"), CONFIRM_TIMEOUT_MS, "Could not read finalized height.");
+  const status = await withDeadline(connection.getSignatureStatus(signature, { searchTransactionHistory: true }),
+    Math.max(0, deadline - Date.now()), "Could not check the submitted signature.");
+  const value = status.value;
+  if (value?.confirmationStatus === "confirmed" || value?.confirmationStatus === "finalized") {
+    if (value.err !== null) throw new TransferFailedError("The submitted transaction failed. Review the payment and try again.");
+    if (expected) await assertExpectedTransfer(connection, signature, "confirmed", expected, deadline);
+    return;
+  }
+  if (value === null && finalized.blockHeight !== undefined && finalized.blockHeight > block.lastValidBlockHeight &&
+      status.context.slot >= finalized.absoluteSlot) {
+    throw new TransferFailedError("The transfer expired without landing. Review the payment and try again.");
+  }
+  await confirmSignature(connection, signature, block, "confirmed", { expected, timeoutMs: Math.max(0, deadline - Date.now()) });
+}
+
 /** Fetch the confirmed transaction and assert it carries the claimed transfer. A field
  *  mismatch is a hard PaymentMismatchError (never retried). A transaction that cannot be
  *  fetched yet throws a plain error so the caller's bounded retry can try again, and if the
  *  deadline passes without a match the transfer is rejected: verification fails closed. */
-async function assertExpectedTransfer(
+export async function assertExpectedTransfer(
   connection: Connection,
   signature: string,
   commitment: Commitment,
   expected: ExpectedTransfer,
-  deadline: number,
+  deadline = Date.now() + CONFIRM_TIMEOUT_MS,
 ): Promise<void> {
   const parsed = await withDeadline(
     connection.getParsedTransaction(signature, {
@@ -225,6 +249,16 @@ async function assertExpectedTransfer(
   );
   if (!parsed) {
     throw new Error("Confirmed transaction is not available yet to verify the transfer");
+  }
+  if (expected.memo) {
+    const message = parsed.transaction.message;
+    const sender = message.accountKeys[0];
+    const memos = message.instructions.filter((ix) => ix.programId.toBase58() === MEMO_PROGRAM);
+    if (parsed.meta?.err !== null || parsed.transaction.signatures[0] !== signature || !sender?.signer ||
+        sender.pubkey.toBase58() !== expected.from || memos.length !== 1 || !("parsed" in memos[0]) ||
+        memos[0].parsed !== expected.memo) {
+      throw new PaymentMismatchError("The transaction does not carry this member's bill payment.");
+    }
   }
   if (!transferMatches(parsed, expected)) {
     throw new PaymentMismatchError(

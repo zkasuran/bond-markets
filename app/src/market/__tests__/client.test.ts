@@ -11,6 +11,7 @@ import newPools from "../../../../server/test/contracts/market-new.json";
 import screen from "../../../../server/test/contracts/market-screen.json";
 import stocks from "../../../../server/test/contracts/market-stocks.json";
 import streamPrice from "../../../../server/test/contracts/market-stream.json";
+import fiat from "../../../../server/test/contracts/market-fiat.json";
 import { setFetchImpl } from "../../bridge/net";
 import { invalidateSession } from "../../bridge/session";
 import { generateKeypair } from "../../identity/keys";
@@ -44,6 +45,16 @@ beforeEach(() => invalidateSession());
 afterEach(() => {
   setFetchImpl(null);
   jest.useRealTimers();
+});
+
+it("looks up the selected fiat per USDC and takes the market time rather than the fetch time", async () => {
+  const { client, calls } = fakeGateway(() => Response.json(fiat));
+  await expect(client.fiat("INR")).resolves.toEqual({
+    currency: "INR", rate: fiat.rates.inr.usdc, asOf: fiat.asOf, stale: false,
+  });
+  expect(calls[0].path).toBe("market/fiat?currencies=inr");
+  await expect(client.fiat("JPY")).rejects.toMatchObject({ code: "bad_response" });
+  await expect(client.fiat("inr&x")).rejects.toMatchObject({ code: "bad_request" });
 });
 
 it("requests every market route with a shared device session and preserves every contract field", async () => {

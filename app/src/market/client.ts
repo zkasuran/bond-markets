@@ -10,6 +10,7 @@ import {
   MAX_MARKET_CANDLES,
   MAX_PRICE_ADDRESSES,
   MAX_UNIX_SECONDS,
+  readMarketFiat,
   readMarketOhlcv,
   readMarketPools,
   readMarketPriceAt,
@@ -243,6 +244,11 @@ export function createMarketClient({ signer, baseUrl = bondGatewayBaseUrl() }: M
   }
 
   return {
+    async fiat(currency: string, signal?: AbortSignal) {
+      if (currency.length !== 3 || !/^[a-z]{3}$/i.test(currency)) throw new MarketClientError("bad_request");
+      return get(`fiat?currencies=${currency.toLowerCase()}`, (value) => readMarketFiat(currency, value), signal);
+    },
+
     async prices(addresses: readonly string[], signal?: AbortSignal) {
       const sorted = checkedPriceAddresses(addresses);
       const result = await get(`prices?addresses=${sorted.join(",")}`, readMarketPrices, signal);

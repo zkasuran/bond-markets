@@ -209,6 +209,15 @@ export const readMarketPools = object({ ...meta, pools });
 export const readMarketScreen = object({ ...meta, preset: literal(...MARKET_SCREEN_PRESETS), pools });
 export const readMarketStocks = object({ ...meta, stocks: array(readStock, 100) });
 
+export function readMarketFiat(currency: string, value: unknown) {
+  const code = currency.toLowerCase();
+  const rate = object({ usdc: decimal, sol: decimal });
+  const response = object({ ...meta, rates: object({ [code]: rate }) })(value);
+  const price = response.rates[code].usdc;
+  if (price.startsWith("-") || !/[1-9]/.test(price)) throw new InvalidMarketResponse();
+  return { currency: code.toUpperCase(), rate: price, asOf: response.asOf, stale: response.stale };
+}
+
 export type MarketPricesResponse = ReturnType<typeof readMarketPrices>;
 export type MarketTokenResponse = ReturnType<typeof readMarketToken>;
 export type MarketOhlcvResponse = ReturnType<typeof readMarketOhlcv>;

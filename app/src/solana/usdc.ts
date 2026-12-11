@@ -12,55 +12,8 @@ import {
 } from "@solana/spl-token";
 import { PublicKey, Transaction, type Connection } from "@solana/web3.js";
 import { USDC_DECIMALS, USDC_DEVNET_MINT } from "./config";
-
-/** The on-chain amount type is a u64, so a base-unit amount above this cannot settle. The
- *  ceiling is asserted here rather than left to SPL serialization to reject later. */
-export const MAX_U64 = 18_446_744_073_709_551_615n;
-/** A sane ceiling on the raw amount string. A u64 is 20 digits, so 32 covers any legal
- *  value with its decimal point while bounding the cost of parsing a hostile long string. */
-export const MAX_AMOUNT_INPUT_LEN = 32;
-
-/** Convert a UI amount (like "12.5" USDC) to integer base units. Parsed as a decimal
- *  string so there is no float rounding: 12.5 with 6 decimals is 12500000n. Rejects a
- *  malformed amount, a NaN/Infinity/negative number, an over-long input, more fractional
- *  digits than the mint allows, or a result above the u64 ceiling. */
-export function toBaseUnits(uiAmount: number | string, decimals = USDC_DECIMALS): bigint {
-  if (typeof uiAmount === "number" && !Number.isFinite(uiAmount)) {
-    throw new Error("Amount must be a finite number");
-  }
-  const s = typeof uiAmount === "number" ? uiAmount.toString() : uiAmount.trim();
-  if (s.length > MAX_AMOUNT_INPUT_LEN) {
-    throw new Error("Amount is too long");
-  }
-  if (/[eE]/.test(s)) {
-    throw new Error("Pass very small or very large amounts as a decimal string, not a number");
-  }
-  if (s === "" || s === "." || !/^\d*(\.\d*)?$/.test(s)) {
-    throw new Error(`Invalid amount: ${uiAmount}`);
-  }
-  const [whole, frac = ""] = s.split(".");
-  if (frac.length > decimals) {
-    throw new Error(`Amount has more than ${decimals} decimal places`);
-  }
-  const digits = (whole === "" ? "0" : whole) + frac.padEnd(decimals, "0");
-  const base = BigInt(digits);
-  if (base > MAX_U64) {
-    throw new Error("Amount exceeds the maximum supported value");
-  }
-  return base;
-}
-
-/** Convert integer base units back to a trimmed decimal string. 12500000n at 6 decimals
- *  is "12.5". Trailing zeros are dropped and a whole number has no point. */
-export function fromBaseUnits(base: bigint | number | string, decimals = USDC_DECIMALS): string {
-  const b = typeof base === "bigint" ? base : BigInt(base);
-  const negative = b < 0n;
-  const abs = (negative ? -b : b).toString().padStart(decimals + 1, "0");
-  const whole = abs.slice(0, abs.length - decimals);
-  const frac = abs.slice(abs.length - decimals).replace(/0+$/, "");
-  const out = frac ? `${whole}.${frac}` : whole;
-  return negative ? `-${out}` : out;
-}
+import { fromBaseUnits, toBaseUnits } from "./usdc-amount";
+export { fromBaseUnits, toBaseUnits, MAX_U64, MAX_AMOUNT_INPUT_LEN } from "./usdc-amount";
 
 export interface UsdcTransfer {
   /** The unsigned transaction, feePayer and blockhash set, ready for the wallet. */

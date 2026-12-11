@@ -81,6 +81,10 @@ export function useVisibleMarketPrices(addresses: readonly string[]) {
   return quotes;
 }
 
+export function useMarketFiat(currency: string, enabled = true) {
+  return useMarketQuery(["fiat", currency], 20_000, (client, signal) => client.fiat(currency, signal), enabled);
+}
+
 export function useMarketToken(address?: string | null, poll = false) {
   const mint = address ?? "";
   return useMarketQuery(["token", mint], TOKEN_FRESH_MS, (client, signal) => client.token(mint, signal), isSolanaAddress(mint), poll);
