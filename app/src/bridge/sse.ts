@@ -103,7 +103,8 @@ export async function* streamBytes(
   const maxStreamBytes = active.maxStreamBytes;
   const hardDeadline = Date.now() + maxStreamMs;
   const reader = body.getReader();
-  const cancel = () => { void reader.cancel().catch(() => undefined); };
+  let cancellation: Promise<void> | undefined;
+  const cancel = () => cancellation ??= reader.cancel().catch(() => undefined);
   opts.signal?.addEventListener("abort", cancel, { once: true });
   let totalBytes = 0;
   try {
@@ -143,7 +144,8 @@ export async function* streamBytes(
     }
   } finally {
     opts.signal?.removeEventListener("abort", cancel);
-    await reader.cancel().catch(() => {});
+    await cancel();
+    reader.releaseLock();
   }
 }
 

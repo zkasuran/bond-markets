@@ -68,6 +68,7 @@ export function ShareTokenSheet({ token, initialRoomId, onClose }: { token: Mark
               <Pressable
                 key={room.id}
                 accessibilityRole="radio"
+                accessibilityLabel={room.title}
                 accessibilityState={{ checked: selected === room.id, disabled: busy !== null }}
                 disabled={busy !== null}
                 onPress={() => setSelected(room.id)}

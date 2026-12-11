@@ -16,6 +16,7 @@ function Choice({ label, selected, onPress }: { label: string; selected: boolean
   return (
     <Pressable
       accessibilityRole="tab"
+      accessibilityLabel={label}
       accessibilityState={{ selected }}
       onPress={onPress}
       style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: space[3], borderRadius: radius.pill, backgroundColor: selected ? c.brandSoft : c.surfaceAlt }}

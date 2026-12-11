@@ -112,16 +112,22 @@ it("authenticates the SSE feed and emits only valid prices for subscribed mints"
 it("cancels a stalled SSE body when its reader leaves", async () => {
   const cancelled = jest.fn();
   const controller = new AbortController();
-  const { client } = fakeGateway(() => new Response(new ReadableStream({
-    start(reader) {
-      reader.enqueue(new TextEncoder().encode(`event: price\ndata: ${JSON.stringify(streamPrice)}\n\n`));
-    },
+  const reading = Promise.withResolvers<void>();
+  const body = new ReadableStream<Uint8Array>({
+    pull() { reading.resolve(); },
     cancel: cancelled,
-  }), { headers: { "content-type": "text/event-stream" } }));
-  const receive = jest.fn(() => controller.abort());
-  await client.streamPrices([mint], controller.signal, receive);
-  expect(receive).toHaveBeenCalledWith(streamPrice);
+  }, { highWaterMark: 0 });
+  const { client } = fakeGateway(() => ({
+    ok: true, status: 200, headers: new Headers({ "content-type": "text/event-stream" }), body,
+  }) as Response);
+  const receive = jest.fn();
+  const result = client.streamPrices([mint], controller.signal, receive);
+  await reading.promise;
+  controller.abort();
+  await result;
+  expect(receive).not.toHaveBeenCalled();
   expect(cancelled).toHaveBeenCalledTimes(1);
+  expect(body.locked).toBe(false);
 });
 
 it("encodes search input so a token name cannot add URL parameters", async () => {

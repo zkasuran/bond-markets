@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider, environmentManager } from "@tanstack/react-query";
-import { Pressable, Text, TextInput } from "react-native";
+import { Text, TextInput } from "react-native";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import fresh from "../../../../server/test/contracts/market-new.json";
 import prices from "../../../../server/test/contracts/market-prices.json";
@@ -38,6 +38,8 @@ let storage: MemoryStorage;
 let queryClient: QueryClient;
 let tree: ReactTestRenderer;
 let streamBody: ReadableStreamDefaultController<Uint8Array>;
+let streamResponse: Response;
+let streamSignal: AbortSignal | undefined;
 let cancelled: jest.Mock;
 let requests: string[];
 let streamAvailable: boolean;
@@ -73,7 +75,9 @@ beforeEach(() => {
         start(controller) { streamBody = controller; },
         cancel: cancelled,
       });
-      return new Response(body, { headers: { "content-type": "text/event-stream" } });
+      streamResponse = { ok: true, status: 200, headers: new Headers({ "content-type": "text/event-stream" }), body } as Response;
+      streamSignal = init?.signal;
+      return streamResponse;
     }
     if (path.startsWith("/market/screen?preset=")) return Response.json({ ...screener, preset: path.split("=")[1] });
     const responses = new Map<string, unknown>([
@@ -108,9 +112,12 @@ function text() {
   return tree.root.findAllByType(Text).flatMap(({ props }) => props.children).join(" ");
 }
 
+function actions() {
+  return tree.root.findAll(({ props }) => typeof props.onPress === "function" && typeof props.accessibilityLabel === "string");
+}
+
 function pressable(label: string) {
-  const button = tree.root.findAllByType(Pressable).find(({ props }) => props.accessibilityLabel === label ||
-    (props.accessibilityRole === "tab" || props.accessibilityRole === "radio") && props.children?.props?.children === label);
+  const button = actions().find(({ props }) => props.accessibilityLabel === label);
   if (!button) throw new Error(`Missing control: ${label}`);
   return button;
 }
@@ -133,6 +140,9 @@ async function enterCashtag() {
   await advance(100);
   await act(async () => { input.props.onChangeText("$JUP"); });
   await advance(300);
+  const query = queryClient.getQueryCache().find({ queryKey: ["market", bondGatewayBaseUrl(), useBond.getState().identity?.did, "search", "JUP"] });
+  await act(async () => { await query?.promise; });
+  await advance(1);
 }
 
 it("renders the watchlist and each discover view from contracts with signed changes and attribution", async () => {
@@ -159,7 +169,7 @@ it("autocompletes a cashtag, opens the selected mint and persists its personal w
   await render();
   await enterCashtag();
   expect(requests.filter((path) => path.startsWith("/market/search"))).toEqual(["/market/search?q=JUP"]);
-  const suggestions = tree.root.findAllByType(Pressable).map(({ props }) => props.accessibilityLabel).filter((label) => label?.startsWith("Open Jup") || label === "Open JUP");
+  const suggestions = actions().map(({ props }) => props.accessibilityLabel).filter((label) => label.startsWith("Open Jup") || label === "Open JUP");
   expect(suggestions).toEqual(["Open JUP", "Open JupUSD", "Open JupSOL"]);
   expect(text().match(/Powered by Coingecko API/g)).toHaveLength(3);
   await tap("Open JUP");
@@ -230,6 +240,10 @@ it("shows live stream prices, polls on disconnect and aborts a retried connectio
   expect(requests.filter((request) => request === path)).toHaveLength(2);
   await advance(16_000);
   expect(requests.filter((request) => request === `/market/stream?addresses=${jup}`)).toHaveLength(2);
+  expect(streamResponse.body?.locked).toBe(true);
   await act(async () => tree.unmount());
+  expect(streamSignal?.aborted).toBe(true);
+  await advance(1);
   expect(cancelled).toHaveBeenCalledTimes(1);
+  expect(streamResponse.body?.locked).toBe(false);
 });
