@@ -2,6 +2,7 @@ import { memo, useCallback, useMemo, useRef, useState, type ReactElement } from 
 import { FlatList, View, type FlatListInstance, type FlatListProps } from "react-native";
 import Animated, { useReducedMotion } from "react-native-reanimated";
 import { isType } from "@/model/messages";
+import { verifyNode } from "@/identity/sign";
 import type { BondNode } from "@/model/node";
 import type { RenderRow } from "@/model/thread";
 import { attestedRoomMembers } from "@/seeker/attestation";
@@ -63,7 +64,7 @@ export function ThreadList({ rows, nodes, initialIds, streaming, onReply, onTogg
     for (const { item, isViewable } of viewableItems) {
       if (!isViewable) continue;
       const { node } = item as RenderRow;
-      if (isType(node, "token_card")) visible.set(node.id, node.payload.address);
+      if (isType(node, "token_card") && verifyNode(node) === "verified") visible.set(node.id, node.payload.address);
     }
     setVisibleCards(store, visible);
   }, [store]);

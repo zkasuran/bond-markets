@@ -41,6 +41,8 @@ jest.mock("@solana/spl-token", () => ({
 import { Buffer } from "buffer";
 import { getAccount } from "@solana/spl-token";
 import { setFetchImpl } from "../../bridge/net";
+jest.mock("../../identity/storage", () => ({ readStoredIdentityKeys: jest.fn(async () => ({})) }));
+jest.mock("../../bridge/session", () => ({ sessionToken: jest.fn(async () => "local-session"), invalidateSession: jest.fn() }));
 import {
   applySkrHolderDiscount,
   MAX_SKR_HOLDER_DISCOUNT_BPS,

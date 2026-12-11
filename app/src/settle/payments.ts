@@ -1,6 +1,7 @@
 import { Buffer } from "buffer";
 import { PublicKey, TransactionInstruction, type Connection } from "@solana/web3.js";
 import { requireAuth } from "../protection/gate";
+import { approveSigning } from "../protection/signing";
 import { getConnection } from "../solana/config";
 import { useWallet } from "../solana/store";
 import { DEFAULT_TRANSACTION_CLUSTER, isTransactionCluster, usdcMintForCluster, walletChainForCluster, type TransactionCluster } from "../solana/transaction-network";
@@ -43,6 +44,7 @@ export async function postBill(get: GetState, append: Append, roomId: string, pa
   if (bill.shares.some((s) => !people.has(s.did)) || !bill.shares.some((s) => s.did !== identity.did)) {
     throw new Error("Choose another member of this room to split with.");
   }
+  await approveSigning("sign this bill request");
   const node = createSignedNode({ roomId, parentId, author: identity, type: "settle", payload: bill,
     lamport: nextLamport(maxLamport(get().nodes[roomId] ?? [])) }, secretKey);
   await append(storage, node);

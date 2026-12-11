@@ -80,6 +80,9 @@ beforeEach(() => {
 });
 
 describe("isWithinGrace", () => {
+  it("requires fresh approval when the clock moved behind the last approval", () => {
+    expect(isWithinGrace(10_000, 60, 9_999)).toBe(false);
+  });
   it("is false with no prior auth", () => {
     expect(isWithinGrace(undefined, 60)).toBe(false);
   });

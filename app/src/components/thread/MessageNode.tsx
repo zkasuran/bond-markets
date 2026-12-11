@@ -152,7 +152,7 @@ export const MessageNode = memo(function MessageNode({
           </Txt>
         ) : safety ? (
           <SafetyCard payload={safety} />
-        ) : isType(node, "token_card") ? (
+        ) : verify === "verified" && isType(node, "token_card") ? (
           <TokenCard payload={node.payload} roomId={node.roomId} nodeId={node.id} />
         ) : node.type === "stock_card" ? (
           verify === "verified" && isType(node, "stock_card") ? <StockCard quote={node.payload} />

@@ -145,7 +145,7 @@ export default function AgentsScreen() {
           <Txt variant="label" color={c.agent}>Universal bridge</Txt>
           <Txt variant="display">Agents</Txt>
           <Txt variant="body" muted>
-            Bond bridges to Hermes, OpenClaw, your own gateway or any OpenAI-compatible runtime.
+            Connect Hermes, OpenClaw or an OpenAI-compatible runtime through your Bond server.
           </Txt>
         </Reveal>
 

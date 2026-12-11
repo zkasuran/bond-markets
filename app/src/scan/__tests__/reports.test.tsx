@@ -11,7 +11,9 @@ import { readMarketSafety, readMarketWalletPnl } from "../../market/contracts";
 import { formatPriceUsd } from "../../market/format";
 import { useBond } from "../../state/store";
 import { MemoryStorage } from "../../store/memory";
+import { requireAuth } from "../../protection/gate";
 
+jest.mock("../../protection/gate", () => ({ requireAuth: jest.fn(async () => ({ ok: true })) }));
 jest.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
 jest.mock("expo-router", () => ({ useRouter: () => mockRouter, useLocalSearchParams: () => ({ address: mockAddress, section: "safety" }) }));
 jest.mock("../../market/hooks", () => ({
@@ -127,6 +129,17 @@ it("keeps the picker available after a failed write so it can be retried", async
   expect(await log.roomIds()).toEqual([]);
   await tap(crew.title);
   expect(await log.nodesForRoom(crew.id)).toHaveLength(1);
+});
+
+it("leaves the safety check out of the room when signing is declined", async () => {
+  const log = localRooms();
+  renderSafety();
+  jest.mocked(requireAuth).mockResolvedValueOnce({ ok: false, method: "pin", trigger: "unlockKey", outcome: "cancelled" });
+  await tap("Ask the room");
+  await tap(crew.title);
+  expect(JSON.stringify(tree.toJSON())).toContain("Signing was not approved.");
+  expect(await log.roomIds()).toEqual([]);
+  expect(mockRouter.navigate).not.toHaveBeenCalled();
 });
 
 it("opens the only room with Scout and does not send a message", async () => {

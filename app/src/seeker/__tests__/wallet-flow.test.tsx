@@ -9,12 +9,14 @@ import { Button } from "../../components/ui/Button";
 import { APP_IDENTITY } from "../../constants/app-identity";
 import { generateKeypair, publicKeyToSolanaAddress, signBytes } from "../../identity/keys";
 import { loadOrCreateIdentity, setDisplayName } from "../../identity/storage";
+import { requireAuth } from "../../protection/gate";
 import { useWallet } from "../../solana/store";
 import { WalletConnectButton } from "../../solana/WalletConnectButton";
 import { useBond } from "../../state/store";
 import { VerifySeeker } from "../VerifySeeker";
 
 jest.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
+jest.mock("../../protection/gate", () => ({ requireAuth: jest.fn() }));
 jest.mock("@solana-mobile/seeker-connect-react-native", () => ({
   SeekerConnectButton: "NativeSeekerButton",
   SeekerConnect: { configure: jest.fn(), connect: jest.fn(), disconnect: jest.fn() },
@@ -50,6 +52,7 @@ function device(os: string, model: string) {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  jest.mocked(requireAuth).mockResolvedValue({ ok: true, trigger: "unlockKey", method: "pin", outcome: "granted" });
   mockStore.clear();
   invalidateSession();
   device("android", "Seeker");
@@ -122,6 +125,10 @@ it("binds the account from Seeker Connect then signs the server's challenge on m
     return <VerifySeeker identity={identity} address={address} />;
   }
   act(() => { tree.update(<QueryClientProvider client={queryClient}><Profile /></QueryClientProvider>); });
+  jest.mocked(requireAuth).mockResolvedValueOnce({ ok: false, trigger: "unlockKey", method: "pin", outcome: "cancelled" });
+  await act(async () => { await tree.root.findByType(Button).props.onPress(); });
+  expect(routes).toEqual([]);
+  expect(mockWallet.authorize).not.toHaveBeenCalledWith(expect.objectContaining({ sign_in_payload: challenge }));
   await act(async () => { await tree.root.findByType(Button).props.onPress(); });
   expect(mockWallet.authorize).toHaveBeenLastCalledWith({ chain: "solana:mainnet", identity: APP_IDENTITY, sign_in_payload: challenge });
   expect(mockAssociation).toHaveBeenLastCalledWith({ baseUri: walletUri });

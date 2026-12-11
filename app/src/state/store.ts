@@ -42,7 +42,9 @@ import type { SyncClient } from "../sync/client";
 import { useSkills } from "../skills/registry";
 import { signBytes } from "../identity/keys";
 import { base64urlnopad } from "@scure/base";
-import { bondGatewayBaseUrl } from "../bridge/net";
+import { bondGatewayBaseUrl, getStreamingFetch, isBondBridge } from "../bridge/net";
+import { loadBridges, saveBridges, type StoredBridge } from "../bridge/storage";
+import { approveSigning } from "../protection/signing";
 import { invalidateSession, sessionToken } from "../bridge/session";
 import { useWallet } from "../solana/store";
 import { loadBinding, type WalletBinding } from "../solana/binding";
@@ -66,7 +68,6 @@ const SYSTEM_PROMPT =
 const KEY_ROOMS = "bond.rooms";
 const KEY_MEMBERS = "bond.members";
 const KEY_AGENTS = "bond.agents";
-const KEY_BRIDGES = "bond.bridges";
 const KEY_RUNS = "bond.monthlyRuns";
 const KEY_CALL_CLUSTER = "bond.callCluster";
 const KEY_TRANSACTION_CLUSTER = "bond.transactionCluster";
@@ -124,7 +125,7 @@ async function fetchSkillChallenge(): Promise<string | null> {
     const cfg = defaultBondConfig();
     const base = cfg.baseUrl.replace(/\/+$/, "");
     const token = await cfg.getToken?.();
-    const res = await fetch(`${base}/agent/skill-challenge`, {
+    const res = await getStreamingFetch()(`${base}/agent/skill-challenge`, {
       headers: token ? { authorization: `Bearer ${token}` } : {},
     });
     if (!res.ok) return null;
@@ -225,13 +226,6 @@ export interface Bridge {
   adapter: GatewayAdapter;
 }
 
-interface StoredBridge {
-  id: string;
-  kind: AdapterKind;
-  displayName: string;
-  config: GatewayConfig;
-}
-
 // A live, read-only view of SKR on Solana mainnet: the connected wallet's SKR balance and
 // the price of one SKR in USDC. SKR never moves and nothing is signed against it; this only
 // reads mainnet, the same class as the Jupiter quote the Wallet screen shows. The market uses
@@ -290,6 +284,7 @@ export interface BondState {
     kind: AdapterKind,
     config: GatewayConfig,
     displayName?: string,
+    restoredId?: string,
   ) => Promise<Bridge>;
   /** Create a new agent on a bridge, with a unique @handle and an optional persona, and add it
    *  to a room with an optional job there. Throws with a readable reason on a bad handle. */
@@ -428,6 +423,7 @@ export const useBond = create<BondState>((set, get) => ({
       nodes[room.id] = await storage.nodesForRoom(room.id);
     }
 
+    const saved = await loadBridges(storage);
     const bond = makeAdapter("bond");
     const config = defaultBondConfig();
     const bondBridge: Bridge = {
@@ -456,6 +452,7 @@ export const useBond = create<BondState>((set, get) => ({
       bridges: [bondBridge],
       ready: true,
     });
+    for (const sb of saved) void get().connectBridge(sb.kind, sb.config, sb.displayName, sb.id);
     try {
       const caps = await bond.connect(config);
       set((s) => ({
@@ -471,10 +468,6 @@ export const useBond = create<BondState>((set, get) => ({
             : b,
         ),
       }));
-    }
-    const saved = (await storage.getItem<StoredBridge[]>(KEY_BRIDGES)) ?? [];
-    for (const sb of saved) {
-      void get().connectBridge(sb.kind, sb.config, sb.displayName);
     }
   },
   createRoom: (title, options) => queueRoomWrite(async () => {
@@ -545,6 +538,8 @@ export const useBond = create<BondState>((set, get) => ({
   postText: async (roomId, parentId, body, mentions, { tokenCard, waitForReplies = true, connectRoom = false } = {}) => {
     const { identity, secretKey, storage } = get();
     if (!identity || !secretKey || !storage) throw new Error("Bond is not ready");
+    if (tokenCard && !isTokenCardPayload(tokenCard)) throw new Error("Refresh the token quote and try again.");
+    await approveSigning("sign this room message");
     const roomNodes = get().nodes[roomId] ?? [];
     const lamport = nextLamport(maxLamport(roomNodes));
     // Agents addressed by chip or by typing @handle / @Name. Folded into the signed node so every
@@ -553,7 +548,6 @@ export const useBond = create<BondState>((set, get) => ({
     const merged = [...new Set([...(mentions ?? []), ...typedMentions(body, roomMembers)])];
     const base = { roomId, parentId, author: identity, lamport };
     const text = { body, mentions: merged.length ? merged : mentions };
-    if (tokenCard && !isTokenCardPayload(tokenCard)) throw new Error("Refresh the token quote and try again.");
     const node = tokenCard
       ? createSignedNode({ ...base, type: "token_card", payload: { ...tokenCard, ...text } }, secretKey)
       : createSignedNode({ ...base, type: "text", payload: text }, secretKey);
@@ -614,6 +608,8 @@ export const useBond = create<BondState>((set, get) => ({
     const isMember = () => get().members[roomId]?.some((member) => member.did === identity.did && member.kind === "human");
     if (!isMember()) throw new Error("Join the room to share your PnL.");
 
+    await approveSigning("share your wallet PnL with this room");
+    if (signal?.aborted) throw new Error("PnL sharing was cancelled.");
     const payload = await readPnlToShare({ did: identity.did, secretKey }, signal);
     const state = get();
     if (signal?.aborted || state.identity?.did !== identity.did || state.storage !== storage || !isMember()) {
@@ -636,10 +632,12 @@ export const useBond = create<BondState>((set, get) => ({
   },
 
   postSafetyCard: async (roomId, snapshot) => {
-    const { identity, secretKey, storage, rooms, nodes } = get();
+    const { identity, secretKey, storage, rooms } = get();
     if (identity?.kind !== "human" || !secretKey || !storage) throw new Error("Wait for Bond to finish loading and try again.");
     if (!rooms.some(({ id }) => id === roomId)) throw new Error("That room is no longer on this device. Pick another room.");
     if (!isSafetyCardPayload(snapshot)) throw new Error("Refresh the safety check and try again.");
+    await approveSigning("share this safety check with the room");
+    const { nodes } = get();
     const node = createSignedNode({
       roomId, parentId: null, author: identity, type: "safety_card", payload: snapshot,
       lamport: nextLamport(maxLamport(nodes[roomId] ?? [])),
@@ -651,9 +649,9 @@ export const useBond = create<BondState>((set, get) => ({
     return node;
   },
 
-  connectBridge: async (kind, config, displayName) => {
+  connectBridge: async (kind, config, displayName, restoredId) => {
     const adapter = makeAdapter(kind);
-    const id = kind === "bond" ? "bond" : `${kind}-${ulid()}`;
+    const id = kind === "bond" ? "bond" : restoredId ?? `${kind}-${ulid()}`;
     const bridge: Bridge = {
       id,
       kind,
@@ -664,6 +662,7 @@ export const useBond = create<BondState>((set, get) => ({
     };
     set((s) => ({ bridges: [...s.bridges.filter((b) => b.id !== id), bridge] }));
     try {
+      if (!isBondBridge(config.baseUrl)) throw new Error("Open a bridge on your Bond server.");
       const caps = await adapter.connect(config);
       set((s) => ({
         bridges: s.bridges.map((b) =>
@@ -680,11 +679,11 @@ export const useBond = create<BondState>((set, get) => ({
       }));
     }
     const storage = get().storage;
-    if (storage) {
+    if (storage && !restoredId && kind !== "bond") {
       const persistable: StoredBridge[] = get()
         .bridges.filter((b) => b.kind !== "bond")
         .map((b) => ({ id: b.id, kind: b.kind, displayName: b.displayName, config: b.config }));
-      await storage.setItem(KEY_BRIDGES, persistable);
+      await saveBridges(storage, persistable);
     }
     return get().bridges.find((b) => b.id === id) as Bridge;
   },
@@ -850,7 +849,7 @@ export const useBond = create<BondState>((set, get) => ({
       // Build each installed skill's claim with a fresh wallet-ownership proof. The server
       // verifies the proof against the on-chain payer before unlocking, so a claim that only
       // names the payer (the explorer-read bypass) unlocks nothing. Fails closed to no skills.
-      const skillClaims = await buildSkillClaims(get().identity, get().secretKey);
+      const skillClaims = bridge.kind === "bond" ? await buildSkillClaims(get().identity, get().secretKey) : [];
       try {
         armInactivity();
         for await (const ev of bridge.adapter.sendTurn({
@@ -908,13 +907,14 @@ export const useBond = create<BondState>((set, get) => ({
   },
 
   postStockCard: async (roomId, quote) => {
-    const { identity, secretKey, storage, rooms, nodes } = get();
+    const { identity, secretKey, storage, rooms } = get();
     if (!identity || !secretKey || !storage) throw new Error("Wait for Bond to finish loading and try again.");
     if (!rooms.some(({ id }) => id === roomId)) throw new Error("Choose a room on this device and try again.");
     if (!isStockCardPayload(quote)) throw new Error("Refresh the market quote and try again.");
+    await approveSigning("share this stock quote with the room");
     const node = createSignedNode({
       roomId, parentId: null, author: identity, type: "stock_card", payload: quote,
-      lamport: nextLamport(maxLamport(nodes[roomId] ?? [])),
+      lamport: nextLamport(maxLamport(get().nodes[roomId] ?? [])),
     }, secretKey);
     await appendRoomNode(storage, node);
     return node;
@@ -982,12 +982,13 @@ export const useBond = create<BondState>((set, get) => ({
     if (!isWatchPayload(change)) throw new Error("Check the token and try again.");
     const previous = watchWrites.get(roomId) ?? Promise.resolve();
     const write = previous.catch(() => undefined).then(async () => {
-      const { identity, secretKey, storage, rooms, nodes } = get();
+      const { identity, secretKey, storage, rooms } = get();
       if (!identity || !secretKey || !storage) throw new Error("Wait for Bond to finish loading and try again.");
       if (!rooms.some(({ id }) => id === roomId)) throw new Error("Open a room on this device and try again.");
+      await approveSigning("sign this room watchlist change");
       const node = createSignedNode({
         roomId, parentId: null, author: identity, type: "watch", payload: change,
-        lamport: nextLamport(maxLamport(nodes[roomId] ?? [])),
+        lamport: nextLamport(maxLamport(get().nodes[roomId] ?? [])),
       }, secretKey);
       await storage.append(node);
       set((s) => ({ nodes: { ...s.nodes, [roomId]: [...(s.nodes[roomId] ?? []), node] } }));

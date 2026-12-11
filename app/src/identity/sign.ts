@@ -74,7 +74,8 @@ export function verifyNode(node: BondNode): VerifyResult {
   if (!node || typeof node !== "object") return "unsigned";
   if (!node.sig) return "unsigned";
   try {
-    if (node.sig.signer !== node.author?.did) return "tampered";
+    if (node.sig.alg !== "ed25519" || node.sig.canon !== "jcs-v1" ||
+        node.sig.signer !== node.author?.did || typeof node.sig.sig !== "string" || node.sig.sig.length !== 86) return "tampered";
     const pub = didToPublicKey(node.sig.signer);
     const digest = canonicalNodeDigest(node);
     const sig = base64urlnopad.decode(node.sig.sig);

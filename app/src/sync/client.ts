@@ -11,6 +11,8 @@
 // stays in the local log then rides out on the next connect. It is dropped from the send
 // queue only once that queue is full. Nothing here signs or weakens a signature.
 import type { BondNode } from "../model/node";
+import { httpGateway } from "../bridge/net";
+import { base64urlnopad } from "@scure/base";
 
 // A node frame whose UTF-8 size exceeds this is dropped before it is parsed then stored. The
 // server caps a frame at 64 KB (MAX_NODE_BYTES) so an honest frame is always smaller. The
@@ -89,28 +91,20 @@ function overByteCap(s: string, cap: number): boolean {
  * leak the token or build an invalid URL).
  */
 export function syncUrlFromGateway(baseUrl: string): string {
-  let s = baseUrl.trim().replace(/\/+$/, "");
-  const scheme = s.slice(0, s.indexOf("://")).toLowerCase();
-  if (scheme === "https") s = "wss://" + s.slice("https://".length);
-  else if (scheme === "http") s = "ws://" + s.slice("http://".length);
-  else throw new Error("sync gateway base must be an http(s) URL");
-  if (/\/v1$/.test(s)) s = s.replace(/\/v1$/, "/sync");
-  else s = s + "/sync";
-  return s;
+  const url = httpGateway(baseUrl.trim());
+  if (!url) throw new Error("Use a secure Bond gateway to sync rooms.");
+  url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+  url.pathname = url.pathname.replace(/\/+$/, "").replace(/\/v1$/, "") + "/sync";
+  return url.href;
 }
 
-/** The full ws URL for a room: the derived /sync origin plus the room then the bearer token.
- *  The token rides as ?token= because neither the browser nor the React Native WebSocket can
- *  set an Authorization header. The server accepts the token from either (see
- *  server/src/sync.ts). It is a short-lived device session, so one that lands in an access log
- *  expires within the hour. */
-export function syncUrl(baseUrl: string, roomId: string, token?: string): string {
-  const base = syncUrlFromGateway(baseUrl);
-  const sep = base.includes("?") ? "&" : "?";
-  const q =
-    `room=${encodeURIComponent(roomId)}` +
-    (token ? `&token=${encodeURIComponent(token)}` : "");
-  return `${base}${sep}${q}`;
+/** The upgrade URL is safe for access logs. The server only echoes the public protocol. */
+export function syncUrl(baseUrl: string, roomId: string): string {
+  return `${syncUrlFromGateway(baseUrl)}?room=${encodeURIComponent(roomId)}`;
+}
+
+export function syncProtocols(token?: string): string[] {
+  return token ? ["bond.sync.v1", `auth.${base64urlnopad.encode(new TextEncoder().encode(token))}`] : [];
 }
 
 /** The minimal WebSocket surface this client uses. Both the browser / React Native WebSocket
@@ -127,7 +121,7 @@ export interface SocketLike {
 export interface SyncClientOptions {
   /** The gateway base, e.g. http://localhost:8080/v1. The ws URL is derived from it. */
   gatewayBaseUrl: string;
-  /** A static token presented as ?token=. Used only when getToken is not set (tests, dev). */
+  /** Used only when getToken is not set (tests, dev). */
   token: string | undefined;
   /** The device-session token source, called before every connect. `refresh` is set when the
    *  previous socket closed before it opened, which is how a rejected (401) upgrade looks. */
@@ -145,7 +139,7 @@ export interface SyncClientOptions {
   /** Send signed watch edits only when the relay requests catch-up for an opted-in digest. */
   digestWatchEdits?: () => readonly BondNode[];
   /** Builds a socket for a url. Defaults to the global WebSocket so a test can mock it. */
-  socketFactory?: (url: string) => SocketLike;
+  socketFactory?: (url: string, protocols: string[]) => SocketLike;
   /** Jitter source for backoff, injectable so a test gets deterministic delays. */
   random?: () => number;
   /** Clock for the inbound rate window, injectable so a flood test is deterministic.
@@ -160,10 +154,10 @@ export function isSyncAvailable(): boolean {
   return typeof (globalThis as { WebSocket?: unknown }).WebSocket !== "undefined";
 }
 
-function defaultSocketFactory(url: string): SocketLike {
-  const Ctor = (globalThis as { WebSocket?: new (u: string) => SocketLike }).WebSocket;
+function defaultSocketFactory(url: string, protocols: string[]): SocketLike {
+  const Ctor = (globalThis as { WebSocket?: new (u: string, protocols: string[]) => SocketLike }).WebSocket;
   if (!Ctor) throw new Error("WebSocket is not available in this runtime");
-  return new Ctor(url);
+  return new Ctor(url, protocols);
 }
 
 /** Shape guard for an inbound node. The signature gate lives in the store, not here, but the
@@ -190,7 +184,7 @@ export function looksLikeBondNode(x: unknown, roomId: string): x is BondNode {
  */
 export class SyncClient {
   private readonly opts: SyncClientOptions;
-  private readonly makeSocket: (url: string) => SocketLike;
+  private readonly makeSocket: (url: string, protocols: string[]) => SocketLike;
   private readonly random: () => number;
   private readonly now: () => number;
 
@@ -266,7 +260,7 @@ export class SyncClient {
     if (!this.running || this.socket) return;
     let sock: SocketLike;
     try {
-      sock = this.makeSocket(syncUrl(this.opts.gatewayBaseUrl, this.opts.roomId, token));
+      sock = this.makeSocket(syncUrl(this.opts.gatewayBaseUrl, this.opts.roomId), syncProtocols(token));
     } catch {
       // No socket could be built (no WebSocket in this runtime, a bad url). Back off then
       // retry rather than throw into the caller: sync is additive, the app runs without it.

@@ -16,7 +16,6 @@ import {
 } from "./wallet";
 import { bindWalletToIdentity, loadBinding, type WalletBinding } from "./binding";
 import { loadOrCreateIdentity } from "../identity/storage";
-import { requireAuth } from "../protection/gate";
 import { isWalletCancelled, walletIssueMessage } from "./wallet-errors";
 
 // The MWA session (account + auth token) is cached so a restart does not leave the UI
@@ -186,12 +185,6 @@ export const useWallet = create<WalletStoreState>((set, get) => ({
       if (self.identity.did !== did) {
         set({ error: "Can only bind this device's own identity." });
         return null;
-      }
-      if (chooseNewWallet) {
-        const auth = await requireAuth("unlockKey", { reason: "rebind your wallet" });
-        if (!auth.ok) throw new Error(auth.outcome === "no_pin"
-          ? "Set a PIN in Protection to approve a new wallet."
-          : "Wallet rebind was not approved. Try again when ready.");
       }
       const connection: WalletConnection | undefined =
         !chooseNewWallet && connectedAddress && addressBase64 && authToken

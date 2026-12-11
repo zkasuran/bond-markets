@@ -1,4 +1,4 @@
-import { memo, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import { View } from "react-native";
 import { Image } from "expo-image";
 import { Txt } from "@/components/ui/Text";
@@ -10,13 +10,22 @@ export const TokenLogo = memo(function TokenLogo({ imageUrl, symbol, size = 48 }
   size?: number;
 }) {
   const { c, radius } = useTokens();
-  const [failed, setFailed] = useState(false);
+  const [cachedUri, setCachedUri] = useState<string | null>(null);
+  useEffect(() => {
+    if (!imageUrl?.startsWith("https://")) return;
+    let current = true;
+    // Market metadata identifies a cache entry. Never send a request to the logo host.
+    void Image.getCachePathAsync(imageUrl).then((path) => {
+      if (current && path?.startsWith("/") && !path.startsWith("//")) setCachedUri(`file://${path}`);
+    }).catch(() => {});
+    return () => { current = false; };
+  }, [imageUrl]);
   return (
     <View style={{ width: size, height: size, backgroundColor: c.surfaceAlt, borderRadius: radius.md,
       alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
-      {!failed && imageUrl?.startsWith("https://") ? (
-        <Image source={{ uri: imageUrl }} style={{ width: size, height: size }} contentFit="contain"
-          cachePolicy="memory-disk" onError={() => setFailed(true)} />
+      {cachedUri ? (
+        <Image source={{ uri: cachedUri }} style={{ width: size, height: size }} contentFit="contain"
+          cachePolicy="memory-disk" onError={() => setCachedUri(null)} />
       ) : (
         <Txt variant="heading" color={c.verified} style={{ fontSize: size / 2, lineHeight: size }}>
           {symbol?.slice(0, 1).toUpperCase() || "?"}

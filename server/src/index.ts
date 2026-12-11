@@ -99,6 +99,7 @@ export async function buildApp(
   const digests = new RoomDigests(invites, alerts, options.digests);
   const app = Fastify({
     logger: httpLogger(options.logStream),
+    logController: new Fastify.LogController({ disableRequestLogging: true }),
     // Router errors precede onSend. Keep the same headers without reflecting the raw URL.
     frameworkErrors(error, _request, reply) {
       reply.raw.writeHead(error.statusCode ?? 500, { ...API_HEADERS, "Content-Type": "application/json; charset=utf-8" });
@@ -112,6 +113,11 @@ export async function buildApp(
     // on the caller rather than collapsing to the proxy's single IP. Off unless
     // TRUST_PROXY is set, because the forwarded header is otherwise spoofable.
     trustProxy: config.trustProxy,
+  });
+  // A route template is useful for diagnostics. The incoming path and query can contain
+  // an invite, a wallet address or a search. Never give those bytes to the access logger.
+  app.addHook("onResponse", async (request, reply) => {
+    request.log.info({ req: request, res: reply, responseTime: reply.elapsedTime }, "request completed");
   });
   app.addHook("onClose", async () => { invites.close(); });
 

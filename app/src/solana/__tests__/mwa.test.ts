@@ -4,6 +4,7 @@ import { base58 } from "@scure/base";
 import { Platform } from "react-native";
 import { generateKeypair, signBytes } from "../../identity/keys";
 import { APP_IDENTITY } from "../../constants/app-identity";
+import { requireAuth } from "../../protection/gate";
 import { bindWalletToIdentity, loadBinding } from "../binding";
 import { buildUsdcTransfer } from "../usdc";
 import { connectWallet, disconnectWallet, reauthorizeOrAuthorize, signAndSendTransaction } from "../wallet";
@@ -20,6 +21,7 @@ jest.mock("@solana-mobile/mobile-wallet-adapter-protocol", () => ({
     return result;
   },
 }));
+jest.mock("../../protection/gate", () => ({ requireAuth: jest.fn() }));
 jest.mock("expo-secure-store", () => {
   const data = new Map<string, string>();
   return {
@@ -39,8 +41,18 @@ beforeEach(() => {
   mockTeardownFailure = false;
   (Platform as { OS: string }).OS = "android";
   mockWallet.authorize.mockResolvedValue(session);
+  jest.mocked(requireAuth).mockResolvedValue({ ok: true, trigger: "unlockKey", method: "pin", outcome: "granted" });
 });
 afterEach(() => { (Platform as { OS: string }).OS = originalOS; });
+
+it("leaves the wallet closed and the device unbound after signing is cancelled", async () => {
+  jest.mocked(requireAuth).mockResolvedValue({ ok: false, trigger: "unlockKey", method: "pin", outcome: "cancelled" });
+  const device = generateKeypair();
+  await expect(bindWalletToIdentity(device.did, device.secretKey)).rejects.toThrow("Signing was not approved");
+  expect(mockWallet.authorize).not.toHaveBeenCalled();
+  expect(mockWallet.signMessages).not.toHaveBeenCalled();
+  expect(await loadBinding(device.did)).toBeNull();
+});
 
 it("connects on devnet and binds a device signature to the wallet that signed over MWA", async () => {
   const connected = await connectWallet();
@@ -96,4 +108,12 @@ it("uses the public key of a Wallet Standard account and rejects a mismatched ad
   expect(await reauthorizeOrAuthorize(mockWallet, "first")).toMatchObject({ address: account.address, addressBase64 });
   mockWallet.authorize.mockResolvedValue({ ...session, accounts: [{ ...account, address: "mismatch" }] });
   await expect(reauthorizeOrAuthorize(mockWallet, "first")).rejects.toThrow(/does not match/);
+});
+
+it("requires the requested chain when an account advertises its supported networks", async () => {
+  const account = { address: addressBase64, chains: ["solana:mainnet"] };
+  mockWallet.authorize.mockResolvedValue({ ...session, accounts: [account] });
+  await expect(connectWallet()).rejects.toThrow("requested network");
+  await expect(reauthorizeOrAuthorize(mockWallet, "first", payer.toBase58(), "solana:mainnet"))
+    .resolves.toMatchObject({ address: payer.toBase58() });
 });

@@ -97,3 +97,4 @@ it("reopens a market answer from the room log without another agent turn", async
   expect(labels).toEqual(expect.arrayContaining(["Trending Solana pools", "Punch / SOL · pumpswap", "Powered by Coingecko API"]));
   expect(turn).toHaveBeenCalledTimes(1);
 });
+jest.mock("@/protection/gate", () => ({ requireAuth: jest.fn(async () => ({ ok: true })) }));

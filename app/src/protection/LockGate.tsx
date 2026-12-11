@@ -320,7 +320,10 @@ export function LockGate({ children }: { children: ReactNode }) {
 
   return (
     <>
-      {children}
+      <View style={{ flex: 1 }} pointerEvents={showLock ? "none" : "auto"} accessibilityElementsHidden={showLock}
+        importantForAccessibility={showLock ? "no-hide-descendants" : "auto"}>
+        {children}
+      </View>
       {lockOverlay}
       {pinSheet}
       {enrollSheet}

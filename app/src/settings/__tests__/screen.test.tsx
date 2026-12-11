@@ -173,7 +173,9 @@ it("keeps the current wallet until a rebind verifies and restores the replacemen
   expect(useWallet.getState().connectedAddress).toBe(firstAddress);
   expect(await loadBinding(device.did)).toMatchObject({ walletAddress: firstAddress, version: 1 });
 
+  jest.mocked(requireAuth).mockClear();
   await press("Choose new wallet");
+  expect(requireAuth).toHaveBeenCalledTimes(1);
   expect(requireAuth).toHaveBeenCalledWith("unlockKey", { reason: "rebind your wallet" });
   expect(findText(replacementAddress)).toBeDefined();
   expect(await loadBinding(device.did)).toMatchObject({ walletAddress: replacementAddress, version: 2 });

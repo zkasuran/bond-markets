@@ -242,12 +242,12 @@ describe("roomId deep-link normalization fails closed", () => {
 // before the key is attached: https for any remote host, http only for loopback, no junk
 // scheme and no cloud metadata address.
 describe("bridge base URL validation", () => {
-  it("accepts https anywhere and http only on loopback", () => {
-    expect(validateBridgeBaseUrl("https://api.example.com/v1")).toEqual({ ok: true, url: "https://api.example.com/v1" });
-    expect(validateBridgeBaseUrl("  https://api.example.com/v1  ")).toEqual({ ok: true, url: "https://api.example.com/v1" });
-    expect(validateBridgeBaseUrl("http://localhost:11434/v1").ok).toBe(true);
-    expect(validateBridgeBaseUrl("http://127.0.0.1:8080").ok).toBe(true);
-    expect(validateBridgeBaseUrl("http://[::1]:8080/v1").ok).toBe(true);
+  it("accepts only a runtime on the configured Bond origin", () => {
+    const { bondGatewayBaseUrl } = jest.requireActual("@/bridge/net");
+    const target = `${new URL(bondGatewayBaseUrl()).origin}/runtime/v1`;
+    expect(validateBridgeBaseUrl(`  ${target}  `)).toEqual({ ok: true, url: target });
+    expect(validateBridgeBaseUrl("https://other.example/v1").ok).toBe(false);
+    expect(validateBridgeBaseUrl("http://localhost:11434/v1").ok).toBe(false);
   });
 
   it("rejects cleartext to a remote host so the key is not leaked", () => {

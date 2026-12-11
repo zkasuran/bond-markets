@@ -18,6 +18,7 @@ import { invalidateSession } from "../../bridge/session";
 import { Button } from "../../components/ui/Button";
 import { generateKeypair } from "../../identity/keys";
 import { verifyNode } from "../../identity/sign";
+import { requireAuth } from "../../protection/gate";
 import { useBond } from "../../state/store";
 import { MemoryStorage } from "../../store/memory";
 import { duration } from "../../theme/motion";
@@ -35,6 +36,7 @@ let mockOffline = false;
 let mockNetworkChange: (() => void) | undefined;
 jest.mock("expo-router", () => ({ useIsFocused: () => true, useRouter: () => ({ push: mockPush, navigate: mockNavigate }) }));
 jest.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
+jest.mock("@/protection/gate", () => ({ requireAuth: jest.fn(async () => ({ ok: true })) }));
 jest.mock("@react-native-async-storage/async-storage", () =>
   require("@react-native-async-storage/async-storage/jest/async-storage-mock"));
 jest.mock("react-native-safe-area-context", () => require("react-native-safe-area-context/jest/mock").default);
@@ -558,6 +560,10 @@ it("filters stock and commodity quotes locally and signs the selected venue into
   await act(async () => tree.root.findByType(RefreshControl).props.onRefresh());
   await advance(20);
   expect(cards()).toHaveLength(0);
+  jest.mocked(requireAuth).mockResolvedValueOnce({ ok: false, trigger: "unlockKey", method: "pin", outcome: "cancelled" });
+  await sheetButton("Share to room");
+  expect(await storage.nodesForRoom(otherRoom.id)).toEqual([]);
+  expect(mockNavigate).not.toHaveBeenCalled();
   await sheetButton("Share to room");
   const posted = await storage.nodesForRoom(otherRoom.id);
   expect(posted).toHaveLength(1);

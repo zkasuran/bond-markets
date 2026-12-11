@@ -1,8 +1,9 @@
 import type { FastifyInstance } from "fastify";
 import { MarketError } from "./client.js";
-import { sendMarketError } from "./http-errors.js";
+import { sendBodyError, sendMarketError } from "./http-errors.js";
 import { createMarketService, getMarketService, MAX_PRICE_ADDRESSES, type MarketServiceOptions } from "./service.js";
 import { registerMarketStream, type MarketStreamRouteOptions } from "./stream-routes.js";
+import { registerWalletQuotes } from "./wallet-quotes.js";
 
 export interface MarketRoutesOptions extends MarketServiceOptions {
   stream?: MarketStreamRouteOptions;
@@ -13,6 +14,8 @@ export async function marketRoutes(app: FastifyInstance, options: MarketRoutesOp
   const market = options.client || options.now ? createMarketService(options) : getMarketService();
 
   app.setErrorHandler((err, _request, reply) => {
+    const bodyError = sendBodyError(reply, err);
+    if (bodyError) return bodyError;
     const error = err instanceof MarketError ? err : new MarketError("upstream");
     return sendMarketError(reply, error);
   });
@@ -23,6 +26,7 @@ export async function marketRoutes(app: FastifyInstance, options: MarketRoutesOp
     return market.prices(addresses.split(",", MAX_PRICE_ADDRESSES + 1).map((part) => part.trim()));
   });
   registerMarketStream(app, market.prices, options.stream);
+  registerWalletQuotes(app);
 
   app.get<{ Params: { address: string } }>("/v1/market/token/:address", async (request) => {
     return market.token(request.params.address);

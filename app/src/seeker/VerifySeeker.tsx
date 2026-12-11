@@ -5,6 +5,7 @@ import { bondGatewayBaseUrl } from "../bridge/net";
 import { Button } from "../components/ui/Button";
 import { Txt } from "../components/ui/Text";
 import type { Identity } from "../model/node";
+import { approveSigning } from "../protection/signing";
 import { loadBinding } from "../solana/binding";
 import { useWallet } from "../solana/store";
 import { signInForSeeker } from "../solana/wallet";
@@ -39,6 +40,7 @@ export function VerifySeeker({ identity, address }: { identity: Identity; addres
         return wallet;
       };
       if (!secretKey || (await loadBinding(did))?.walletAddress !== address) throw new Error("Bind this wallet to your identity first.");
+      await approveSigning("sign in with your Seeker");
       const gateway = bondGatewayBaseUrl();
       const proof = await createSeekerClient({ did, secretKey }, gateway).verify(address, async (payload) => {
         const result = await signInForSeeker(payload, requireBoundWallet().walletUriBase);

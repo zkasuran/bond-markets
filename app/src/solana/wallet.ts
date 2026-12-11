@@ -59,9 +59,13 @@ function association(baseUri?: string) {
 function toConnection(result: {
   accounts: readonly (AuthorizationResult["accounts"][number] | SeekerAccount)[];
   auth_token: string; wallet_uri_base?: string;
-}): WalletConnection {
+}, chain: Chain = MWA_CHAIN): WalletConnection {
   const account = result.accounts[0];
   if (!account) throw new Error("Wallet returned no account");
+  const network = chain.includes(":") ? chain : `solana:${chain === "mainnet-beta" ? "mainnet" : chain}`;
+  if ("chains" in account && account.chains && !account.chains.some((id) => id === network)) {
+    throw new Error("This wallet account does not support the requested network.");
+  }
   const bytes = "publicKey" in account
     ? Uint8Array.from(account.publicKey)
     : Uint8Array.from(Buffer.from(account.address, "base64"));
@@ -110,7 +114,7 @@ export async function reauthorizeOrAuthorize(
     if (isWalletCancelled(e) || !isAuthTokenInvalidError(e)) throw e;
     result = await wallet.authorize(request);
   }
-  const conn = toConnection(result);
+  const conn = toConnection(result, chain);
   if (expectedAddress && conn.address !== expectedAddress) {
     throw new WalletAccountChangedError(expectedAddress, conn.address);
   }

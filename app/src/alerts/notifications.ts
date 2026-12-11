@@ -98,14 +98,15 @@ export async function postAlertNotification(node: AlertReceipt): Promise<boolean
   return true;
 }
 
-export function isAlertNotification(identifier: string): boolean {
-  return identifier.startsWith(IDENTIFIER_PREFIX);
+export function isAlertNotification(identifier: unknown): identifier is string {
+  return typeof identifier === "string" && identifier.startsWith(IDENTIFIER_PREFIX) &&
+    /^[0-7][0-9A-HJKMNP-TV-Z]{25}$/.test(identifier.slice(IDENTIFIER_PREFIX.length));
 }
 
 export function installAlertNotificationHandler() {
   Notifications.setNotificationHandler({
     async handleNotification(notification) {
-      const show = isAlertNotification(notification.request.identifier);
+      const show = isAlertNotification(notification.request?.identifier);
       return { shouldShowBanner: show, shouldShowList: show, shouldPlaySound: show, shouldSetBadge: false };
     },
   });

@@ -6,6 +6,8 @@
 //
 // The wallet adapter is loaded only inside bindWalletToIdentity on Android.
 import * as SecureStore from "expo-secure-store";
+import { requireAuth } from "../protection/gate";
+import { approveSigning } from "../protection/signing";
 import { base64urlnopad } from "@scure/base";
 import { keypairFromSecret, signBytes } from "../identity/keys";
 import {
@@ -146,6 +148,14 @@ export async function bindWalletToIdentity(
 ): Promise<BindResult> {
   if (keypairFromSecret(deviceSecretKey).did !== did) {
     throw new Error("The device key does not control the did being bound");
+  }
+  if (opts.allowRebind) {
+    const auth = await requireAuth("unlockKey", { reason: "rebind your wallet" });
+    if (!auth.ok) throw new Error(auth.outcome === "no_pin"
+      ? "Set a PIN in Protection to approve a new wallet."
+      : "Wallet rebind was not approved. Try again when ready.");
+  } else {
+    await approveSigning("bind your wallet to this device");
   }
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const wallet: typeof import("./wallet") = require("./wallet");

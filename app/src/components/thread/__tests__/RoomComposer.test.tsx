@@ -23,6 +23,7 @@ const mockRouter = { push: jest.fn() };
 const mockBinding = jest.fn();
 jest.mock("expo-router", () => ({ useRouter: () => mockRouter, useIsFocused: () => true, useLocalSearchParams: () => ({ roomId: mockRoom }) }));
 jest.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
+jest.mock("@/protection/gate", () => ({ requireAuth: jest.fn(async () => ({ ok: true })) }));
 jest.mock("react-native-safe-area-context", () => require("react-native-safe-area-context/jest/mock").default);
 jest.mock("@react-native-async-storage/async-storage", () => require("@react-native-async-storage/async-storage/jest/async-storage-mock"));
 jest.mock("@/solana/binding", () => ({ ...jest.requireActual("@/solana/binding"), loadBinding: (did: string) => mockBinding(did) }));

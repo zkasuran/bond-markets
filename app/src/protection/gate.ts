@@ -128,7 +128,7 @@ export function wasPinEnrolledThisSession(): boolean {
   return pinEnrolledThisSession;
 }
 
-export function recordAuth(trigger: Trigger, at: number = Date.now(), amountUsdc?: number): void {
+export function recordAuth(trigger: Trigger, at: number = monotonicNowMs(), amountUsdc?: number): void {
   lastAuthAt.set(trigger, at);
   if (typeof amountUsdc === "number" && Number.isFinite(amountUsdc)) {
     lastAuthAmount.set(trigger, amountUsdc);
@@ -154,7 +154,7 @@ export function clearAuthCache(): void {
 function spendGraceCovers(amountUsdc: number | undefined): boolean {
   const approved = lastAuthAmount.get("spend");
   if (approved === undefined || amountUsdc === undefined) return false;
-  if (!Number.isFinite(amountUsdc)) return false;
+  if (!Number.isFinite(amountUsdc) || amountUsdc < 0) return false;
   return amountUsdc <= approved;
 }
 
@@ -162,11 +162,12 @@ function spendGraceCovers(amountUsdc: number | undefined): boolean {
 export function isWithinGrace(
   lastAt: number | undefined,
   reauthWindowSec: number,
-  now: number = Date.now(),
+  now: number = monotonicNowMs(),
 ): boolean {
   if (lastAt === undefined) return false;
   if (reauthWindowSec <= 0) return false;
-  return now - lastAt < reauthWindowSec * 1000;
+  const elapsed = now - lastAt;
+  return elapsed >= 0 && elapsed < reauthWindowSec * 1000;
 }
 
 /** Whether a spend of this size trips the spend gate. Fails closed: an unknown, non-finite
@@ -457,7 +458,7 @@ async function runPinFlow(
   if (await verifyPin(entered)) {
     // Genuine success: roll the consumed attempt back to a clean counter.
     await resetPinAttempts();
-    recordAuth(trigger, Date.now(), amountUsdc);
+    recordAuth(trigger, undefined, amountUsdc);
     return { ok: true, ...base, outcome: "granted" };
   }
   // Wrong PIN: the attempt is already consumed. Report the lockout the reservation produced.
@@ -516,7 +517,7 @@ export async function requireAuth(
         cancelLabel: "Cancel",
       });
       if (res.success) {
-        recordAuth(trigger, Date.now(), opts.amountUsdc);
+        recordAuth(trigger, undefined, opts.amountUsdc);
         return { ok: true, ...base, outcome: "granted" };
       }
       const cancelled =

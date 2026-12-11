@@ -123,6 +123,13 @@ it("keeps a submitted receipt through airplane mode and checks it after reconnec
   expect(room()).toHaveLength(1);
 });
 
+it("leaves a declined bill request unsigned", async () => {
+  seat(0);
+  mockGate.mockResolvedValueOnce({ ok: false, outcome: "cancelled" });
+  await expect(useBond.getState().postSettle(roomId, null, createBill(fiat, to, people))).rejects.toThrow("Signing was not approved");
+  expect(await useBond.getState().storage!.nodesForRoom(roomId)).toEqual([]);
+});
+
 it("records the displayed quote and exact net transfer only after authorization and confirmation", async () => {
   mockGate.mockResolvedValueOnce({ ok: false, outcome: "no_pin" });
   await expect(send()).rejects.toThrow(/PIN/);
@@ -236,6 +243,8 @@ it("requires the network in a signed bill before authorizing a payment", async (
   seat(0);
   const request = await useBond.getState().postSettle(roomId, null, createBill(fiat, to, people, undefined, "mainnet-beta"));
   expect(verifyNode(request)).toBe("verified");
+  expect(mockGate.mock.calls).toEqual([["unlockKey", { reason: "sign this bill request" }]]);
+  mockGate.mockClear();
   seat(1);
   const details = { settleId: request.id, fiat: { ...fiat, amount: "250" } };
   const repay = () => useBond.getState().sendPayment(roomId, request.id, to, "2.705042", undefined, details);
@@ -246,5 +255,6 @@ it("requires the network in a signed bill before authorizing a payment", async (
   await setTransactionCluster("mainnet-beta");
   mockConnection.getParsedTransaction.mockResolvedValue(transfer("2705042", billMemo(request, peer.did), USDC_MAINNET_MINT));
   expect((await repay()).payload).toMatchObject({ cluster: "mainnet-beta", mint: USDC_MAINNET_MINT, settleId: request.id });
+  expect(mockGate.mock.calls).toEqual([["spend", { amountUsdc: 2.705042 }]]);
   expect(settleProgress(request, room())!.shares[1].paidBase).toBe(2705042n);
 });

@@ -14,6 +14,7 @@ import { MessageNode } from "@/components/thread/MessageNode";
 import { Button } from "@/components/ui/Button";
 import { generateKeypair, publicKeyToSolanaAddress, signBytes } from "@/identity/keys";
 import { verifyNode } from "@/identity/sign";
+import { requireAuth } from "@/protection/gate";
 import { isType } from "@/model/messages";
 import type { Identity } from "@/model/node";
 import { BINDING_CONTEXT, bindingMessageBytes, saveBinding, type BindingChallenge } from "@/solana/binding";
@@ -196,6 +197,17 @@ it("refuses stale data and a wallet that was rebound while sharing", async () =>
   expect(await storage.nodesForRoom(roomId)).toEqual([]);
 });
 
+it("keeps the wallet lookup and room receipt private when sharing is declined", async () => {
+  const { device, storage } = installIdentity();
+  const binding = bindingFor(device);
+  await saveBinding(binding);
+  const fetch = fakeWallet(binding.walletAddress, () => Response.json(contract));
+  jest.mocked(requireAuth).mockResolvedValueOnce({ ok: false, method: "pin", trigger: "unlockKey", outcome: "cancelled" });
+  await expect(useBond.getState().sharePnl(roomId, null)).rejects.toThrow("Signing was not approved");
+  expect(fetch).not.toHaveBeenCalled();
+  expect(await storage.nodesForRoom(roomId)).toEqual([]);
+});
+
 it("shows signed gains and losses then exact changes, with no live label on a stale recheck", async () => {
   installIdentity(); // A different device reads without the sender's wallet binding in storage.
   const sender = generateKeypair();
@@ -285,3 +297,4 @@ it("keeps sub-cent changes exact and treats padded decimal strings as equal", ()
   const latest = { ...posted, totalRealizedPnlUsd: "9007199254740993.00000002", totalUnrealizedPnlUsd: `${posted.totalUnrealizedPnlUsd}00` };
   expect(comparePnl(latest, posted)).toEqual({ realized: "0.00000001", unrealized: "0", moversChanged: false });
 });
+jest.mock("@/protection/gate", () => ({ requireAuth: jest.fn(async () => ({ ok: true })) }));

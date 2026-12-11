@@ -13,7 +13,11 @@ jest.mock("@solana/spl-token", () => ({
 }));
 
 import { Buffer } from "buffer";
-import { setFetchImpl } from "../../bridge/net";
+import { bondGatewayBaseUrl, setFetchImpl } from "../../bridge/net";
+import { readStoredIdentityKeys } from "../../identity/storage";
+jest.mock("../../identity/storage", () => ({ readStoredIdentityKeys: jest.fn(async () => ({})) }));
+jest.mock("../../bridge/session", () => ({ sessionToken: jest.fn(async () => "local-session"), invalidateSession: jest.fn() }));
+
 import { explorerTxUrl } from "../explorer";
 import {
   assertSwapTransactionMatchesQuote,
@@ -50,6 +54,18 @@ const sampleQuote: JupiterQuote = {
   ],
   contextSlot: 449763900,
 };
+
+it("cancels the quote while secure storage is still opening", async () => {
+  const fetch = jest.fn();
+  setFetchImpl(fetch);
+  jest.mocked(readStoredIdentityKeys).mockImplementationOnce(() => new Promise(() => {}));
+  const controller = new AbortController();
+  const { inputMint, outputMint } = sampleQuote;
+  const quote = getQuote({ inputMint, outputMint, amount: 1n, signal: controller.signal });
+  controller.abort();
+  await expect(quote).rejects.toThrow("aborted");
+  expect(fetch).not.toHaveBeenCalled();
+});
 
 // The Jupiter fetch runs through the app streaming fetch (getStreamingFetch), the same path the
 // device uses, so tests inject with setFetchImpl rather than mocking the global fetch. expo/fetch
@@ -105,7 +121,8 @@ describe("getQuote", () => {
 
     const quote = await getQuote({ inputMint: "IN", outputMint: "OUT", amount: 5000 });
     const url = (fetchMock.mock.calls as unknown[][])[0][0] as string;
-    expect(url).toContain("/quote?");
+    expect(url.startsWith(`${bondGatewayBaseUrl()}/market/jupiter/quote?`)).toBe(true);
+    expect((fetchMock.mock.calls as unknown[][])[0][1]).toMatchObject({ headers: { authorization: "Bearer local-session" }, redirect: "error" });
     expect(url).toContain("inputMint=IN");
     expect(url).toContain("outputMint=OUT");
     expect(url).toContain("amount=5000");
@@ -135,7 +152,7 @@ describe("getSwapTransaction", () => {
     expect(result.lastValidBlockHeight).toBe(100);
 
     const [callUrl, init] = (fetchMock.mock.calls as unknown[][])[0] as [string, RequestInit];
-    expect(callUrl).toContain("/swap");
+    expect(callUrl).toBe(`${bondGatewayBaseUrl()}/market/jupiter/swap`);
     expect(init.method).toBe("POST");
     const body = JSON.parse(init.body as string);
     expect(body.userPublicKey).toBe("USER_PUBKEY");

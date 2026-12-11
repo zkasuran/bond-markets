@@ -4,7 +4,7 @@
 // widget can restore its session from secure storage between Android worker runs.
 import { base64urlnopad } from "@scure/base";
 import { signBytes } from "../identity/keys";
-import { getStreamingFetch, joinUrl } from "./net";
+import { allowBearer, getStreamingFetch, joinUrl } from "./net";
 
 /** Refresh this long before the server's expiry so a token never lapses mid-request. */
 const REFRESH_MARGIN_MS = 5 * 60 * 1000;
@@ -58,7 +58,7 @@ async function mint(baseUrl: string, signer: SessionSigner): Promise<DeviceSessi
   try {
     const ch = await send(joinUrl(baseUrl, "session/challenge"), { method: "GET", signal });
     const challenge = ((await sessionJson(ch)) as { challenge?: unknown } | null)?.challenge;
-    if (signal.aborted || typeof challenge !== "string") return undefined;
+    if (signal.aborted || typeof challenge !== "string" || !challenge || challenge.length > 256) return undefined;
     const signature = base64urlnopad.encode(signBytes(sessionMessage(signer.did, challenge), signer.secretKey));
     const res = await send(joinUrl(baseUrl, "session"), {
       method: "POST",
@@ -67,7 +67,8 @@ async function mint(baseUrl: string, signer: SessionSigner): Promise<DeviceSessi
       signal,
     });
     const body = (await sessionJson(res)) as { token?: unknown; expiresAt?: unknown } | null;
-    if (signal.aborted || typeof body?.token !== "string" || typeof body.expiresAt !== "number") return undefined;
+    if (signal.aborted || typeof body?.token !== "string" || !body.token || body.token.length > 512 ||
+        /\s/.test(body.token) || typeof body.expiresAt !== "number" || !Number.isSafeInteger(body.expiresAt)) return undefined;
     return { baseUrl, did: signer.did, token: body.token, expiresAt: body.expiresAt };
   } finally {
     clearTimeout(timer);
@@ -91,7 +92,7 @@ export function createDeviceSessions(
 
   /** Share one mint per gateway and signer while preserving transport failures for market reads. */
   async function requestSessionToken(baseUrl: string, signer: SessionSigner | null, now = Date.now()) {
-    if (!signer) return undefined;
+    if (!signer || !allowBearer(baseUrl)) return undefined;
     if (cached?.baseUrl === baseUrl && cached.did === signer.did && cached.expiresAt - REFRESH_MARGIN_MS > now) {
       return cached.token;
     }

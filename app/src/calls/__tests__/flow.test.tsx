@@ -155,7 +155,6 @@ async function choose(label: string) {
 
 it("renews wallet authorization and signs the selected call once before checking its entry", async () => {
   const auth = Promise.withResolvers<typeof authGranted>();
-  jest.mocked(requireAuth).mockReturnValueOnce(auth.promise);
   const api = Promise.withResolvers<Response>();
   mockVerify.mockReturnValueOnce(api.promise);
   mockWallet.authorize.mockRejectedValueOnce({ code: -1 });
@@ -163,6 +162,7 @@ it("renews wallet authorization and signs the selected call once before checking
   const parent = await useBond.getState().postText(crew, null, "$JUP", [], { tokenCard: {
     address: mint, symbol: "JUP", snapshotAt: asOf, snapshotPriceUsd: "0.188000",
   } });
+  jest.mocked(requireAuth).mockClear().mockReturnValueOnce(auth.promise);
   await show(<RoomScreen />);
   await press("open-call-sheet");
   await choose("Down");

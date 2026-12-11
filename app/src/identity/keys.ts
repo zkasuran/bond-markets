@@ -73,7 +73,7 @@ export function publicKeyToDid(publicKey: Uint8Array): string {
 
 /** did:key:z6Mk... -> 32-byte ed25519 public key. Throws if it is not an ed25519 did:key. */
 export function didToPublicKey(did: string): Uint8Array {
-  if (!did.startsWith(DID_KEY_PREFIX)) {
+  if (did.length !== 56 || !did.startsWith(DID_KEY_PREFIX)) {
     throw new Error("not a did:key ed25519 identity");
   }
   const bytes = base58.decode(did.slice(DID_KEY_PREFIX.length));
@@ -119,11 +119,9 @@ export function verifyBytes(
   options?: { requirePrimeOrder?: boolean },
 ): boolean {
   try {
-    if (options?.requirePrimeOrder) {
-      if (!ed.Point.fromBytes(publicKey).isTorsionFree()) return false;
-      return ed.verify(sig, message, publicKey, { zip215: false });
-    }
-    return ed.verify(sig, message, publicKey);
+    if (options?.requirePrimeOrder && !ed.Point.fromBytes(publicKey).isTorsionFree()) return false;
+    // A device identity proves possession of a key. Use strict Ed25519 verification.
+    return ed.verify(sig, message, publicKey, { zip215: false });
   } catch {
     return false;
   }

@@ -22,6 +22,7 @@ import searchJson from "../../../../../server/test/contracts/market-search.json"
 import tokenJson from "../../../../../server/test/contracts/market-token.json";
 
 const mockPush = jest.fn();
+jest.mock("@/protection/gate", () => ({ requireAuth: jest.fn(async () => ({ ok: true })) }));
 const mockRoom = "01KBZQPZNP0M27MAP1HP1SK9Q5";
 let mockSafetyMint: string | string[] | undefined;
 let mockScheme = "light";
@@ -81,11 +82,13 @@ async function until(check: () => boolean) {
 }
 
 function card(address: string, index = 0): BondNode {
-  return {
+  const signer = generateKeypair();
+  const node: BondNode = {
     id: `card${index}`, parentId: null, roomId: mockRoom, lamport: index + 1, createdAt: snapshot.snapshotAt,
-    author: { did: "did:bond:scout", kind: "agent", displayName: "Scout" }, type: "token_card",
+    author: { did: signer.did, kind: "agent", displayName: "Scout" }, type: "token_card",
     payload: { ...snapshot, snapshotPriceUsd: "0.00001000", address },
   };
+  return { ...node, sig: signNode(node, signer.secretKey) };
 }
 
 function sendButton() {
@@ -111,8 +114,20 @@ afterEach(async () => {
   mockPush.mockClear();
 });
 
+it("keeps an unsigned card inert without requesting its quote", async () => {
+  const api = fakeMarket();
+  const node = card(snapshot.address);
+  delete node.sig;
+  await openRoom([node]);
+  await showRows([0]);
+  expect(tree.root.findAllByProps({ testID: "open-token-card" })).toHaveLength(0);
+  expect(api.prices).not.toHaveBeenCalled();
+  expect(api.token).not.toHaveBeenCalled();
+});
+
 it.each(["light", "dark"])("renders the signed baseline and live market data in %s mode", async (scheme) => {
   mockScheme = scheme;
+  jest.spyOn(Image, "getCachePathAsync").mockResolvedValue("/cache/jupiter.png");
   fakeMarket();
   const device = useBond.getState();
   const signed = { ...card(snapshot.address), author: device.identity! };
@@ -128,7 +143,8 @@ it.each(["light", "dark"])("renders the signed baseline and live market data in 
   expect(textColor("Since posted +23.45%")).toBe(scheme === "light" ? "#078A5C" : "#3BF0A6");
   expect(textColor("24h -4.67%")).toBe(scheme === "light" ? "#E0294A" : "#FF5C7A");
   expect(tree.root.findByType(Polyline).props.points.split(" ")).toHaveLength(token.token.spark.length);
-  expect(tree.root.findByType(Image).props).toMatchObject({ source: { uri: token.token.imageUrl }, cachePolicy: "memory-disk" });
+  expect(Image.getCachePathAsync).toHaveBeenCalledWith(token.token.imageUrl);
+  expect(tree.root.findByType(Image).props).toMatchObject({ source: { uri: "file:///cache/jupiter.png" }, cachePolicy: "memory-disk" });
   expect(tree.root.findAllByProps({ testID: "set-price-alert" }).length).toBeGreaterThan(0);
   await act(async () => tree.root.findAllByProps({ testID: "open-token-card" })[0].props.onPress());
   expect(mockPush).toHaveBeenCalledWith({ pathname: "/token/[address]", params: { address: snapshot.address, roomId: mockRoom, parentId: signed.id } });
@@ -146,7 +162,7 @@ it("shows the posted quote offline and computes the move when a live price retur
   await showRows([0]);
   const labels = () => tree.root.findAllByType(Text).map((n) => n.props.children);
   await until(() => labels().includes("Price history unavailable"));
-  expect(labels()).toEqual(expect.arrayContaining(["Posted price $0.00001000", "Since posted N/A", "Top pool: N/A", "Refresh market data", "Unsigned", "AGENT"]));
+  expect(labels()).toEqual(expect.arrayContaining(["Posted price $0.00001000", "Since posted N/A", "Top pool: N/A", "Refresh market data", "Verified", "AGENT"]));
   expect(labels()).not.toContain("Safety: ok");
   fake.prices.mockResolvedValueOnce({ ...prices, prices: [{ ...prices.prices[1], priceUsd: "0.00000900" }] });
   await act(async () => tree.root.findAllByType(Text).find((n) => n.props.children === "Refresh market data")!.props.onPress());
