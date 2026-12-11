@@ -212,6 +212,8 @@ export function roomLamport(room: string): number {
 interface SyncHooks {
   deviceJoined(room: string, did: string): Promise<void>;
   roomNodes(room: string, since: number): SyncNode[];
+  watchEnabled?(room: string): boolean;
+  receiveWatch?(room: string, did: string, edits: unknown[]): void;
 }
 
 function bearerFrom(header?: string): string | null {
@@ -369,29 +371,42 @@ export function mountSync(server: Server, hooks?: SyncHooks, invites?: RoomInvit
         }
         if (typeof msg !== "object" || msg == null) return;
         const m = msg as Record<string, unknown>;
+        const principal = identities.get(ws);
 
         if (m.type === "hello") {
+          if (principal?.kind === "device" && invites && !invites.canSync(room, principal.did)) return;
           const since = Number(m.lastLamport ?? 0);
           const nodes = new Map(roomStore(room));
           for (const node of hooks?.roomNodes(room, since) ?? []) nodes.set(node.id, node);
           const toReplay = [...nodes.values()]
             // Another device can append a watch edit at the same clock as the returning device.
-            .filter((n) => n.lamport > since || (m.replayWatch === true && n.type === "watch"))
+            // A recent digest may have arrived while this device's local clock moved ahead offline.
+            .filter((n) => n.lamport > since || n.type === "room_digest" || (m.replayWatch === true && n.type === "watch"))
             .sort((a, b) => a.lamport - b.lamport);
           // Backpressure-aware replay. One tiny hello cannot force the server to
           // buffer the whole room: replaySince caps outbound buffering and drops
           // a reader that never drains.
           void replaySince(ws, toReplay);
+          if (principal?.kind === "device" && hooks?.watchEnabled?.(room) &&
+              ws.readyState === WebSocket.OPEN && ws.bufferedAmount <= MAX_SOCKET_BUFFER_BYTES) {
+            try { ws.send(JSON.stringify({ type: "digest_watch", roomId: room })); } catch { /* already closed */ }
+          }
+          return;
+        }
+
+        if (m.type === "digest_watch" && principal?.kind === "device" && Array.isArray(m.edits)) {
+          hooks?.receiveWatch?.(room, principal.did, m.edits);
           return;
         }
 
         if (m.type === "node") {
           const node = m.node as SyncNode | undefined;
           if (!node || typeof node.id !== "string") return;
-          // Only the alert engine may publish receipts that can interrupt a phone.
-          if (node.type === "alert") return;
+          // Alerts and daily digests are authored by the server.
+          if (node.type === "alert" || node.type === "room_digest") return;
           if (typeof node.lamport !== "number") node.lamport = 0;
 
+          if (node.type === "watch" && principal?.kind === "device") hooks?.receiveWatch?.(room, principal.did, [node]);
           relayNode(room, node, ws);
         }
       });

@@ -1,4 +1,3 @@
-import { fileURLToPath } from "node:url";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { MarketError } from "../market/client.js";
@@ -10,7 +9,7 @@ import { CallError } from "./errors.js";
 import { callReturn, maturity, percent, rankCallers } from "./score.js";
 import { seekerVerifier } from "./seeker.js";
 import { callHash, callSchema, clusterSchema, roomId, signatureSchema } from "./spec.js";
-import { CallStore, type StoredCall } from "./store.js";
+import { CallStore, callDataDir, type StoredCall } from "./store.js";
 
 const MAX_PENDING_ANCHORS = 16;
 const MAX_VERIFY_BODY = 8 * 1024;
@@ -38,7 +37,7 @@ function requestedRoom(query: unknown): string {
 }
 
 export async function callsRoutes(app: FastifyInstance, options: CallsOptions): Promise<void> {
-  const dataDir = options.dataDir ?? (process.env.DATA_DIR || fileURLToPath(new URL("../../data/", import.meta.url)));
+  const dataDir = options.dataDir ?? callDataDir();
   const store = new CallStore(dataDir);
   const attestedMint = seekerVerifier(dataDir);
   const market = options.market ?? getMarketService();
@@ -87,7 +86,7 @@ export async function callsRoutes(app: FastifyInstance, options: CallsOptions): 
         if (err.code !== "no_candle" && err.code !== "not_found") break;
       }
     }
-    return closes.size ? store.settle(room, closes) : rows;
+    return closes.size ? store.settle(room, closes, now()) : rows;
   }
 
   async function livePrices(rows: StoredCall[], at: number) {

@@ -13,6 +13,8 @@ import { marketRoutes, type MarketRoutesOptions } from "./market/routes.js";
 import { seekerRoutes } from "./seeker/route.js";
 import { AlertEngine } from "./alerts/engine.js";
 import { alertRoutes, attachAlertDelivery } from "./alerts/routes.js";
+import { RoomDigests, type DigestOptions } from "./digest/engine.js";
+import { digestRoutes } from "./digest/routes.js";
 import { refreshRoomMembers } from "./sync.js";
 import { RoomInvites } from "./rooms/invites.js";
 import { inviteLinkRoute, inviteRoutes } from "./rooms/routes.js";
@@ -88,10 +90,11 @@ const deviceLimiter = new KeyedRateLimiter(DEVICE_RATE_BURST, DEVICE_RATE_PER_SE
 // Build the configured Fastify app without listening, so a test can drive it with
 // inject and the process entry can listen on it.
 export async function buildApp(
-  options: { market?: MarketRoutesOptions; alerts?: AlertEngine; invites?: RoomInvites } = {},
+  options: { market?: MarketRoutesOptions; alerts?: AlertEngine; invites?: RoomInvites; digests?: DigestOptions } = {},
 ): Promise<FastifyInstance> {
   const alerts = options.alerts ?? new AlertEngine();
   const invites = options.invites ?? new RoomInvites();
+  const digests = new RoomDigests(invites, alerts, options.digests);
   const app = Fastify({
     logger: true,
     // Chat context can be large, so lift the body limit well above the 1 MB
@@ -163,8 +166,9 @@ export async function buildApp(
     await secured.register(seekerRoutes);
     await secured.register(alertRoutes, { engine: alerts });
     await secured.register(inviteRoutes, { invites, refreshMembers: (id) => refreshRoomMembers(id, invites) });
+    await secured.register(digestRoutes, { invites, digests });
   });
-  attachAlertDelivery(app, alerts, invites);
+  attachAlertDelivery(app, alerts, invites, digests);
 
   await app.register(inviteLinkRoute);
   app.get("/health", async () => ({ ok: true }));
@@ -226,7 +230,10 @@ async function main(): Promise<void> {
 
   const stateDir = process.env.DATA_DIR || process.env.STATE_DIRECTORY || path.resolve(here, "../.bond-state");
   mkdirSync(stateDir, { recursive: true, mode: 0o700 });
-  const app = await buildApp({ invites: new RoomInvites(path.join(stateDir, "room-invites.sqlite")) });
+  const app = await buildApp({
+    invites: new RoomInvites(path.join(stateDir, "room-invites.sqlite")),
+    digests: { filename: path.join(stateDir, "room-digests.sqlite") },
+  });
 
   // HOST defaults to 127.0.0.1, which keeps the plaintext port private behind a
   // TLS reverse proxy. An operator opens it on every interface deliberately with

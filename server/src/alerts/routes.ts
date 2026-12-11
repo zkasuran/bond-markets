@@ -1,4 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
+import type { RoomDigests } from "../digest/engine.js";
 import type { RoomInvites } from "../rooms/invites.js";
 import type { Principal } from "../session.js";
 import { mountSync } from "../sync.js";
@@ -40,16 +41,29 @@ export async function alertRoutes(app: FastifyInstance, { engine }: { engine: Al
   app.get<{ Querystring: { since?: unknown } }>("/v1/alerts/inbox", async (req) => engine.inbox(device(req), cursor(req.query.since)));
 }
 
-export function attachAlertDelivery(app: FastifyInstance, engine: AlertEngine, invites?: RoomInvites): void {
+export function attachAlertDelivery(app: FastifyInstance, engine: AlertEngine, invites?: RoomInvites, digests?: RoomDigests): void {
   if (invites) engine.setRoomAccess((room, did) => invites.canSync(room, did));
+  const digestError = () => app.log.error("Room digest storage or delivery failed");
   const hub = mountSync(app.server, {
     deviceJoined: (room, did) => engine.join(room, did),
-    roomNodes: (room, since) => engine.roomNodes(room, since),
+    roomNodes: (room, since) => {
+      const alerts = engine.roomNodes(room, since);
+      try { return [...alerts, ...(digests?.roomNodes(room) ?? [])]; }
+      catch { digestError(); return alerts; }
+    },
+    watchEnabled: (room) => {
+      try { return digests?.watchEnabled(room) ?? false; }
+      catch { digestError(); return false; }
+    },
+    receiveWatch: (room, did, edits) => {
+      try { digests?.receiveWatch(room, did, edits); }
+      catch { digestError(); }
+    },
   }, invites);
-  app.addHook("onReady", async () => { engine.start(); });
+  app.addHook("onReady", async () => { engine.start(); digests?.start(digestError); });
   app.addHook("preClose", async () => {
     for (const socket of hub.clients) socket.terminate();
     hub.close();
-    await engine.stop();
+    await Promise.all([engine.stop(), digests?.close()]);
   });
 }

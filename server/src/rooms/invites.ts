@@ -57,6 +57,8 @@ export class RoomInvites {
     return this.db.prepare("SELECT id, title, createdAt, ownerDid FROM rooms WHERE id = ?").get(id) as unknown as Room | undefined;
   }
 
+  ownerDid(roomId: string): string | undefined { return this.room(roomId)?.ownerDid; }
+
   private hasMember(roomId: string, did: string): boolean {
     return !!this.db.prepare("SELECT 1 FROM members WHERE roomId = ? AND did = ?").get(roomId, did);
   }
@@ -86,6 +88,22 @@ export class RoomInvites {
     }
   }
 
+  private pinOwner(id: string, did: string, title: string, createdAt: string, denied: string): void {
+    const room = this.room(id);
+    if (room) {
+      if (room.ownerDid !== did) reject(403, denied);
+      return;
+    }
+    const count = this.db.prepare("SELECT COUNT(*) AS n FROM rooms").get()!;
+    if (Number(count.n) >= MAX_SHARED_ROOMS) reject(503, "Room directory is full.");
+    this.db.prepare("INSERT INTO rooms (id, title, createdAt, ownerDid) VALUES (?, ?, ?, ?)").run(id, title.trim(), createdAt, did);
+  }
+
+  /** An offline-created room also needs a pinned owner before a server agent can post there. */
+  registerOwner(id: string, did: string, title: string, createdAt: string): void {
+    this.transaction(() => this.pinOwner(id, did, title, createdAt, "Only the room owner can manage this room."));
+  }
+
   issue(id: string, did: string, input: unknown) {
     if (!ROOM_ID.test(id) || !input || typeof input !== "object") reject(400, "Invalid room invite request.");
     const { title, createdAt, maxUses = 1 } = input as Record<string, unknown>;
@@ -98,12 +116,7 @@ export class RoomInvites {
     return this.transaction(() => {
       // Rooms originate offline with a private random ULID. Pin the device owner in the same
       // transaction that makes the first share link, before the ID is given to a recipient.
-      const room = this.room(id);
-      if (!room) {
-        const count = this.db.prepare("SELECT COUNT(*) AS n FROM rooms").get()!;
-        if (Number(count.n) >= MAX_SHARED_ROOMS) reject(503, "Room directory is full.");
-        this.db.prepare("INSERT INTO rooms (id, title, createdAt, ownerDid) VALUES (?, ?, ?, ?)").run(id, title.trim(), createdAt, did);
-      } else if (room.ownerDid !== did) reject(403, "Only the room owner can issue an invite.");
+      this.pinOwner(id, did, title, createdAt, "Only the room owner can issue an invite.");
 
       const now = this.now();
       this.db.prepare("DELETE FROM invites WHERE expiresAt <= ?").run(now);

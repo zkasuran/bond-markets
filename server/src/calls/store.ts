@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { MAX_UNIX_SECONDS } from "../market/candles.js";
 import type { PriceAt } from "../market/history.js";
@@ -21,13 +22,17 @@ const receiptSchema = z.object({
 });
 const eventSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("verify"), receipt: receiptSchema }),
-  z.object({ type: z.literal("settle"), signature: signatureSchema, close: quote }),
+  z.object({ type: z.literal("settle"), signature: signatureSchema, close: quote, settledAt: z.number().int().nonnegative().optional() }),
   z.object({ type: z.literal("attest"), signature: signatureSchema, sgtMint: mint }),
 ]);
 
 type Event = z.infer<typeof eventSchema>;
-export type StoredCall = z.infer<typeof receiptSchema> & { exit: PriceAt | null };
+export type StoredCall = z.infer<typeof receiptSchema> & { exit: PriceAt | null; settledAt?: number };
 type Submission = Pick<StoredCall, "signature" | "cluster" | "call">;
+
+export function callDataDir(): string {
+  return process.env.DATA_DIR || fileURLToPath(new URL("../../data/", import.meta.url));
+}
 
 /** Durable JSON receipts. Each call can add one entry, one settlement and one Seeker binding. */
 export class CallStore {
@@ -54,7 +59,9 @@ export class CallStore {
     } else {
       const row = this.rows.get(event.signature);
       if (!row || (event.type === "settle" ? row.exit : row.sgtMint)) throw new Error("Invalid stored call update");
-      this.rows.set(row.signature, event.type === "settle" ? { ...row, exit: event.close } : { ...row, sgtMint: event.sgtMint });
+      this.rows.set(row.signature, event.type === "settle"
+        ? { ...row, exit: event.close, ...(event.settledAt === undefined ? {} : { settledAt: event.settledAt }) }
+        : { ...row, sgtMint: event.sgtMint });
     }
     this.cursor++;
   }
@@ -112,11 +119,11 @@ export class CallStore {
     return this.rows.get(receipt.signature)!;
   }
 
-  settle(room: string, closes: Map<string, PriceAt>): StoredCall[] {
+  settle(room: string, closes: Map<string, PriceAt>, settledAt?: number): StoredCall[] {
     for (const [signature, close] of closes) {
       this.update(() => {
         const row = this.rows.get(signature);
-        if (row && row.call.room === room && !row.exit) return { type: "settle", signature: row.signature, close };
+        if (row && row.call.room === room && !row.exit) return { type: "settle", signature: row.signature, close, settledAt };
       });
     }
     return this.list(room);
