@@ -8,7 +8,7 @@ import { Txt } from "@/components/ui/Text";
 import { useTokens } from "@/theme";
 import { PoweredByCoingecko } from "../PoweredByCoingecko";
 import type { MarketSafetyResponse, MarketToken, MarketTokenResponse } from "../contracts";
-import { formatCompactUsd, formatPriceUsd, formatSignedPercent } from "../format";
+import { formatCompactUsd, formatPoolAge, formatPriceUsd, formatSignedPercent } from "../format";
 import { useMarketSafety, useMarketToken, useMarketTrades } from "../hooks";
 import { TokenActions } from "./TokenActions";
 import { TokenChart } from "./TokenChart";
@@ -54,16 +54,6 @@ function TokenQuote({ quote }: { quote: MarketTokenResponse }) {
   );
 }
 
-function poolAge(seconds: number | null | undefined): string {
-  if (seconds == null || seconds < 0) return "N/A";
-  const units = [[86_400, "day"], [3_600, "hour"], [60, "minute"]] as const;
-  for (const [size, name] of units) {
-    const count = Math.floor(seconds / size);
-    if (count > 0) return `${count.toLocaleString()} ${name}${count === 1 ? "" : "s"}`;
-  }
-  return "Under one minute";
-}
-
 function TokenStats({ token, safety, holdersLoading }: { token: MarketToken; safety?: MarketSafetyResponse; holdersLoading: boolean }) {
   const { c, space, radius } = useTokens();
   const rows = [
@@ -72,7 +62,7 @@ function TokenStats({ token, safety, holdersLoading }: { token: MarketToken; saf
     ["Market cap", formatCompactUsd(token.marketCapUsd)],
     ["24h volume", formatCompactUsd(token.volume24hUsd)],
     ["Holders", holdersLoading ? "Loading…" : safety?.facts.holderCount?.toLocaleString() ?? "N/A"],
-    ["Top pool age", poolAge(token.topPool?.ageSeconds)],
+    ["Top pool age", formatPoolAge(token.topPool?.ageSeconds)],
   ];
   return (
     <Card style={{ gap: space[3] }}>

@@ -146,7 +146,8 @@ const readSearchResult = object({
 });
 const readTradeCounts = object({ buys: number, sells: number });
 const readLaunchpad = object({ completed: nullable(boolean), graduationPct: nullableNumber });
-const safetyLevel = literal("ok", "caution", "danger", "unknown");
+export const SAFETY_LEVELS = ["ok", "caution", "danger", "unknown"] as const;
+const safetyLevel = literal(...SAFETY_LEVELS);
 
 function readSafetyValue(value: unknown) {
   if (value === null || typeof value === "boolean") return value;
@@ -206,8 +207,9 @@ export const readMarketPriceAt = object({
   priceUsd: decimal, at: timestamp, tf: literal("1m", "5m", "15m"), poolAddress: address,
 });
 export const readMarketSearch = object({ ...meta, results: array(readSearchResult, 21) });
+export const MAX_SAFETY_REASONS = 32;
 export const readMarketSafety = object({
-  ...meta, address, symbol: nullableText, verdict: safetyLevel, reasons: array(readSafetyReason, 32), facts: readSafetyFacts,
+  ...meta, address, symbol: nullableText, verdict: safetyLevel, reasons: array(readSafetyReason, MAX_SAFETY_REASONS), facts: readSafetyFacts,
 });
 const MAX_WALLET_MOVERS = 10;
 const MAX_WALLET_SYMBOL_LENGTH = 256;
