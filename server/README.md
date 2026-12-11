@@ -50,6 +50,26 @@ credential. Never put `BOND_BEARER` in an app build.
 Set `SESSION_SECRET` (`openssl rand -hex 32`) so device sessions survive a
 restart. Rotating it revokes every session at once.
 
+## Market usage and budget
+
+`GET /v1/ops/metrics` accepts the operator bearer. It reports the current UTC day
+and calendar month. `market-usage.sqlite` in the server state directory keeps the
+counters across restarts. The [example response](test/contracts/ops-metrics.json)
+shows two upstream attempts and one fresh cache hit.
+
+Each REST attempt costs one estimated credit, including retries and health pings.
+Each incoming WebSocket message costs 0.1 before it is shared with listeners.
+Protocol pings and pongs cost zero in this estimate. `cacheHitRate` is the fraction
+of Coingecko cache lookups served fresh. A request joining an in-flight load or
+using stale data counts as a miss. The rate is `null` until the first lookup.
+
+`COINGECKO_MONTHLY_CREDITS` defaults to `500000`. Optional work can spend up to
+90% of that total. If the next REST attempt would cross the threshold, discovery
+serves a recent snapshot marked `stale` or returns HTTP 429 with `budget_paused`.
+User price reads continue. The allowance renews at the start of the next UTC month.
+Scheduled jobs can wrap a digest in `runOptionalMarketWork` from `src/market/client.ts`
+so its nested reads and retries share the same guard.
+
 ## Security
 
 - `/v1` and `/sync` require a device session (HMAC-checked, did-bound, one-hour)
@@ -65,4 +85,3 @@ restart. Rotating it revokes every session at once.
   web export emitted. The server reads those hashes from `app/dist` at startup
   (`src/csp.ts`), so they always match the build and the policy never needs
   `'unsafe-inline'`.
-

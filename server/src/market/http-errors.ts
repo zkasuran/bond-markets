@@ -9,6 +9,7 @@ const marketStatus: Record<MarketErrorCode, number> = {
 
 export function sendMarketError(reply: FastifyReply, error: MarketError) {
   const message = error instanceof UnsupportedCurrencies ? UnsupportedCurrencies.hint : marketErrorMessages[error.code];
+  if (error.code === "budget_paused") reply.log.info({ event: "coingecko_budget_paused" }, message);
   return reply.code(marketStatus[error.code]).send({ error: error.code, message });
 }
 

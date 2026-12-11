@@ -57,6 +57,8 @@ export interface CoingeckoClientOptions {
 // A digest or refresh can make several nested reads. Keep their priority through awaits and retries.
 const optionalWork = new AsyncLocalStorage<true>();
 
+export function isOptionalMarketWork(): boolean { return optionalWork.getStore() === true; }
+
 export async function runOptionalMarketWork<T>(work: () => Promise<T>, metrics = getMarketMetrics()): Promise<T> {
   if (!metrics.canStartOptionalWork()) throw new MarketError("budget_paused");
   return optionalWork.run(true, work);
@@ -147,7 +149,7 @@ export class CoingeckoClient {
       if (value !== undefined) url.searchParams.set(name, String(value));
     }
 
-    const optional = optionalWork.getStore() === true;
+    const optional = isOptionalMarketWork();
     for (let attempt = 0; ; attempt += 1) {
       if (!this.takeRateSlot(optional)) {
         if (!options.waitForRefill) throw new MarketError("rate_limited");
