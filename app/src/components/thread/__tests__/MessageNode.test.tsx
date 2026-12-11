@@ -2,8 +2,10 @@
 // icon font loader never runs under node; everything else renders for real so the receipt
 // card, the tool card and the malformed-node guard are exercised end to end.
 jest.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
+jest.mock("@react-native-async-storage/async-storage", () => require("@react-native-async-storage/async-storage/jest/async-storage-mock"));
 
 import TestRenderer from "react-test-renderer";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MessageNode } from "../MessageNode";
 import { PaySheet } from "../PaySheet";
 import { shortMiddle } from "../receipt";
@@ -134,13 +136,13 @@ describe("PaySheet recipient suggestion (F16 MED)", () => {
     let tree: TestRenderer.ReactTestRenderer | undefined;
     TestRenderer.act(() => {
       tree = TestRenderer.create(
-        <PaySheet
+        <QueryClientProvider client={new QueryClient()}><PaySheet
           visible
           defaultRecipient={attacker}
           selfAddress="SELFwalletADDRESS"
           onSubmit={async () => {}}
           onClose={() => {}}
-        />,
+        /></QueryClientProvider>,
       );
     });
     return tree!;

@@ -1,0 +1,134 @@
+import { base58 } from "@scure/base";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, create, type ReactTestRenderer } from "react-test-renderer";
+import { TextInput } from "react-native";
+import RoomScreen from "../../app/room/[roomId]";
+import { Button } from "../../components/ui/Button";
+import { generateKeypair, publicKeyToSolanaAddress } from "../../identity/keys";
+import { verifyNode } from "../../identity/sign";
+import { isType } from "../../model/messages";
+import { useBond } from "../../state/store";
+import { createSignedNode } from "../../state/engine";
+import { MemoryStorage } from "../../store/memory";
+import { useWallet } from "../../solana/store";
+import { USDC_DEVNET_MINT } from "../../solana/usdc-amount";
+import { Choice } from "../fields";
+import fixture from "../../../../server/test/contracts/market-fiat.json";
+
+jest.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
+jest.mock("@react-native-async-storage/async-storage", () => require("@react-native-async-storage/async-storage/jest/async-storage-mock"));
+jest.mock("expo-router", () => ({ useLocalSearchParams: () => ({ roomId: mockRoomId }), useRouter: () => ({}) }));
+jest.mock("expo-localization", () => ({ getLocales: () => [{ currencyCode: "CAD", decimalSeparator: "," }] }));
+jest.mock("../../market/hooks", () => ({ useMarketFiat: (code: string) => mockRead(code) }));
+jest.mock("../../solana/usdc", () => ({ buildUsdcTransfer: jest.fn() }));
+
+const mockRoomId = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
+const mockRead = jest.fn();
+const send = jest.fn();
+const owner = generateKeypair();
+const peer = generateKeypair();
+const host = { did: owner.did, displayName: "Mira", kind: "human" as const };
+const guest = { did: peer.did, displayName: "Jay", kind: "human" as const };
+const recipient = publicKeyToSolanaAddress(owner.publicKey);
+const guestWallet = publicKeyToSolanaAddress(peer.publicKey);
+const hello = createSignedNode({ roomId: mockRoomId, parentId: null, author: guest, type: "text", payload: { body: "Here" }, lamport: 1 }, peer.secretKey);
+const query = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity, retry: false } } });
+let tree: ReactTestRenderer;
+
+const choice = (title: string) => tree.root.findAllByType(Choice).find((n) => n.props.title === title)!;
+const button = (title: string) => tree.root.findAllByType(Button).find((n) => n.props.title === title)!;
+async function input(label: string, value: string) {
+  const field = tree.root.findAllByType(TextInput).find((n) => n.props.accessibilityLabel === label)!;
+  await act(async () => { field.props.onChangeText(value); });
+}
+async function tap(title: string) {
+  await act(async () => { (choice(title) ?? button(title)).props.onPress(); });
+}
+
+beforeEach(async () => {
+  mockRead.mockImplementation((currency) => ({ data: { currency, rate: currency === "INR" ? fixture.rates.inr.usdc : "1.4",
+    asOf: fixture.asOf, stale: false }, refetch: jest.fn() }));
+  send.mockClear().mockResolvedValue(undefined);
+  useBond.setState({ ready: true, storage: new MemoryStorage(), identity: host, secretKey: owner.secretKey,
+    rooms: [{ id: mockRoomId, title: "Lunch", createdAt: fixture.asOf }], nodes: { [mockRoomId]: [hello] },
+    members: { [mockRoomId]: [{ ...host, role: "owner", joinedAt: fixture.asOf }] },
+    sendPayment: send, openRoomSync: async () => {} });
+  useWallet.setState({ connectedAddress: recipient });
+  await act(async () => { tree = create(<QueryClientProvider client={query}><RoomScreen /></QueryClientProvider>); });
+  await act(async () => { tree.root.findAllByProps({ testID: "composer-pay" })[0].props.onPress(); });
+});
+afterEach(async () => {
+  await act(async () => tree.unmount());
+  query.clear();
+});
+
+it("opens in the phone currency and sends the shown INR quote with the room payment", async () => {
+  expect(choice("CAD").props.selected).toBe(true);
+  for (const code of ["INR", "USD", "EUR", "GBP", "JPY", "USDC"]) expect(choice(code)).toBeDefined();
+  await tap("INR");
+  await input("Recipient address", guestWallet);
+  await input("Amount (INR)", "500,00");
+  const text = JSON.stringify(tree.toJSON());
+  expect(text).toContain("5.410084");
+  expect(text).toContain("2026-12-11 12:10:45");
+  expect(text).toContain(fixture.attribution.text);
+  expect(button("Send USDC").props.disabled).toBe(false);
+  await tap("Send USDC");
+  expect(send).toHaveBeenCalledWith(mockRoomId, null, guestWallet, "5.410084", undefined,
+    { fiat: { amount: "500.00", currency: "INR", rate: "92.42", asOf: fixture.asOf } });
+});
+
+it("keeps a stale or missing rate out of the send path and supports a direct USDC transfer", async () => {
+  mockRead.mockReturnValue({ data: { currency: "INR", rate: "92.42", asOf: fixture.asOf, stale: true }, refetch: jest.fn() });
+  await tap("INR");
+  await input("Amount (INR)", "500");
+  await input("Recipient address", guestWallet);
+  expect(button("Send USDC").props.disabled).toBe(true);
+  await tap("Send USDC");
+  expect(send).not.toHaveBeenCalled();
+  await tap("GBP");
+  expect(button("Send USDC").props.disabled).toBe(true);
+  await tap("USDC");
+  await input("Amount (USDC)", "0.000001");
+  await tap("Send USDC");
+  expect(send).toHaveBeenCalledWith(mockRoomId, null, guestWallet, "0.000001", undefined, undefined);
+});
+
+it("posts a custom split from the composer and pays the remaining fiat share from the signed card", async () => {
+  await tap("Split a bill");
+  await tap("INR");
+  await input("Bill total (INR)", "500");
+  expect(button("Request split").props.disabled).toBe(false);
+  expect(choice("Jay").props.selected).toBe(true); // the peer arrived by signed room sync
+  await tap("Jay");
+  expect(button("Request split").props.disabled).toBe(true);
+  await tap("Jay");
+  await tap("Custom shares");
+  await input("Mira (INR)", "100");
+  await input("Jay (INR)", "100");
+  expect(button("Request split").props.disabled).toBe(true);
+  await input("Jay (INR)", "400");
+  await tap("Request split");
+  const request = useBond.getState().nodes[mockRoomId].find((n) => n.type === "settle")!;
+  expect(isType(request, "settle") && request.payload.shares.map((s) => s.amount)).toEqual(["100", "400"]);
+  expect(verifyNode(request)).toBe("verified");
+  expect(button("Pay my share")).toBeUndefined();
+
+  await act(async () => { useBond.setState({ identity: guest, secretKey: peer.secretKey }); useWallet.setState({ connectedAddress: guestWallet }); });
+  await tap("Pay my share");
+  await input("Your payment (INR)", "401");
+  expect(button("Pay USDC").props.disabled).toBe(true);
+  await input("Your payment (INR)", "100");
+  await tap("Pay 1.082017 USDC");
+  const details = { settleId: request.id, fiat: { currency: "INR", rate: "92.42", asOf: fixture.asOf, amount: "100" } };
+  expect(send).toHaveBeenCalledWith(mockRoomId, request.id, recipient, "1.082017", undefined, details);
+
+  const receipt = createSignedNode({ roomId: mockRoomId, parentId: request.id, author: guest, type: "payment", lamport: 3,
+    payload: { ...details, cluster: "devnet", mint: USDC_DEVNET_MINT, asset: "USDC", decimals: 6, from: guestWallet,
+      to: recipient, signature: base58.encode(crypto.getRandomValues(new Uint8Array(64))), status: "confirmed", amount: "1082017" } }, peer.secretKey);
+  await act(async () => { useBond.setState({ nodes: { [mockRoomId]: [hello, request, receipt] } }); });
+  expect(JSON.stringify(tree.toJSON())).toContain("100 INR reported");
+  expect(button("Check on devnet")).toBeDefined();
+  await tap("Pay my share");
+  expect(button("Pay 3.24605 USDC").props.disabled).toBe(false);
+});

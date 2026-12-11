@@ -23,6 +23,9 @@ import { VerifiedBadge } from "@/components/ui/Badge";
 import { Txt } from "@/components/ui/Text";
 import { TypingDots } from "@/components/motion/Ambient";
 import { parseMarkdownLite } from "./markdown";
+import { SettleCard } from "@/settle/SettleCard";
+import { RateNote } from "@/settle/fields";
+import { isFiatAmount } from "@/settle/fiat";
 import {
   paymentView,
   toolCallView,
@@ -120,7 +123,9 @@ export const MessageNode = memo(function MessageNode({
           <Txt variant="caption" faint style={{ fontSize: 12 }}>{timeOf(node?.createdAt)}</Txt>
         </View>
 
-        {isPayment ? (
+        {node.type === "settle" ? (
+          <SettleCard request={node} />
+        ) : isPayment ? (
           <PaymentReceipt node={node} />
         ) : isTool ? (
           <ToolCard node={node} />
@@ -268,6 +273,10 @@ function PaymentReceipt({ node }: { node: BondNode }) {
         </View>
 
         <View style={{ gap: 3, paddingTop: space[1], borderTopWidth: 1, borderTopColor: c.border }}>
+          {isFiatAmount(node.payload.fiat) ? <View style={{ gap: space[1] }}>
+            <Txt variant="callout">{node.payload.fiat.amount} {node.payload.fiat.currency}</Txt>
+            <RateNote rate={node.payload.fiat} />
+          </View> : null}
           <PartyRow label="From" value={v.fromShort} />
           <PartyRow label="To" value={v.toShort} />
           {v.memo ? <PartyRow label="Memo" value={v.memo} /> : null}
