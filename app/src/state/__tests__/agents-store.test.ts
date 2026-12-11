@@ -4,6 +4,8 @@ jest.mock("../../skills/registry", () => ({ useSkills: { getState: () => ({ load
 jest.mock("../../solana/store", () => ({ useWallet: { getState: () => ({ loadStoredBinding: async () => {} }) } }));
 
 import { useBond, type Bridge } from "../store";
+import { requireAuth } from "../../protection/gate";
+jest.mock("../../protection/gate", () => ({ requireAuth: jest.fn(async () => ({ ok: true })) }));
 import { generateKeypair } from "../../identity/keys";
 import type { BondNode } from "../../model/node";
 import type { SendTurnInput } from "../../bridge/adapter";
@@ -58,6 +60,18 @@ async function twoRooms() {
   const b = await useBond.getState().createRoom("B");
   return [a.id, b.id] as const;
 }
+
+it("keeps declined room signatures out of the log and sends no agent turn", async () => {
+  const [room] = await twoRooms();
+  const { postText, postWatch } = useBond.getState();
+  const prior = log.length;
+  const denied = { ok: false, method: "pin", trigger: "unlockKey", outcome: "cancelled" } as const;
+  jest.mocked(requireAuth).mockResolvedValueOnce(denied).mockResolvedValueOnce(denied);
+  await expect(postText(room, null, "@bond hi")).rejects.toThrow("Signing was not approved");
+  await expect(postWatch(room, { action: "add", address: "So11111111111111111111111111111111111111112" })).rejects.toThrow("Signing was not approved");
+  expect(log).toHaveLength(prior);
+  expect(turns).toEqual([]);
+});
 
 it("creates an agent with a handle and persona and saves the directory", async () => {
   const [a] = await twoRooms();

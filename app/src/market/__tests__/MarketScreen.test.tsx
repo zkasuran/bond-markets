@@ -247,3 +247,4 @@ it("shows live stream prices, polls on disconnect and aborts a retried connectio
   expect(cancelled).toHaveBeenCalledTimes(1);
   expect(streamResponse.body?.locked).toBe(false);
 });
+jest.mock("@/protection/gate", () => ({ requireAuth: jest.fn(async () => ({ ok: true })) }));

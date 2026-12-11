@@ -42,6 +42,21 @@ beforeEach(() => {
 afterEach(() => setFetchImpl(null));
 
 describe("device session", () => {
+  it("requires a secure gateway before requesting or signing a challenge", async () => {
+    const fetch = jest.fn();
+    setFetchImpl(fetch);
+    expect(await sessionToken("http://bond.example/v1", signerKey)).toBeUndefined();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("disables redirects on both legs of session authentication", async () => {
+    const srv = fakeServer();
+    const fetch = jest.fn(srv.fetchImpl);
+    setFetchImpl(fetch);
+    expect(await sessionToken(BASE, signerKey)).toBeDefined();
+    for (const [, options] of fetch.mock.calls) expect(options).toMatchObject({ redirect: "error" });
+  });
+
   it("mints a token by signing the server challenge with the device did:key, then caches it", async () => {
     const srv = fakeServer();
     setFetchImpl(srv.fetchImpl as never);

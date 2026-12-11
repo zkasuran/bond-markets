@@ -116,6 +116,7 @@ describe("sync client ingests relayed nodes through the store gate", () => {
     const client = makeClient(storage);
     client.start();
     const sock = FakeSocket.last();
+    expect(new URL(sock.url).search).toBe(`?room=${ROOM}`);
     sock.simOpen();
     sock.simMessage(frame(signedNode(kp, "ok", ROOM, 1)));
     await flush();
@@ -364,6 +365,7 @@ describe("sync client re-verifies relayed nodes then derives the sync URL safely
     expect(syncUrlFromGateway("https://api.example.com/v1")).toBe("wss://api.example.com/sync");
     expect(syncUrlFromGateway("HTTPS://api.example.com/v1")).toBe("wss://api.example.com/sync");
     expect(syncUrlFromGateway("http://localhost:8080/v1")).toBe("ws://localhost:8080/sync");
+    expect(() => syncUrlFromGateway("http://bond.example/v1")).toThrow();
     expect(() => syncUrlFromGateway("ftp://evil.example.com/v1")).toThrow();
     expect(() => syncUrlFromGateway("api.example.com/v1")).toThrow();
     expect(() => syncUrlFromGateway("ws://sneaky.example.com/v1")).toThrow();

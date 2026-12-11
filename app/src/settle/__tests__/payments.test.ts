@@ -69,6 +69,13 @@ beforeEach(() => {
 
 const send = () => useBond.getState().sendPayment(roomId, null, to, "5.410084", "Lunch", { fiat });
 
+it("leaves a declined bill request unsigned", async () => {
+  seat(0);
+  mockGate.mockResolvedValueOnce({ ok: false, outcome: "cancelled" });
+  await expect(useBond.getState().postSettle(roomId, null, createBill(fiat, to, people))).rejects.toThrow("Signing was not approved");
+  expect(await useBond.getState().storage!.nodesForRoom(roomId)).toEqual([]);
+});
+
 it("records the displayed quote and exact net transfer only after authorization and confirmation", async () => {
   mockGate.mockResolvedValueOnce({ ok: false, outcome: "no_pin" });
   await expect(send()).rejects.toThrow(/PIN/);

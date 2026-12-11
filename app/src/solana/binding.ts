@@ -7,6 +7,7 @@
 // This module has no native or web3.js imports at load, so it runs under jest. The wallet is
 // loaded only inside bindWalletToIdentity on Android.
 import * as SecureStore from "expo-secure-store";
+import { approveSigning } from "../protection/signing";
 import { base64urlnopad } from "@scure/base";
 import {
   didToPublicKey,
@@ -242,6 +243,7 @@ export async function bindWalletToIdentity(
   if (keypairFromSecret(deviceSecretKey).did !== did) {
     throw new Error("The device key does not control the did being bound");
   }
+  await approveSigning("bind your wallet to this device");
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const wallet: typeof import("./wallet") = require("./wallet");
   const conn = connection ?? (await wallet.connectWallet());

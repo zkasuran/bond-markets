@@ -224,3 +224,4 @@ it("shares the refreshed signed receipt into the selected room and opens the top
     type: "token_card", roomId, payload: { address: mint, snapshotAt: fresh.asOf, snapshotPriceUsd: fresh.token.priceUsd },
   });
 });
+jest.mock("@/protection/gate", () => ({ requireAuth: jest.fn(async () => ({ ok: true })) }));

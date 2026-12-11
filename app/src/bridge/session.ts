@@ -4,7 +4,7 @@
 // shortly before it expires and dropped on a 401 so the next call re-authenticates.
 import { base64urlnopad } from "@scure/base";
 import { signBytes } from "../identity/keys";
-import { getStreamingFetch, joinUrl } from "./net";
+import { allowBearer, getStreamingFetch, joinUrl } from "./net";
 
 /** Refresh this long before the server's expiry so a token never lapses mid-request. */
 const REFRESH_MARGIN_MS = 5 * 60 * 1000;
@@ -44,7 +44,7 @@ async function mint(baseUrl: string, signer: SessionSigner): Promise<string | un
     const ch = await f(joinUrl(baseUrl, "session/challenge"), { method: "GET", signal });
     if (!ch.ok) return undefined;
     const { challenge } = (await ch.json()) as { challenge?: unknown };
-    if (signal.aborted || typeof challenge !== "string") return undefined;
+    if (signal.aborted || typeof challenge !== "string" || !challenge || challenge.length > 256) return undefined;
     const signature = base64urlnopad.encode(signBytes(sessionMessage(signer.did, challenge), signer.secretKey));
     const res = await f(joinUrl(baseUrl, "session"), {
       method: "POST",
@@ -54,7 +54,8 @@ async function mint(baseUrl: string, signer: SessionSigner): Promise<string | un
     });
     if (!res.ok) return undefined;
     const body = (await res.json()) as { token?: unknown; expiresAt?: unknown };
-    if (signal.aborted || typeof body.token !== "string" || typeof body.expiresAt !== "number") return undefined;
+    if (signal.aborted || typeof body.token !== "string" || !body.token || body.token.length > 512 ||
+        /\s/.test(body.token) || typeof body.expiresAt !== "number" || !Number.isSafeInteger(body.expiresAt)) return undefined;
     cached = { baseUrl, did: signer.did, token: body.token, expiresAt: body.expiresAt };
     return body.token;
   } finally {
@@ -72,7 +73,7 @@ export async function sessionToken(
   signer: SessionSigner | null,
   now: number = Date.now(),
 ): Promise<string | undefined> {
-  if (!signer) return undefined;
+  if (!signer || !allowBearer(baseUrl)) return undefined;
   if (
     cached &&
     cached.baseUrl === baseUrl &&

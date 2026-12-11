@@ -108,3 +108,4 @@ it("ignores corrupt personal entries on reload and preserves valid order", async
   await storage.setItem(PERSONAL_WATCHLIST_KEY, [null, { address: jup, symbol: " JUP " }, { address: "bad" }, { address: jup }, { address: sol, symbol: "SOL" }]);
   expect(await readPersonalWatchlist(storage)).toEqual([{ address: jup, symbol: "JUP" }, { address: sol, symbol: "SOL" }]);
 });
+jest.mock("@/protection/gate", () => ({ requireAuth: jest.fn(async () => ({ ok: true })) }));

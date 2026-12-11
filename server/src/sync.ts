@@ -255,7 +255,8 @@ function originAllowed(req: IncomingMessage): boolean {
 export function mountSync(server: Server, hooks?: SyncHooks, invites?: RoomInvites): WebSocketServer {
   // maxPayload closes an oversized frame at the library boundary rather than
   // buffering it, so one hostile frame cannot exhaust memory.
-  const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_NODE_BYTES });
+  const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_NODE_BYTES,
+    handleProtocols: (offered) => offered.has("bond.sync.v1") ? "bond.sync.v1" : false });
 
   // A server-level error must never take the process down.
   wss.on("error", (err) => {
@@ -291,11 +292,11 @@ export function mountSync(server: Server, hooks?: SyncHooks, invites?: RoomInvit
         return;
       }
 
-      // Accept a device session or the operator bearer from the Authorization
-      // header or, for browsers that cannot set it on a WebSocket, from ?token=.
-      // A session token is short-lived, so one leaked from an access log expires.
+      // Browser and mobile clients offer the session in the handshake headers. Older
+      // clients can still authenticate with their original URL or Authorization header.
+      const offer = /^bond\.sync\.v1,\s*auth\.([A-Za-z0-9_-]{1,683})$/.exec(req.headers["sec-websocket-protocol"] ?? "");
       const token =
-        bearerFrom(req.headers.authorization) ?? url.searchParams.get("token");
+        bearerFrom(req.headers.authorization) ?? (offer ? Buffer.from(offer[1]!, "base64url").toString("utf8") : url.searchParams.get("token"));
       const principal = authenticate(token);
       if (!principal) {
         reject(socket, 401, "Unauthorized");

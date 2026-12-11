@@ -18,6 +18,7 @@ import searchJson from "../../../../../server/test/contracts/market-search.json"
 import tokenJson from "../../../../../server/test/contracts/market-token.json";
 
 const mockPush = jest.fn();
+jest.mock("@/protection/gate", () => ({ requireAuth: jest.fn(async () => ({ ok: true })) }));
 const mockRoom = "01KBZQPZNP0M27MAP1HP1SK9Q5";
 let mockScheme = "light";
 jest.mock("expo-router", () => ({

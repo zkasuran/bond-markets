@@ -79,6 +79,9 @@ it("renders the lock overlay with the app children still mounted underneath", as
   // and the children were not unmounted to show it (react-test-renderer surfaces both the
   // component node and its host node, so the count is the presence, not a single element).
   expect(root.findAllByProps({ testID: "app-children" }).length).toBeGreaterThan(0);
+  const cover = root.findAllByProps({ importantForAccessibility: "no-hide-descendants", pointerEvents: "none" })[0];
+  expect(cover.props.accessibilityElementsHidden).toBe(true);
+  expect(cover.findAllByProps({ testID: "app-children" }).length).toBeGreaterThan(0);
 
   TestRenderer.act(() => tree!.unmount());
 });

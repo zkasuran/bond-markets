@@ -38,7 +38,8 @@ import type { SyncClient } from "../sync/client";
 import { useSkills } from "../skills/registry";
 import { signBytes } from "../identity/keys";
 import { base64urlnopad } from "@scure/base";
-import { bondGatewayBaseUrl } from "../bridge/net";
+import { bondGatewayBaseUrl, getStreamingFetch } from "../bridge/net";
+import { approveSigning } from "../protection/signing";
 import { invalidateSession, sessionToken } from "../bridge/session";
 import { useWallet } from "../solana/store";
 import type { WalletBinding } from "../solana/binding";
@@ -113,7 +114,7 @@ async function fetchSkillChallenge(): Promise<string | null> {
     const cfg = defaultBondConfig();
     const base = cfg.baseUrl.replace(/\/+$/, "");
     const token = await cfg.getToken?.();
-    const res = await fetch(`${base}/agent/skill-challenge`, {
+    const res = await getStreamingFetch()(`${base}/agent/skill-challenge`, {
       headers: token ? { authorization: `Bearer ${token}` } : {},
     });
     if (!res.ok) return null;
@@ -494,6 +495,8 @@ export const useBond = create<BondState>((set, get) => ({
   postText: async (roomId, parentId, body, mentions, { tokenCard, waitForReplies = true, connectRoom = false } = {}) => {
     const { identity, secretKey, storage } = get();
     if (!identity || !secretKey || !storage) throw new Error("Bond is not ready");
+    if (tokenCard && !isTokenCardPayload(tokenCard)) throw new Error("Refresh the token quote and try again.");
+    await approveSigning("sign this room message");
     const roomNodes = get().nodes[roomId] ?? [];
     const lamport = nextLamport(maxLamport(roomNodes));
     // Agents addressed by chip or by typing @handle / @Name. Folded into the signed node so every
@@ -502,7 +505,6 @@ export const useBond = create<BondState>((set, get) => ({
     const merged = [...new Set([...(mentions ?? []), ...typedMentions(body, roomMembers)])];
     const base = { roomId, parentId, author: identity, lamport };
     const text = { body, mentions: merged.length ? merged : mentions };
-    if (tokenCard && !isTokenCardPayload(tokenCard)) throw new Error("Refresh the token quote and try again.");
     const node = tokenCard
       ? createSignedNode({ ...base, type: "token_card", payload: { ...tokenCard, ...text } }, secretKey)
       : createSignedNode({ ...base, type: "text", payload: text }, secretKey);
@@ -866,12 +868,13 @@ export const useBond = create<BondState>((set, get) => ({
     if (!isWatchPayload(change)) throw new Error("Check the token and try again.");
     const previous = watchWrites.get(roomId) ?? Promise.resolve();
     const write = previous.catch(() => undefined).then(async () => {
-      const { identity, secretKey, storage, rooms, nodes } = get();
+      const { identity, secretKey, storage, rooms } = get();
       if (!identity || !secretKey || !storage) throw new Error("Wait for Bond to finish loading and try again.");
       if (!rooms.some(({ id }) => id === roomId)) throw new Error("Open a room on this device and try again.");
+      await approveSigning("sign this room watchlist change");
       const node = createSignedNode({
         roomId, parentId: null, author: identity, type: "watch", payload: change,
-        lamport: nextLamport(maxLamport(nodes[roomId] ?? [])),
+        lamport: nextLamport(maxLamport(get().nodes[roomId] ?? [])),
       }, secretKey);
       await storage.append(node);
       set((s) => ({ nodes: { ...s.nodes, [roomId]: [...(s.nodes[roomId] ?? []), node] } }));
