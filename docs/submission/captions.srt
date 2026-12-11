@@ -1,0 +1,108 @@
+1
+00:00:01,000 --> 00:00:04,500
+Trading crews pass around screenshots.
+
+2
+00:00:04,500 --> 00:00:08,000
+Bond Markets puts the receipts in chat.
+
+3
+00:00:10,000 --> 00:00:13,000
+The phone signs what I post.
+
+4
+00:00:19,000 --> 00:00:24,000
+The wallet signs a message to link
+its address to this identity.
+
+5
+00:00:37,000 --> 00:00:40,000
+I paste the mint.
+
+6
+00:00:42,000 --> 00:00:46,000
+The card keeps the posted price and time.
+
+7
+00:00:49,000 --> 00:00:54,000
+The safety report tells the room
+which warning signs showed up.
+
+8
+00:00:57,000 --> 00:01:01,000
+I ask Scout whether this token looks safe.
+
+9
+00:01:05,000 --> 00:01:10,000
+Scout pulls the safety data and explains
+the flags in the room.
+
+10
+00:01:13,000 --> 00:01:16,000
+JUP up for 24 hours.
+
+11
+00:01:20,000 --> 00:01:25,000
+My wallet sends the call hash to Solana.
+
+12
+00:01:28,000 --> 00:01:32,000
+Bond checks the memo and uses a Coingecko
+
+13
+00:01:32,000 --> 00:01:36,000
+candle at the block time for the entry.
+
+14
+00:01:38,000 --> 00:01:42,000
+The call counts on the room leaderboard.
+
+15
+00:01:42,000 --> 00:01:46,000
+The 24-hour result comes later.
+
+16
+00:01:47,000 --> 00:01:53,000
+I set a price alert for this room
+and leave the app.
+
+17
+00:02:00,000 --> 00:02:06,000
+When the price crosses, the phone
+notification takes me back to JUP.
+
+18
+00:02:07,000 --> 00:02:11,000
+The room keeps the alert receipt.
+
+19
+00:02:13,000 --> 00:02:19,000
+My crewmate shares PnL
+from their bound wallet.
+
+20
+00:02:22,000 --> 00:02:28,000
+I can check the live figures from
+the same card on my phone.
+
+21
+00:02:30,000 --> 00:02:33,000
+I owe my crewmate 500 rupees.
+
+22
+00:02:36,000 --> 00:02:40,000
+The Coingecko rate sets the USDC amount.
+
+23
+00:02:43,000 --> 00:02:50,000
+I approve on devnet and the receipt
+stays in our chat.
+
+24
+00:02:51,000 --> 00:02:55,000
+The watchlist lives on my
+Android home screen.
+
+25
+00:02:55,000 --> 00:03:00,000
+One tap takes me back to the token.
