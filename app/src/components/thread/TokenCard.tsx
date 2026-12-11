@@ -8,6 +8,7 @@ import { formatCompactUsd, formatMarketTime, formatPriceUsd, priceChangePercent 
 import { useMarketSafety, useMarketToken } from "@/market/hooks";
 import { PoweredByCoingecko } from "@/market/PoweredByCoingecko";
 import { PercentChange, Sparkline } from "@/market/PriceFigures";
+import { TokenLogo } from "@/market/TokenLogo";
 import type { TokenCardPayload } from "@/model/token-card";
 import { useTokens } from "@/theme";
 import { MAX_BODY_CHARS } from "./markdown";
@@ -15,6 +16,7 @@ import { shortMiddle } from "./receipt";
 import { useThreadQuote } from "./ThreadPrices";
 
 const figures = { fontVariant: ["tabular-nums" as const] };
+const NO_HISTORY: readonly string[] = [];
 
 export const TokenCard = memo(function TokenCard({ payload, roomId, nodeId }: {
   payload: TokenCardPayload;
@@ -52,6 +54,7 @@ export const TokenCard = memo(function TokenCard({ payload, roomId, nodeId }: {
           style={({ pressed }) => ({ gap: space[2], opacity: pressed ? 0.8 : 1 })}
         >
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[2], alignItems: "center" }}>
+            <TokenLogo key={token?.imageUrl} imageUrl={token?.imageUrl} symbol={payload.symbol} size={24} />
             <Txt variant="heading" numberOfLines={1} style={{ flexShrink: 1 }}>{payload.symbol}</Txt>
             <Txt variant="mono" muted>{shortMiddle(payload.address)}</Txt>
             {verdict && verdict !== "unknown" ? (
@@ -73,7 +76,7 @@ export const TokenCard = memo(function TokenCard({ payload, roomId, nodeId }: {
             <PercentChange label="24h" value={price?.change24hPct ?? token?.change24hPct ?? null} />
           </View>
           {details.isPending ? <View accessibilityLabel="Loading price history" style={{ height: 32, borderRadius: 4, backgroundColor: c.surfaceAlt }} />
-            : <Sparkline values={token?.spark ?? []} />}
+            : <Sparkline values={token?.spark ?? NO_HISTORY} />}
           <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: space[3], rowGap: space[1] }}>
             {stats.map(([label, value]) => (
               <View key={label}>

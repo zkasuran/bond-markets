@@ -1,5 +1,4 @@
-import { useState } from "react";
-import { Image, View, type DimensionValue } from "react-native";
+import { View, type DimensionValue } from "react-native";
 import { TokenAlertButton } from "@/alerts/AlertSheet";
 import { CallAction } from "@/calls/CallSheet";
 import { Button } from "@/components/ui/Button";
@@ -10,24 +9,12 @@ import { PoweredByCoingecko } from "../PoweredByCoingecko";
 import type { MarketSafetyResponse, MarketToken, MarketTokenResponse } from "../contracts";
 import { formatCompactUsd, formatPriceUsd, formatSignedPercent } from "../format";
 import { useMarketSafety, useMarketToken, useMarketTrades } from "../hooks";
+import { TokenLogo } from "../TokenLogo";
 import { TokenActions } from "./TokenActions";
 import { TokenChart } from "./TokenChart";
 import { figures, quoteTime, TokenDataBlock } from "./TokenDataBlock";
 
 const verdictLabels = { ok: "No flags detected", caution: "Caution", danger: "Danger", unknown: "Unknown" };
-
-function TokenLogo({ token }: { token: MarketToken }) {
-  const { c, radius } = useTokens();
-  const [failed, setFailed] = useState(false);
-  return (
-    <View style={{ width: 48, height: 48, backgroundColor: c.surfaceAlt, borderRadius: radius.md,
-      alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
-      {!failed && token.imageUrl?.startsWith("https://") ? (
-        <Image source={{ uri: token.imageUrl }} style={{ width: 48, height: 48 }} onError={() => setFailed(true)} />
-      ) : <Txt variant="heading" color={c.verified}>{token.symbol?.slice(0, 1).toUpperCase() || "?"}</Txt>}
-    </View>
-  );
-}
 
 function TokenQuote({ quote }: { quote: MarketTokenResponse }) {
   const { c, space } = useTokens();
@@ -36,7 +23,7 @@ function TokenQuote({ quote }: { quote: MarketTokenResponse }) {
   return (
     <View style={{ gap: space[3] }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: space[3] }}>
-        <TokenLogo key={token.imageUrl} token={token} />
+        <TokenLogo key={token.imageUrl} imageUrl={token.imageUrl} symbol={token.symbol} />
         <View style={{ flex: 1, gap: space[1] }}>
           <Txt variant="title" accessibilityRole="header" numberOfLines={2}>{token.name || token.symbol || "Solana token"}</Txt>
           {token.symbol ? <Txt variant="label" muted numberOfLines={1}>{token.symbol}</Txt> : null}

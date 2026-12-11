@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { FlatList, StyleSheet, Text, TextInput } from "react-native";
+import { Image } from "expo-image";
 import { Polyline } from "react-native-svg";
 import RoomScreen from "@/app/room/[roomId]/index";
 import { generateKeypair, publicKeyToSolanaAddress } from "@/identity/keys";
@@ -125,6 +126,7 @@ it.each(["light", "dark"])("renders the signed baseline and live market data in 
   expect(textColor("Since posted +23.45%")).toBe(scheme === "light" ? "#078A5C" : "#3BF0A6");
   expect(textColor("24h -4.67%")).toBe(scheme === "light" ? "#E0294A" : "#FF5C7A");
   expect(tree.root.findByType(Polyline).props.points.split(" ")).toHaveLength(token.token.spark.length);
+  expect(tree.root.findByType(Image).props).toMatchObject({ source: { uri: token.token.imageUrl }, cachePolicy: "memory-disk" });
   expect(tree.root.findAllByProps({ testID: "set-price-alert" }).length).toBeGreaterThan(0);
   await act(async () => tree.root.findAllByProps({ testID: "open-token-card" })[0].props.onPress());
   expect(mockPush).toHaveBeenCalledWith({ pathname: "/token/[address]", params: { address: snapshot.address, roomId: mockRoom, parentId: signed.id } });
