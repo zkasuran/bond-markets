@@ -1,11 +1,11 @@
-import { useMemo } from "react";
-import { queryOptions, useQueries, useQuery } from "@tanstack/react-query";
+import { useCallback, useMemo } from "react";
+import { queryOptions, useQueries, useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { bondGatewayBaseUrl } from "../bridge/net";
 import { useBond } from "../state/store";
 import {
   createMarketClient, MarketClientError, marketUnixSeconds, normalizePriceAddresses, normalizeSearchTerm, type MarketClient,
 } from "./client";
-import { MARKET_SPARK_POINTS, MAX_PRICE_ADDRESSES, type MarketChartTimeframe, type MarketPrice, type MarketScreenPreset } from "./contracts";
+import { MARKET_SPARK_POINTS, MAX_PRICE_ADDRESSES, type MarketChartTimeframe, type MarketPrice, type MarketPricesResponse, type MarketScreenPreset } from "./contracts";
 import { isSolanaAddress } from "./reference";
 
 const PRICE_FRESH_MS = 15_000;
@@ -63,22 +63,28 @@ export interface VisibleMarketQuote {
 /** One poll per visible set, split only at the server's per-request cap. */
 export function useVisibleMarketPrices(addresses: readonly string[]) {
   const session = useMarketSession();
-  const sorted = normalizePriceAddresses(addresses);
-  const batches: string[][] = [];
-  for (let i = 0; i < sorted.length; i += MAX_PRICE_ADDRESSES) batches.push(sorted.slice(i, i + MAX_PRICE_ADDRESSES));
-  const queries = useQueries({ queries: batches.map((batch) => ({
+  const batches = useMemo(() => {
+    const sorted = normalizePriceAddresses(addresses);
+    const slices: string[][] = [];
+    for (let i = 0; i < sorted.length; i += MAX_PRICE_ADDRESSES) slices.push(sorted.slice(i, i + MAX_PRICE_ADDRESSES));
+    return slices;
+  }, [addresses]);
+  // A plain object lets React Query preserve each unchanged quote across batch results.
+  const combine = useCallback((queries: UseQueryResult<MarketPricesResponse>[]) => {
+    const quotes: Partial<Record<string, VisibleMarketQuote>> = {};
+    batches.forEach((batch, i) => {
+      const query = queries[i];
+      const prices = new Map(query.data?.prices.map((price) => [price.address, price]));
+      for (const mint of batch) quotes[mint] = {
+        price: prices.get(mint), asOf: query.data?.asOf, stale: !!query.data?.stale || query.isError,
+        pending: query.isPending, retry: query.refetch,
+      };
+    });
+    return quotes;
+  }, [batches]);
+  return useQueries({ combine, queries: batches.map((batch) => ({
     ...priceOptions(session, batch), refetchInterval: PRICE_FRESH_MS,
   })) });
-  const quotes = new Map<string, VisibleMarketQuote>();
-  batches.forEach((batch, i) => {
-    const query = queries[i];
-    const prices = new Map(query.data?.prices.map((price) => [price.address, price]));
-    for (const mint of batch) quotes.set(mint, {
-      price: prices.get(mint), asOf: query.data?.asOf, stale: !!query.data?.stale || query.isError,
-      pending: query.isPending, retry: query.refetch,
-    });
-  });
-  return quotes;
 }
 
 export function useMarketFiat(currency: string, enabled = true) {

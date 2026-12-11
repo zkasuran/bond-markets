@@ -1,70 +1,83 @@
-import { useCallback, useEffect, useRef, useState, type ReactElement } from "react";
-import { AppState, FlatList, type FlatListInstance, type FlatListProps } from "react-native";
+import { memo, useCallback, useMemo, useRef, useState, type ReactElement } from "react";
+import { FlatList, View, type FlatListInstance, type FlatListProps } from "react-native";
 import Animated, { useReducedMotion } from "react-native-reanimated";
-import { useIsFocused } from "expo-router";
-import { normalizePriceAddresses } from "@/market/client";
-import { useVisibleMarketPrices } from "@/market/hooks";
 import { isType } from "@/model/messages";
 import type { BondNode } from "@/model/node";
 import type { RenderRow } from "@/model/thread";
 import { useTokens } from "@/theme";
 import { enter } from "@/theme/motion";
 import { MessageNode } from "./MessageNode";
+import { ThreadPrices, ThreadQuoteContext } from "./ThreadPrices";
+import { createThreadQuoteStore, setVisibleCards } from "./thread-quotes";
 
 const VIEWABILITY = { itemVisiblePercentThreshold: 1, minimumViewTime: 150 };
+const MESSAGE_ENTER = enter.message();
+const keyExtractor = ({ node }: RenderRow) => node.id;
+
+interface RowActions {
+  onReply: (node: BondNode) => void;
+  onToggleCollapse: (id: string) => void;
+}
+
+const ThreadRow = memo(function ThreadRow({ node, depth, hiddenCount, streaming, animate, onReply, onToggleCollapse }:
+  RenderRow & RowActions & { streaming: boolean; animate: boolean }) {
+  return (
+    <Animated.View entering={animate ? MESSAGE_ENTER : undefined}>
+      <MessageNode row={{ node, depth, hiddenCount }} streaming={streaming} onReply={onReply} onToggleCollapse={onToggleCollapse} />
+    </Animated.View>
+  );
+});
 
 export function ThreadList({ rows, initialIds, streaming, onReply, onToggleCollapse, children }: {
   rows: RenderRow[];
   initialIds: ReadonlySet<string>;
   streaming: Record<string, boolean>;
-  onReply: (node: BondNode) => void;
-  onToggleCollapse: (id: string) => void;
   children: ReactElement;
-}) {
+} & RowActions) {
   const { space } = useTokens();
   const list = useRef<FlatListInstance>(null);
   const reducedMotion = useReducedMotion();
-  const lastScrolled = useRef<string | undefined>(undefined);
-  const [visible, setVisible] = useState<string[]>([]);
-  const focused = useIsFocused();
-  const [appState, setAppState] = useState(AppState.currentState);
-  useEffect(() => {
-    const sub = AppState.addEventListener("change", setAppState);
-    return () => sub.remove();
-  }, []);
-  const quotes = useVisibleMarketPrices(focused && (!appState || appState === "active") ? visible : []);
+  const [store] = useState(createThreadQuoteStore);
+  // Start at the newest message without estimating the height of unmeasured rows.
+  const newestFirst = useMemo(() => [...rows].reverse(), [rows]);
+  const latest = newestFirst[0]?.node.id;
+  const lastScrolled = useRef(latest);
+  const contentStyle = useMemo(() => ({ paddingVertical: space[3], flexGrow: 1, justifyContent: "flex-end" as const }), [space]);
+
   const onViewable = useCallback<NonNullable<FlatListProps<RenderRow>["onViewableItemsChanged"]>>(({ viewableItems }) => {
-    const mints: string[] = [];
+    const visible = new Map<string, string>();
     for (const { item, isViewable } of viewableItems) {
       const { node } = item as RenderRow;
-      if (isViewable && isType(node, "token_card")) mints.push(node.payload.address);
+      if (isViewable && isType(node, "token_card")) visible.set(node.id, node.payload.address);
     }
-    const next = normalizePriceAddresses(mints);
-    setVisible((prev) => prev.length === next.length && prev.every((mint, i) => mint === next[i]) ? prev : next);
-  }, []);
+    setVisibleCards(store, visible);
+  }, [store]);
+  const onContentSizeChange = useCallback(() => {
+    if (latest && latest !== lastScrolled.current) list.current?.scrollToOffset({ offset: 0, animated: !reducedMotion });
+    lastScrolled.current = latest;
+  }, [latest, reducedMotion]);
+  const renderItem = useCallback<NonNullable<FlatListProps<RenderRow>["renderItem"]>>(({ item }) => (
+    <ThreadRow {...item} streaming={!!streaming[item.node.id]} animate={!initialIds.has(item.node.id)}
+      onReply={onReply} onToggleCollapse={onToggleCollapse} />
+  ), [streaming, initialIds, onReply, onToggleCollapse]);
 
   return (
-    <FlatList
-      ref={list}
-      data={rows}
-      keyExtractor={(row) => row.node.id}
-      keyboardShouldPersistTaps="handled"
-      contentContainerStyle={{ paddingVertical: space[3], flexGrow: 1 }}
-      ListEmptyComponent={children}
-      onViewableItemsChanged={onViewable}
-      viewabilityConfig={VIEWABILITY}
-      onContentSizeChange={() => {
-        // A quote or chart arriving must not pull someone away from the card they are reading.
-        const last = rows.at(-1)?.node.id;
-        if (last && (last !== lastScrolled.current || streaming[last])) list.current?.scrollToEnd({ animated: !reducedMotion });
-        lastScrolled.current = last;
-      }}
-      renderItem={({ item: row }) => (
-        <Animated.View entering={initialIds.has(row.node.id) ? undefined : enter.message()}>
-          <MessageNode row={row} streaming={!!streaming[row.node.id]} onReply={onReply} onToggleCollapse={onToggleCollapse}
-            tokenQuote={isType(row.node, "token_card") ? quotes.get(row.node.payload.address) : undefined} />
-        </Animated.View>
-      )}
-    />
+    <ThreadQuoteContext.Provider value={store}>
+      <ThreadPrices store={store} />
+      <FlatList
+        ref={list}
+        data={newestFirst}
+        inverted
+        windowSize={9}
+        keyExtractor={keyExtractor}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={contentStyle}
+        ListEmptyComponent={<View style={{ flex: 1 }}>{children}</View>}
+        onViewableItemsChanged={onViewable}
+        viewabilityConfig={VIEWABILITY}
+        onContentSizeChange={onContentSizeChange}
+        renderItem={renderItem}
+      />
+    </ThreadQuoteContext.Provider>
   );
 }

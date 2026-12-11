@@ -4,11 +4,14 @@ import { FlatList, StyleSheet, Text, TextInput } from "react-native";
 import { Polyline } from "react-native-svg";
 import RoomScreen from "@/app/room/[roomId]/index";
 import { generateKeypair, publicKeyToSolanaAddress } from "@/identity/keys";
+import * as signing from "@/identity/sign";
 import { signNode, verifyNode } from "@/identity/sign";
 import * as market from "@/market/client";
 import { readMarketPrices, readMarketSafety, readMarketSearch, readMarketToken } from "@/market/contracts";
+import * as marketFormat from "@/market/format";
 import { isType } from "@/model/messages";
 import type { BondNode } from "@/model/node";
+import type { RenderRow } from "@/model/thread";
 import { tokenCardSnapshot } from "@/model/token-card";
 import { useBond } from "@/state/store";
 import { MemoryStorage } from "@/store/memory";
@@ -151,9 +154,76 @@ it("prices 20 visible cards in one request and changes the batch when the viewpo
   expect(fake.prices).not.toHaveBeenCalled();
   await showRows(mints.map((_, i) => i));
   expect(fake.prices.mock.calls.map(([batch]) => batch)).toEqual([[...mints].sort()]);
-  await showRows([19, 1, 1]);
-  await showRows([1, 19]);
+  await showRows([0, 18, 18]);
+  await showRows([18, 0]);
   expect(fake.prices.mock.calls.map(([batch]) => batch)).toEqual([[...mints].sort(), [mints[1], mints[19]].sort()]);
+});
+
+it("updates only visible cards in a 500-node busy room", async () => {
+  const fake = fakeMarket();
+  const sharedMint = snapshot.address;
+  const nodes = Array.from({ length: 500 }, (_, index): BondNode => {
+    const slot = index % 55;
+    const id = `message-${index}`;
+    if (slot >= 5) {
+      return { ...card(sharedMint, index), id, type: "text", payload: { body: "Market chat" } };
+    }
+    const mint = slot === 2 ? publicKeyToSolanaAddress(new Uint8Array(32).fill(3)) : sharedMint;
+    return { ...card(mint, index), id, payload: { ...snapshot, address: mint, snapshotPriceUsd: String(index + 1) } };
+  });
+  const formats = jest.spyOn(marketFormat, "formatPriceUsd");
+  const verifies = jest.spyOn(signing, "verifyNode");
+  const started = performance.now();
+  await openRoom(nodes);
+  const list = tree.root.findByType(FlatList);
+  const rows: RenderRow[] = list.props.data;
+  const mountedCards = tree.root.findAllByProps({ testID: "open-token-card", accessibilityRole: "link" });
+  expect(rows).toHaveLength(500);
+  expect(rows.filter(({ node }) => node.type === "token_card")).toHaveLength(50);
+  expect(list.props.inverted).toBe(true);
+  expect(rows[0].node.id).toBe("message-499");
+  expect(mountedCards.length).toBeGreaterThanOrEqual(5);
+  expect(verifies.mock.calls.length).toBeLessThan(50);
+  expect(fake.prices).not.toHaveBeenCalled();
+
+  // Two visible receipts for the same mint and a third for a different mint.
+  // The buffered rows include more receipts for the first mint.
+  const visible = [0, 1, 2];
+  const visiblePostedPrices = visible.map((i) => String(rows[i].node.lamport));
+  const allPostedPrices = new Set(nodes.filter((node) => node.type === "token_card").map((node) => String(node.lamport)));
+  const renders = () => formats.mock.calls.map(([price]) => price)
+    .filter((price): price is string => typeof price === "string" && allPostedPrices.has(price)).sort();
+  const renderedPrices = (price: string) => tree.root.findAllByType(Text).filter((n) => n.props.children === price).length;
+  await showRows(visible);
+  await until(() => renderedPrices("$0.00001235") === visible.length
+    && renderedPrices("Safety: caution") === visible.length
+    && tree.root.findAllByType(Polyline).length === visible.length);
+  expect(fake.prices.mock.calls).toHaveLength(1);
+  expect(fake.prices.mock.calls[0][0]).toHaveLength(2);
+  expect(performance.now() - started).toBeLessThan(15_000);
+
+  async function tick(priceFor: (address: string) => string) {
+    formats.mockClear();
+    verifies.mockClear();
+    fake.prices.mockImplementationOnce(async (mints) => ({ ...prices, prices: mints.map((address) => ({
+      ...prices.prices[1], address, priceUsd: priceFor(address),
+    })) }));
+    await act(async () => {
+      await client.refetchQueries({ type: "active", predicate: ({ queryKey }) => queryKey[3] === "prices" });
+    });
+  }
+
+  await tick(() => "0.5");
+  await until(() => renderedPrices("$0.50") >= visible.length);
+  expect(renders()).toEqual(visiblePostedPrices.sort());
+  expect(verifies).not.toHaveBeenCalled();
+  expect(renderedPrices("$0.50")).toBe(visible.length);
+
+  await tick((address) => address === sharedMint ? "0.75" : "0.5");
+  await until(() => renderedPrices("$0.75") >= 2);
+  expect(renders()).toEqual([String(rows[0].node.lamport), String(rows[1].node.lamport)].sort());
+  expect(verifies).not.toHaveBeenCalled();
+  expect(fake.prices.mock.calls).toHaveLength(3);
 });
 
 it.each(["symbol", "pool", "mint"])("posts a %s reference through the composer with the quote at send time", async (kind) => {

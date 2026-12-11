@@ -1,27 +1,29 @@
+import { memo } from "react";
 import { Pressable, View } from "react-native";
 import { useRouter } from "expo-router";
 import { TokenAlertButton } from "@/alerts/AlertSheet";
 import { CallAction } from "@/calls/CallSheet";
 import { Txt } from "@/components/ui/Text";
 import { formatCompactUsd, formatMarketTime, formatPriceUsd, priceChangePercent } from "@/market/format";
-import { useMarketSafety, useMarketToken, type VisibleMarketQuote } from "@/market/hooks";
+import { useMarketSafety, useMarketToken } from "@/market/hooks";
 import { PoweredByCoingecko } from "@/market/PoweredByCoingecko";
 import { PercentChange, Sparkline } from "@/market/PriceFigures";
 import type { TokenCardPayload } from "@/model/token-card";
 import { useTokens } from "@/theme";
 import { MAX_BODY_CHARS } from "./markdown";
 import { shortMiddle } from "./receipt";
+import { useThreadQuote } from "./ThreadPrices";
 
 const figures = { fontVariant: ["tabular-nums" as const] };
 
-export function TokenCard({ payload, quote, roomId, nodeId }: {
+export const TokenCard = memo(function TokenCard({ payload, roomId, nodeId }: {
   payload: TokenCardPayload;
-  quote?: VisibleMarketQuote;
   roomId?: string;
   nodeId?: string;
 }) {
   const { c, space, radius } = useTokens();
   const router = useRouter();
+  const quote = useThreadQuote(nodeId, payload.address);
   // Buffered list rows still display their receipt but only visible mints fetch detail.
   const address = quote ? payload.address : null;
   const details = useMarketToken(address, !!quote);
@@ -99,4 +101,4 @@ export function TokenCard({ payload, quote, roomId, nodeId }: {
       </View>
     </View>
   );
-}
+});
