@@ -3,6 +3,7 @@
 // downstream agents can rely on them. See docs/DESIGN.md sec 3.
 import type { BondNode, MessageType } from "./node";
 import { isTokenCardPayload, type TokenCardPayload } from "./token-card";
+import { isAlertPayload, type AlertPayload } from "./alert";
 
 /** Prose from a human or agent. Markdown allowed. */
 export interface TextPayload {
@@ -138,6 +139,7 @@ export interface PayloadMap {
   receipt: ReceiptPayload;
   card: CardPayload;
   token_card: TokenCardPayload;
+  alert: AlertPayload;
   handoff: HandoffPayload;
   status: StatusPayload;
   payment: PaymentPayload;
@@ -185,6 +187,8 @@ export function isValidPayload(type: MessageType, payload: unknown): boolean {
       return typeof p.variant === "string";
     case "token_card":
       return isTokenCardPayload(payload);
+    case "alert":
+      return isAlertPayload(payload);
     case "handoff":
       return typeof p.fromAgent === "string" && typeof p.toAgent === "string";
     case "status":
