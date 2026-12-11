@@ -72,6 +72,10 @@ function count(value: unknown): number {
   return n;
 }
 
+function readHolderCount(value: unknown): number | null {
+  return value == null ? null : count(value);
+}
+
 function boolean(value: unknown): boolean {
   if (typeof value !== "boolean") throw new InvalidMarketResponse();
   return value;
@@ -122,6 +126,7 @@ const readToken = object({
   ...stats,
   fdvUsd: nullableDecimal,
   marketCapUsd: nullableDecimal,
+  holderCount: readHolderCount,
   topPool: nullable(object(poolFields)),
   gtScore: nullableNumber,
   spark: array(decimal, MARKET_SPARK_POINTS),

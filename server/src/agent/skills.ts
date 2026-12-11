@@ -314,7 +314,7 @@ function claimMessageBytes(id: string, txSignature: string, buyer: string, chall
 
 /** Verify the one-time binding ties `expectedDid` to `expectedWallet`: both the wallet and the
  *  did signed the same binding message, the context tag matches and the window is open. */
-function verifyWalletBinding(
+export function verifyWalletBinding(
   b: WalletBinding,
   expectedDid: string,
   expectedWallet: string,
@@ -373,9 +373,14 @@ function sanitizeProof(raw: unknown): ClaimProof | undefined {
   const challenge = boundedStr(r.challenge);
   const did = boundedStr(r.did, 128);
   const didSig = boundedStr(r.didSig, 128);
-  const b = r.binding;
-  if (!challenge || !did || !didSig || !b || typeof b !== "object") return undefined;
-  const bb = b as Record<string, unknown>;
+  const binding = parseWalletBinding(r.binding);
+  if (!challenge || !did || !didSig || !binding) return undefined;
+  return { challenge, did, didSig, binding };
+}
+
+export function parseWalletBinding(raw: unknown): WalletBinding | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const bb = raw as Record<string, unknown>;
   const bindingDid = boundedStr(bb.did, 128);
   const walletAddress = boundedStr(bb.walletAddress, 64);
   const nonce = boundedStr(bb.nonce, 128);
@@ -399,12 +404,7 @@ function sanitizeProof(raw: unknown): ClaimProof | undefined {
   ) {
     return undefined;
   }
-  return {
-    challenge,
-    did,
-    didSig,
-    binding: { did: bindingDid, walletAddress, nonce, context, version, issuedAt, expiresAt, walletSignature, didSignature },
-  };
+  return { did: bindingDid, walletAddress, nonce, context, version, issuedAt, expiresAt, walletSignature, didSignature };
 }
 
 /** Keep only well-formed claims for known skills, deduped, capped. A claim must carry a

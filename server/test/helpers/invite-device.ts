@@ -9,5 +9,5 @@ export function inviteDevice() {
   const challenge = issueSessionChallenge();
   const signature = sign(null, sessionMessageBytes(did, challenge), privateKey).toString("base64url");
   const session = issueSession({ did, challenge, signature })!;
-  return { did, headers: { authorization: `Bearer ${session.token}` } };
+  return { did, headers: { authorization: `Bearer ${session.token}` }, signBytes: (bytes: Uint8Array) => sign(null, bytes, privateKey).toString("base64url") };
 }

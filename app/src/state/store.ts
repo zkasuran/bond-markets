@@ -44,9 +44,9 @@ import { bondGatewayBaseUrl, getStreamingFetch, isBondBridge } from "../bridge/n
 import { approveSigning } from "../protection/signing";
 import { invalidateSession, sessionToken } from "../bridge/session";
 import { useWallet } from "../solana/store";
-import type { WalletBinding } from "../solana/binding";
+import { loadBinding, type WalletBinding } from "../solana/binding";
 import { readPnlToShare } from "../market/pnl/share";
-import { acceptInvite, createInvite, type IssuedInvite } from "../rooms/invite-api";
+import { acceptInvite, createInvite, registerSkrRoom, type IssuedInvite } from "../rooms/invite-api";
 import type { RoomInviteLink } from "../rooms/invite-links";
 import { mergeInviteRoster } from "../rooms/invite-roster";
 import { isWatchPayload, type WatchedToken, type WatchPayload } from "../model/watch";
@@ -195,6 +195,7 @@ export interface Room {
   id: string;
   title: string;
   createdAt: string;
+  skrOnly?: true;
 }
 
 export interface Bridge {
@@ -250,7 +251,7 @@ export interface BondState {
 
   init: () => Promise<void>;
   completeOnboarding: () => Promise<void>;
-  createRoom: (title: string) => Promise<Room>;
+  createRoom: (title: string, options?: { skrOnly?: boolean }) => Promise<Room>;
   inviteToRoom: (roomId: string, maxUses: number) => Promise<IssuedInvite>;
   joinRoom: (link: RoomInviteLink) => Promise<Room>;
   postText: (
@@ -439,14 +440,16 @@ export const useBond = create<BondState>((set, get) => ({
       void get().connectBridge(sb.kind, sb.config, sb.displayName);
     }
   },
-  createRoom: async (title) => {
+  createRoom: async (title, { skrOnly = false } = {}) => {
     const { identity, storage } = get();
     if (!identity || !storage) throw new Error("Bond is not ready");
     const room: Room = {
       id: ulid(),
       title: title.trim() || "New room",
       createdAt: new Date().toISOString(),
+      ...(skrOnly ? { skrOnly: true } : {}),
     };
+    if (room.skrOnly) await registerSkrRoom(defaultBondConfig(), room);
     const mem = [selfMembership(identity), ...defaultAgentMemberships()];
     set((s) => ({
       rooms: [room, ...s.rooms],
@@ -464,13 +467,15 @@ export const useBond = create<BondState>((set, get) => ({
     if (!room || !identity || !members[roomId]?.some((m) => m.did === identity.did && m.role === "owner")) {
       throw new Error("Only the room owner can share an invite.");
     }
-    return createInvite(defaultBondConfig(), room, maxUses);
+    const binding = await loadBinding(identity.did).catch(() => null);
+    return createInvite(defaultBondConfig(), room, maxUses, binding);
   },
 
   joinRoom: async (link) => {
     const { identity, storage } = get();
     if (!identity || !storage) throw new Error("Wait for your device identity and try again.");
-    const { room, ownerDid } = await acceptInvite(defaultBondConfig(), link);
+    const binding = await loadBinding(identity.did).catch(() => null);
+    const { room, ownerDid } = await acceptInvite(defaultBondConfig(), link, binding);
     const self = selfMembership(identity);
     const roster: Membership[] = [self, ...defaultAgentMemberships()];
     if (ownerDid !== self.did) {
