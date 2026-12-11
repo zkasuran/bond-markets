@@ -36,38 +36,51 @@ function readScoredCall(value: unknown) {
 
 const readBoard = field.object({ room: field.text, leaderboard: field.array(readCaller, MAX_ROOM_CALLS) });
 const readHistory = field.object({ room: field.text, calls: field.array(readScoredCall, MAX_ROOM_CALLS) });
-export type RankedCaller = ReturnType<typeof readCaller>;
+type RankedCaller = ReturnType<typeof readCaller>;
 export type ScoredCall = ReturnType<typeof readScoredCall>;
+export type CallerHistory = RankedCaller & { key: string; history: ScoredCall[] };
 
 /** A wallet and a Seeker mint are distinct ranking identities even if their addresses coincide. */
-export function callerKey(wallet: string, sgtMint: string | null) {
+function callerKey(wallet: string, sgtMint: string | null) {
   return sgtMint ? `seeker:${sgtMint}` : `wallet:${wallet}`;
+}
+
+function joinHistory(board: RankedCaller[], calls: ScoredCall[]): CallerHistory[] | null {
+  const callers: CallerHistory[] = board.map((row) => ({ ...row, key: callerKey(row.wallet, row.sgtMint), history: [] }));
+  const groups = new Map(callers.map((row) => [row.key, row]));
+  const mintByWallet = new Map<string, string>();
+  for (const { wallet, sgtMint, calls: total } of callers) {
+    if (!sgtMint) continue;
+    const attached = calls.filter((r) => r.sgtMint === sgtMint);
+    // A wallet can attest another mint later. Only a rank that counts untagged calls can inherit them.
+    if (attached.length < total) {
+      mintByWallet.set(wallet, sgtMint);
+      for (const row of attached) mintByWallet.set(row.call.caller, sgtMint);
+    }
+  }
+  for (const row of calls) {
+    const wallet = row.call.caller;
+    const group = groups.get(callerKey(wallet, row.sgtMint ?? mintByWallet.get(wallet) ?? null));
+    if (!group) return null;
+    group.history.push(row);
+  }
+  const matchesRanks = callers.every((row) => row.calls === row.history.length &&
+    row.resolved === row.history.filter((r) => r.status === "resolved").length);
+  return matchesRanks ? callers : null;
 }
 
 export async function loadRoomCalls(room: string, signer: SessionSigner, signal?: AbortSignal, baseUrl?: string) {
   const reader = createBondReader({ signer, baseUrl });
   const query = `?room=${encodeURIComponent(room)}`;
-  const [board, history] = await Promise.all([
-    reader.get(`calls/leaderboard${query}`, readBoard, signal),
-    reader.get(`calls${query}`, readHistory, signal),
-  ]);
-  if (board.room !== room || history.room !== room || history.calls.some((r) => r.call.room !== room)) throw new InvalidMarketResponse();
-
-  // The server credits earlier receipts from the same wallet to its attested Seeker.
-  const mintByWallet = new Map<string, string>();
-  for (const row of history.calls) if (row.sgtMint) mintByWallet.set(row.call.caller, row.sgtMint);
-  for (const row of board.leaderboard) if (row.sgtMint) mintByWallet.set(row.wallet, row.sgtMint);
-  const groups = new Map<string, ScoredCall[]>();
-  for (const row of history.calls) {
-    const key = callerKey(row.call.caller, row.sgtMint ?? mintByWallet.get(row.call.caller) ?? null);
-    const group = groups.get(key);
-    if (group) group.push(row);
-    else groups.set(key, [row]);
+  // A call can land or settle between the two GETs. Retry once and publish only a matching pair.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const [board, history] = await Promise.all([
+      reader.get(`calls/leaderboard${query}`, readBoard, signal),
+      reader.get(`calls${query}`, readHistory, signal),
+    ]);
+    if (board.room !== room || history.room !== room || history.calls.some((r) => r.call.room !== room)) throw new InvalidMarketResponse();
+    const rows = joinHistory(board.leaderboard, history.calls);
+    if (rows) return rows;
   }
-  return board.leaderboard.map((caller) => {
-    const key = callerKey(caller.wallet, caller.sgtMint);
-    return { ...caller, key, history: groups.get(key) ?? [] };
-  });
+  throw new InvalidMarketResponse();
 }
-
-export type CallerHistory = Awaited<ReturnType<typeof loadRoomCalls>>[number];

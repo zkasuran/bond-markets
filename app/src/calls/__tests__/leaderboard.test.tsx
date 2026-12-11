@@ -188,3 +188,12 @@ it("uses the matching signed room call for a token symbol and a member missing f
   expect(texts()).not.toContain("Rin");
   expect(texts()).not.toContain("Wrong token");
 });
+
+it("reads again when a new call lands between the ranking and history reads", async () => {
+  boardReply.mockResolvedValueOnce(Response.json({ ...board, leaderboard: [trader] }));
+  await render();
+  await waitFor("@scout");
+  expect(boardReply).toHaveBeenCalledTimes(2);
+  expect(historyReply).toHaveBeenCalledTimes(2);
+  expect(texts()).toContain("Mira");
+});
