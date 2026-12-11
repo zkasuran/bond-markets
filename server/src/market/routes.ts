@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { MarketError, type MarketErrorCode } from "./client.js";
 import { createMarketService, getMarketService, MAX_PRICE_ADDRESSES, type MarketServiceOptions } from "./service.js";
+import { registerMarketStream, type MarketStreamRouteOptions } from "./stream-routes.js";
 
 const statusCodes: Record<MarketErrorCode, number> = {
   rate_limited: 429,
@@ -10,8 +11,12 @@ const statusCodes: Record<MarketErrorCode, number> = {
   timeout: 504,
 };
 
+export interface MarketRoutesOptions extends MarketServiceOptions {
+  stream?: MarketStreamRouteOptions;
+}
+
 /** Register under Bond's secured /v1 plugin. */
-export async function marketRoutes(app: FastifyInstance, options: MarketServiceOptions): Promise<void> {
+export async function marketRoutes(app: FastifyInstance, options: MarketRoutesOptions): Promise<void> {
   const market = options.client || options.now ? createMarketService(options) : getMarketService();
 
   app.setErrorHandler((err, _request, reply) => {
@@ -36,4 +41,6 @@ export async function marketRoutes(app: FastifyInstance, options: MarketServiceO
   app.get<{ Params: { address: string } }>("/v1/market/token/:address/safety", async (request) => {
     return market.safety(request.params.address);
   });
+
+  registerMarketStream(app, market.prices, options.stream);
 }

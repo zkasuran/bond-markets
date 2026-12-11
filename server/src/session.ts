@@ -99,6 +99,10 @@ export function verifySessionToken(token: string | null, now: number = Date.now(
 
 export type Principal = { kind: "operator" } | { kind: "device"; did: string };
 
+export function bearerFrom(header?: string): string | null {
+  return /^Bearer\s+(.+)$/i.exec(header ?? "")?.[1] ?? null;
+}
+
 /** Who a presented credential belongs to: the operator bearer, a device session, or nobody. */
 export function authenticate(presented: string | null, now: number = Date.now()): Principal | null {
   if (presented == null) return null;
