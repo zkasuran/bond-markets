@@ -203,14 +203,23 @@ export async function signAndSendTransaction(
   }
   requireConnection();
   const transact = loadTransact();
-  return transact(async (wallet) => {
-    await reauthorizeOrAuthorize(wallet, ctx.authToken, feePayer, ctx.chain);
-    requireConnection();
-    const signatures = await wallet.signAndSendTransactions({
-      transactions: [tx],
-      minContextSlot: ctx.minContextSlot,
+  let signature: string | undefined;
+  try {
+    return await transact(async (wallet) => {
+      await reauthorizeOrAuthorize(wallet, ctx.authToken, feePayer, ctx.chain);
+      requireConnection();
+      const signatures = await wallet.signAndSendTransactions({
+        transactions: [tx],
+        minContextSlot: ctx.minContextSlot,
+      });
+      if (!signatures[0]) throw new Error("Wallet did not return a transaction signature");
+      signature = signatures[0];
+      return signature;
     });
-    if (!signatures[0]) throw new Error("Wallet did not return a transaction signature");
-    return signatures[0];
-  });
+  } catch (error) {
+    // The adapter awaits session teardown after the wallet returns. A teardown failure
+    // must not lose a signature that the caller needs to check before sending again.
+    if (signature) return signature;
+    throw error;
+  }
 }

@@ -31,7 +31,7 @@ export function walletIssueMessage(error: unknown): string | undefined {
   if (walletErrorCode(error) === "ERROR_WALLET_NOT_FOUND") {
     return "No Solana wallet found. Install a Mobile Wallet Adapter wallet then connect it in Bond.";
   }
-  if (isAuthTokenInvalidError(error)) return "Wallet authorization failed. Reconnect in the Wallet tab then try again.";
+  if (walletErrorCode(error) === -1) return "Wallet authorization failed. Reconnect in the Wallet tab then try again.";
 }
 
 export function paymentWalletMessage(error: unknown): string {

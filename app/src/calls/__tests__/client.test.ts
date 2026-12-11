@@ -3,7 +3,10 @@ import { setFetchImpl } from "../../bridge/net";
 import { invalidateSession } from "../../bridge/session";
 import { generateKeypair } from "../../identity/keys";
 import type { CallNodePayload } from "../../model/call";
+import { isOffline } from "../../utils/network-state";
 import { verifyCall } from "../client";
+
+jest.mock("../../utils/network-state", () => ({ isOffline: jest.fn(() => false) }));
 
 const gateway = "https://bond.example/v1";
 const { call, cluster, signature } = receipt;
@@ -28,6 +31,7 @@ function fakeGateway(reply: (attempt: number) => Response) {
 afterEach(() => {
   invalidateSession();
   setFetchImpl(null);
+  jest.mocked(isOffline).mockReturnValue(false);
 });
 
 it("posts only the call anchor, renews a rejected session and uses the block-time price", async () => {
@@ -55,5 +59,16 @@ it("rejects a terminal memo mismatch and keeps service failures pending", async 
     ? Response.json({ error: "wrong_memo" }, { status: 422 })
     : Response.json({ error: "rpc_unavailable" }, { status: 503 }));
   await expect(verify()).resolves.toEqual({ status: "rejected", message: "The memo does not match this call." });
-  await expect(verify()).rejects.toThrow("Try checking again.");
+  await expect(verify()).rejects.toMatchObject({ message: expect.stringContaining("Solana could not check the call"), retryAfterMs: 2_000 });
+});
+
+it("keeps a submitted call pending when the phone is offline or entry prices are rate limited", async () => {
+  const reply = jest.fn(() => Response.json({ error: "rate_limited" }, { status: 429 }));
+  const verify = fakeGateway(reply);
+  jest.mocked(isOffline).mockReturnValue(true);
+  await expect(verify()).rejects.toMatchObject({ message: expect.stringContaining("airplane mode"), retryAfterMs: 0 });
+  expect(reply).not.toHaveBeenCalled();
+  jest.mocked(isOffline).mockReturnValue(false);
+  await expect(verify()).rejects.toMatchObject({ message: expect.stringContaining("rate limited"), retryAfterMs: 0 });
+  expect(reply).toHaveBeenCalledTimes(1);
 });
