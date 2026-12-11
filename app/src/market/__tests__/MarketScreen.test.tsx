@@ -24,11 +24,20 @@ import { roomWatchlist } from "../room-watchlist";
 
 const mockPush = jest.fn();
 const mockNavigate = jest.fn();
+let mockOffline = false;
+let mockNetworkChange: (() => void) | undefined;
 jest.mock("expo-router", () => ({ useIsFocused: () => true, useRouter: () => ({ push: mockPush, navigate: mockNavigate }) }));
 jest.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
 jest.mock("@react-native-async-storage/async-storage", () =>
   require("@react-native-async-storage/async-storage/jest/async-storage-mock"));
 jest.mock("react-native-safe-area-context", () => require("react-native-safe-area-context/jest/mock").default);
+jest.mock("@/utils/network-state", () => ({
+  isOffline: () => mockOffline,
+  onNetworkChange: (listener: () => void) => {
+    mockNetworkChange = listener;
+    return () => { mockNetworkChange = undefined; };
+  },
+}));
 
 const jup = token.token.address;
 const bonk = prices.prices[0].address;
@@ -52,6 +61,7 @@ beforeEach(() => {
   environmentManager.setIsServer(() => false);
   mockPush.mockClear();
   mockNavigate.mockClear();
+  mockOffline = false;
   requests = [];
   streamAvailable = false;
   cachedQuotes = false;
@@ -296,4 +306,49 @@ it("shows live stream prices, polls on disconnect and aborts a retried connectio
   await advance(1);
   expect(cancelled).toHaveBeenCalledTimes(1);
   expect(streamResponse.body?.locked).toBe(false);
+});
+
+it("keeps each streamed price and its timestamp until that token gets a new quote after reconnecting", async () => {
+  streamAvailable = true;
+  useBond.setState({ personalWatchlist: [{ address: jup, symbol: "JUP" }, { address: bonk, symbol: "BONK" }] });
+  await render();
+  const previousBonk = { address: bonk, priceUsd: "0.42", at: "2026-12-11T12:31:00.000Z" };
+  const cachedBonkTime = `Cached as of ${formatMarketTime(previousBonk.at)}`;
+  function tick(quote: typeof stream) {
+    streamBody.enqueue(new TextEncoder().encode(`event: price\ndata: ${JSON.stringify(quote)}\n\n`));
+  }
+  tick(stream);
+  tick(previousBonk);
+  await advance(20);
+  expect(text()).toContain(formatPriceUsd(previousBonk.priceUsd));
+  expect(text()).not.toContain(cachedBonkTime);
+
+  const previousStream = streamSignal;
+  const readsBeforeOffline = requests.length;
+  mockOffline = true;
+  await act(async () => mockNetworkChange?.());
+  await advance(16_000);
+  expect(previousStream?.aborted).toBe(true);
+  expect(requests).toHaveLength(readsBeforeOffline);
+  expect(text()).toContain(cachedBonkTime);
+
+  mockOffline = false;
+  await act(async () => mockNetworkChange?.());
+  await advance(20);
+  expect(streamSignal).not.toBe(previousStream);
+  tick({ ...stream, priceUsd: "0.45", at: "2026-12-11T12:32:00.000Z" });
+  await advance(20);
+  expect(text()).toContain(formatPriceUsd("0.45"));
+  expect(text()).toContain(formatPriceUsd(previousBonk.priceUsd));
+  expect(text()).toContain(cachedBonkTime);
+
+  tick({ ...previousBonk, priceUsd: "0.41", at: stream.at });
+  await advance(20);
+  expect(text()).toContain(formatPriceUsd(previousBonk.priceUsd));
+  expect(text()).toContain(cachedBonkTime);
+
+  tick({ ...previousBonk, priceUsd: "0.43", at: "2026-12-11T12:33:00.000Z" });
+  await advance(20);
+  expect(text()).toContain(formatPriceUsd("0.43"));
+  expect(text()).not.toContain(cachedBonkTime);
 });

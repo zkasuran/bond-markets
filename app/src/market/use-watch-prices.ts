@@ -44,8 +44,17 @@ export function useWatchPrices(addresses: readonly string[], visible: boolean) {
     let freshness: ReturnType<typeof setTimeout> | undefined;
     const publish = (current: boolean) => {
       const snapshot = new Map(ticks);
-      setFeed((previous) => ({ client, key, current,
-        ticks: snapshot.size === 0 && previous?.client === client && previous.key === key ? previous.ticks : snapshot }));
+      setFeed((previous) => {
+        // A reconnect can fill one mint at a time or replay a quote older than the one we kept.
+        const latest = new Map(previous?.client === client && previous.key === key ? previous.ticks : undefined);
+        let upToDate = current;
+        for (const [mint, tick] of snapshot) {
+          const cached = latest.get(mint);
+          if (cached && cached.event.at > tick.event.at) upToDate = false;
+          else latest.set(mint, tick);
+        }
+        return { client, key, ticks: latest, current: upToDate };
+      });
     };
 
     function markFreshness() {
