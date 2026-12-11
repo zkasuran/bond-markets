@@ -32,4 +32,8 @@ export async function marketRoutes(app: FastifyInstance, options: MarketServiceO
   app.get<{ Querystring: { q?: unknown } }>("/v1/market/search", async (request) => {
     return market.search(request.query.q);
   });
+
+  app.get<{ Params: { address: string } }>("/v1/market/token/:address/safety", async (request) => {
+    return market.safety(request.params.address);
+  });
 }

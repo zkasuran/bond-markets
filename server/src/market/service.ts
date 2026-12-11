@@ -1,5 +1,7 @@
 import { MarketCache } from "./cache.js";
 import { getCoingeckoClient, MarketError, type CoingeckoClient } from "./client.js";
+import { mapSafety, SAFETY_HOLDER_LIMIT } from "./safety-data.js";
+import type { MarketSafety, MarketSafetyResponse } from "./safety.js";
 import { isSolanaMint, mapExactToken, mapPrices, mapSearch, mapToken, marketResponse } from "./shape.js";
 import type {
   MarketPrice,
@@ -14,6 +16,7 @@ const SOLANA_PATH = "/onchain/networks/solana";
 const SIMPLE_PRICE_PATH = "/onchain/simple/networks/solana/token_price";
 const PRICES_TTL_MS = 15_000;
 const TOKEN_TTL_MS = 30_000;
+const SAFETY_TTL_MS = 60_000;
 const SEARCH_TTL_MS = 60_000;
 const MAX_SEARCH_LENGTH = 100;
 export const MAX_PRICE_ADDRESSES = 30;
@@ -35,6 +38,7 @@ async function optionalResource<T>(load: Promise<T>): Promise<T | null> {
 export function createMarketService({ client = getCoingeckoClient(), now = Date.now }: MarketServiceOptions = {}) {
   const pricesCache = new MarketCache<{ prices: MarketPrice[] }>({ now });
   const tokenCache = new MarketCache<{ token: MarketToken }>({ now });
+  const safetyCache = new MarketCache<MarketSafety>({ now });
   const searchCache = new MarketCache<{ results: MarketSearchResult[] }>({ now });
 
   function tokenData(address: string): Promise<unknown> {
@@ -76,6 +80,20 @@ export function createMarketService({ client = getCoingeckoClient(), now = Date.
           if (quote && !quote.stale) token.change24hPct = quote.prices[0]?.change24hPct ?? null;
         }
         return { token };
+      });
+      return marketResponse(snapshot);
+    },
+
+    async safety(address: unknown): Promise<MarketSafetyResponse> {
+      if (!isSolanaMint(address)) throw new MarketError("bad_request");
+      const snapshot = await safetyCache.get(address, SAFETY_TTL_MS, async () => {
+        const path = `${SOLANA_PATH}/tokens/${address}`;
+        const [raw, info, holders] = await Promise.all([
+          tokenData(address),
+          optionalResource(client.get(`${path}/info`)),
+          optionalResource(client.get(`${path}/top_holders`, { holders: SAFETY_HOLDER_LIMIT })),
+        ]);
+        return mapSafety(raw, info, holders, address, now());
       });
       return marketResponse(snapshot);
     },

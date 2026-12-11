@@ -10,6 +10,7 @@ export const marketContracts = {
   "market-prices": `/v1/market/prices?addresses=${COINGECKO_MINTS.jup},${COINGECKO_MINTS.bonk}`,
   "market-token": `/v1/market/token/${COINGECKO_MINTS.jup}`,
   "market-search": "/v1/market/search?q=%24JUP",
+  "market-safety": `/v1/market/token/${COINGECKO_MINTS.fresh}/safety`,
 };
 
 export async function createMarketContractApp(): Promise<FastifyInstance> {

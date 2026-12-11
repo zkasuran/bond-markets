@@ -1,0 +1,125 @@
+{
+  "address": "BDBqZm2Zya8nBFYCyHGK96dPXw8WQZ2aiUJgH7qjpump",
+  "symbol": "badd",
+  "verdict": "caution",
+  "reasons": [
+    {
+      "code": "liquidity",
+      "level": "caution",
+      "text": "The top pool has $1,827.60 in liquidity.",
+      "value": "1827.6081"
+    },
+    {
+      "code": "pool_age",
+      "level": "caution",
+      "text": "The top pool is 19 minutes old.",
+      "value": 1182
+    },
+    {
+      "code": "launchpad",
+      "level": "caution",
+      "text": "The token is still on its launch curve. Reported progress is 1.75%.",
+      "value": {
+        "completed": false,
+        "graduationPct": 1.75
+      }
+    },
+    {
+      "code": "honeypot",
+      "level": "unknown",
+      "text": "CoinGecko has not determined whether this token can block selling.",
+      "value": null
+    },
+    {
+      "code": "top_holder",
+      "level": "unknown",
+      "text": "The largest wallet's share of the supply is unknown.",
+      "value": null
+    },
+    {
+      "code": "top_ten_holders",
+      "level": "unknown",
+      "text": "The top 10 wallets' share of the supply is unknown.",
+      "value": null
+    },
+    {
+      "code": "holder_count",
+      "level": "unknown",
+      "text": "The number of wallets holding this token is unknown.",
+      "value": null
+    },
+    {
+      "code": "freeze_authority",
+      "level": "ok",
+      "text": "Freeze authority is off.",
+      "value": false
+    },
+    {
+      "code": "mint_authority",
+      "level": "ok",
+      "text": "Mint authority is off.",
+      "value": false
+    },
+    {
+      "code": "developer_holding",
+      "level": "ok",
+      "text": "CoinGecko reports the developer holds 0.18% of the supply.",
+      "value": "0.18"
+    },
+    {
+      "code": "sell_pressure_1h",
+      "level": "ok",
+      "text": "The top pool had 11 buys and 4 sells in the past hour.",
+      "value": {
+        "buys": 11,
+        "sells": 4
+      }
+    }
+  ],
+  "facts": {
+    "honeypot": null,
+    "freezeAuthority": false,
+    "mintAuthority": false,
+    "gtScore": 19.74025974025974,
+    "gtScoreDetails": {
+      "pool": 28.571,
+      "transaction": 0,
+      "creation": 0,
+      "info": 20,
+      "holders": 31.25
+    },
+    "holderCount": null,
+    "topHolderPct": null,
+    "topTenHoldersPct": null,
+    "developerHoldingPct": "0.18",
+    "marketCapUsd": null,
+    "fdvUsd": "6769.2468696941",
+    "topPool": {
+      "address": "CddQhzz3XuWxYWSBdSdYJAPvqce3MR3W6WSeQ4V5NCUw",
+      "name": "badd / SOL",
+      "dex": "pump-fun",
+      "createdAt": "2026-12-11T12:10:18.000Z",
+      "ageSeconds": 1182,
+      "liquidityUsd": "1827.6081",
+      "trades1h": {
+        "buys": 11,
+        "sells": 4
+      },
+      "trades24h": {
+        "buys": 11,
+        "sells": 4
+      }
+    },
+    "launchpad": {
+      "completed": false,
+      "graduationPct": 1.75
+    }
+  },
+  "attribution": {
+    "text": "Powered by Coingecko API",
+    "url": "https://www.coingecko.com/en/api/?utm_source=bond-markets&utm_medium=referral"
+  },
+  "fetchedAt": "2026-12-11T12:30:00.000Z",
+  "asOf": "2026-12-11T12:30:00.000Z",
+  "stale": false
+}
