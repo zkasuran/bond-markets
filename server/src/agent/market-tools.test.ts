@@ -166,6 +166,13 @@ test("fiat_convert streams an exact decimal USDC quote at the recorded rate", as
   assert.equal(upstream.calls[0].url.searchParams.get("ids"), "usd-coin");
 });
 
+test("fiat_convert preserves six decimal places above the floating-point precision boundary", async () => {
+  const args = { currency: "usd", amount: "999999999999999.999999" };
+  const { events } = await runTool("fiat_convert", args);
+  const result = successfulResult(events, "fiat_convert", args) as { amountUsdc: string };
+  assert.equal(result.amountUsdc, "1000208043273000.784162");
+});
+
 test("strict schemas reject unknown fields and malformed arguments before market calls", async () => {
   for (const [name, args] of [
     ["token_lookup", { query: "  $ " }],
