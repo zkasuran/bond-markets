@@ -5,12 +5,16 @@ import { Button } from "@/components/ui/Button";
 import { Txt } from "@/components/ui/Text";
 import { isSolanaAddress } from "@/market/reference";
 import { TokenDetail } from "@/market/token-detail/TokenDetail";
+import { TokenSafety } from "@/scan/TokenSafety";
 import { useTokens } from "@/theme";
 
 export default function TokenScreen() {
-  const { address } = useLocalSearchParams();
+  const { address, section } = useLocalSearchParams();
+  const mint = isSolanaAddress(address) ? address : null;
   const router = useRouter();
   const { space } = useTokens();
+  if (section === "safety") return <TokenSafety address={mint} />;
+
   return (
     <Screen>
       <View style={{ flexDirection: "row", alignItems: "center", gap: space[2], paddingRight: space[4] }}>
@@ -18,7 +22,9 @@ export default function TokenScreen() {
         <Txt variant="label" muted>Solana market</Txt>
       </View>
       <ScrollView contentContainerStyle={{ padding: space[4], gap: space[3] }}>
-        {isSolanaAddress(address) ? <TokenDetail key={address} address={address} /> : (
+        {mint ? (
+          <TokenDetail key={mint} address={mint} onCheckSafety={() => router.setParams({ section: "safety" })} />
+        ) : (
           <View style={{ gap: space[2] }}>
             <Txt variant="title">Invalid token address</Txt>
             <Txt variant="body" muted>Check the Solana mint and open the token again.</Txt>

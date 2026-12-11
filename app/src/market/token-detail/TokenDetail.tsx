@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Image, View, type DimensionValue } from "react-native";
+import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Txt } from "@/components/ui/Text";
 import { useTokens } from "@/theme";
@@ -126,7 +127,7 @@ function HolderShare({ label, value, color }: { label: string; value: string | n
   );
 }
 
-export function TokenDetail({ address }: { address: string }) {
+export function TokenDetail({ address, onCheckSafety }: { address: string; onCheckSafety: () => void }) {
   const { c, space } = useTokens();
   const quote = useMarketToken(address);
   const safety = useMarketSafety(address);
@@ -139,6 +140,7 @@ export function TokenDetail({ address }: { address: string }) {
       {quote.data ? (
         <TokenActions quote={quote.data} refreshQuote={async () => (await quote.refetch({ throwOnError: true })).data} />
       ) : null}
+      <Button title="Check token safety" variant="secondary" onPress={onCheckSafety} testID="token-check-safety" />
       <TokenChart address={address} />
       {quote.data ? <TokenStats token={quote.data.token} safety={safety.data} holdersLoading={safety.isPending} /> : null}
       <TokenDataBlock label="Safety report" query={safety} skeletonHeight={108}>

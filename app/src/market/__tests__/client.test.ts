@@ -5,6 +5,7 @@ import ohlcv from "../../../../server/test/contracts/market-ohlcv.json";
 import trades from "../../../../server/test/contracts/market-trades.json";
 import priceAt from "../../../../server/test/contracts/market-price-at.json";
 import safety from "../../../../server/test/contracts/market-safety.json";
+import walletPnl from "../../../../server/test/contracts/market-wallet-pnl.json";
 import trending from "../../../../server/test/contracts/market-trending.json";
 import newPools from "../../../../server/test/contracts/market-new.json";
 import screen from "../../../../server/test/contracts/market-screen.json";
@@ -53,6 +54,7 @@ it("requests every market route with a shared device session and preserves every
     [`market/price-at?address=${mint}&ts=${quoteTime}`]: priceAt,
     "market/search?q=JUP": search,
     [`market/token/${otherMint}/safety`]: safety,
+    [`market/wallet/${walletPnl.address}/pnl`]: walletPnl,
     "market/trending": trending,
     "market/new": newPools,
     "market/screen?preset=big_volume": screen,
@@ -67,12 +69,17 @@ it("requests every market route with a shared device session and preserves every
   const received = await Promise.all([
     client.prices([mint, ...[...priceMints].reverse()]), client.token(mint),
     client.ohlcv(mint, "1h", 3), client.trades(mint), client.priceAt(mint, new Date(quoteTime * 1_000).toISOString()), client.search(" $JUP "),
-    client.safety(otherMint), client.trending(), client.newPools(), client.screen("big_volume"), client.stocks(),
+    client.safety(otherMint), client.walletPnl(walletPnl.address), client.trending(), client.newPools(), client.screen("big_volume"), client.stocks(),
   ]);
   expect(received).toStrictEqual(Object.values(responses));
   expect(calls.map(({ path }) => path).sort()).toEqual(Object.keys(responses).sort());
   expect(new Set(calls.map(({ auth }) => auth))).toEqual(new Set(["Bearer test-session-1"]));
   expect(minted()).toBe(1);
+});
+
+it("rejects PnL for a different wallet", async () => {
+  const { client } = fakeGateway(() => Response.json(walletPnl));
+  await expect(client.walletPnl(mint)).rejects.toMatchObject({ code: "bad_response" });
 });
 
 it("rejects a history response outside the requested candle or chart window", async () => {

@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
-import { Image, Linking, Text } from "react-native";
+import { Image, Linking, StyleSheet, Text } from "react-native";
 import { Polyline } from "react-native-svg";
 import TokenScreen from "@/app/token/[address]";
 import { bondGatewayBaseUrl, setFetchImpl } from "@/bridge/net";
@@ -30,9 +30,10 @@ let mockScheme = "light";
 const mockNavigate = jest.fn();
 const mockBack = jest.fn();
 const mockReplace = jest.fn();
+const mockSetParams = jest.fn();
 jest.mock("expo-router", () => ({
   useLocalSearchParams: () => ({ address: mockAddress }),
-  useRouter: () => ({ navigate: mockNavigate, back: mockBack, replace: mockReplace, canGoBack: () => true }),
+  useRouter: () => ({ navigate: mockNavigate, back: mockBack, replace: mockReplace, setParams: mockSetParams, canGoBack: () => true }),
 }));
 jest.mock("@/hooks/use-color-scheme", () => ({ useColorScheme: () => mockScheme }));
 jest.mock("expo-localization", () => ({ getLocales: () => [{ languageTag: "en-US" }] }));
@@ -135,6 +136,10 @@ it.each(["light", "dark"])("renders all six attributed sections from recorded co
   expect(tree!.root.findByType(Image).props.source).toEqual({ uri: token.token.imageUrl });
   expect(tree!.root.findAllByType(Polyline)[0].props.points.split(" ")).toHaveLength(ohlcv.candles.length);
   expect(tree!.root.findAllByProps({ testID: "holder-bar-Top 10 holders" })[0].props.style.width).toBe("64.7052%");
+  const change = tree!.root.findAllByType(Text).find((item) => item.props.children === "24h -4.67%")!;
+  expect(StyleSheet.flatten(change.props.style).color).toBe(scheme === "light" ? "#E0294A" : "#FF5C7A");
+  await act(async () => control("token-check-safety").props.onPress());
+  expect(mockSetParams).toHaveBeenCalledWith({ section: "safety" });
 });
 
 it("reads a touched point and requests each of the other three chart intervals", async () => {

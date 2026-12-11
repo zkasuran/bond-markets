@@ -19,6 +19,7 @@ import {
   readMarketStocks,
   readMarketToken,
   readMarketTrades,
+  readMarketWalletPnl,
   type MarketChartTimeframe,
   type MarketScreenPreset,
 } from "./contracts";
@@ -237,6 +238,12 @@ export function createMarketClient({ signer, baseUrl = bondGatewayBaseUrl() }: M
 
     async safety(address: string, signal?: AbortSignal) {
       const result = await get(`token/${checkedAddress(address)}/safety`, readMarketSafety, signal);
+      if (result.address !== address) throw new MarketClientError("bad_response");
+      return result;
+    },
+
+    async walletPnl(address: string, signal?: AbortSignal) {
+      const result = await get(`wallet/${checkedAddress(address)}/pnl`, readMarketWalletPnl, signal);
       if (result.address !== address) throw new MarketClientError("bad_response");
       return result;
     },

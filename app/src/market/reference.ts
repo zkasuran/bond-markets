@@ -24,13 +24,16 @@ export function isSolanaAddress(value: unknown): value is string {
   }
 }
 
-function addressReference(kind: "mint" | "pool", address: string): TokenReference | null {
+type TokenLink = Exclude<TokenReference, { kind: "symbol" }>;
+
+function addressReference(kind: "mint" | "pool", address: string): TokenLink | null {
   return isSolanaAddress(address) ? { kind, address } : null;
 }
 
-function parseLink(candidate: string): TokenReference | null {
+/** Interpret one complete share link. A scan must not extract links from surrounding text. */
+export function parseTokenLink(candidate: string): TokenLink | null {
   // React Native's URL implementation is partial. Match only the share-link forms we use.
-  const match = LINK.exec(candidate.replace(/[.,;:!?]+$/, ""));
+  const match = LINK.exec(candidate);
   if (!match) return null;
   const [, hostname, path, query] = match;
   let params: URLSearchParams;
@@ -83,7 +86,7 @@ export function parseTokenReferences(text: string): TokenReference[] {
     const symbol = CASHTAG.exec(candidate)?.[1].toUpperCase();
     const reference: TokenReference | null = symbol
       ? { kind: "symbol", symbol }
-      : candidate.includes("/") ? parseLink(candidate) : addressReference("mint", candidate);
+      : candidate.includes("/") ? parseTokenLink(candidate.replace(/[.,;:!?]+$/, "")) : addressReference("mint", candidate);
     if (!reference) continue;
     const key = reference.kind === "symbol" ? reference.symbol : `${reference.kind}:${reference.address}`;
     if (!found.has(key)) found.set(key, reference);
