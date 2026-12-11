@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { Image, View, type DimensionValue } from "react-native";
+import { TokenAlertButton } from "@/alerts/AlertSheet";
+import { CallAction } from "@/calls/CallSheet";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Txt } from "@/components/ui/Text";
@@ -127,7 +129,13 @@ function HolderShare({ label, value, color }: { label: string; value: string | n
   );
 }
 
-export function TokenDetail({ address, onCheckSafety }: { address: string; onCheckSafety: () => void }) {
+export function TokenDetail({ address, roomId, parentId, onCallPosted, onCheckSafety }: {
+  address: string;
+  roomId?: string;
+  parentId?: string;
+  onCallPosted: (roomId: string) => void;
+  onCheckSafety: () => void;
+}) {
   const { c, space } = useTokens();
   const quote = useMarketToken(address);
   const safety = useMarketSafety(address);
@@ -140,6 +148,8 @@ export function TokenDetail({ address, onCheckSafety }: { address: string; onChe
       {quote.data ? (
         <TokenActions quote={quote.data} refreshQuote={async () => (await quote.refetch({ throwOnError: true })).data} />
       ) : null}
+      <CallAction token={address} symbol={quote.data?.token.symbol} roomId={roomId} parentId={parentId} onPosted={onCallPosted} />
+      <TokenAlertButton address={address} roomId={roomId} name={quote.data?.token.symbol ?? undefined} />
       <Button title="Check token safety" variant="secondary" onPress={onCheckSafety} testID="token-check-safety" />
       <TokenChart address={address} />
       {quote.data ? <TokenStats token={quote.data.token} safety={safety.data} holdersLoading={safety.isPending} /> : null}

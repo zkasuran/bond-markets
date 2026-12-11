@@ -12,6 +12,8 @@ import Animated, {
   ZoomIn,
   ReduceMotion,
 } from "react-native-reanimated";
+import { AlertReceiptCard } from "@/alerts/AlertReceiptCard";
+import { CallReceipt } from "@/calls/CallReceipt";
 import type { BondNode, Identity } from "@/model/node";
 import { isType } from "@/model/messages";
 import type { VisibleMarketQuote } from "@/market/hooks";
@@ -86,7 +88,7 @@ export const MessageNode = memo(function MessageNode({
   const isAgent = author.kind === "agent";
   const verify = verifyNode(node);
   const watch = verify === "verified" && author.kind === "human" && isType(node, "watch") ? node.payload : null;
-  const railDepth = node?.type === "token_card" ? Math.min(row.depth, 3) : row.depth;
+  const railDepth = node?.type === "token_card" || node?.type === "call" ? Math.min(row.depth, 3) : row.depth;
   const indent = railDepth * 16;
 
   const isPayment = node?.type === "payment";
@@ -137,9 +139,15 @@ export const MessageNode = memo(function MessageNode({
               : `Removed ${ellipsify(watch.address, 5)} from the room watchlist`}
           </Txt>
         ) : isType(node, "token_card") ? (
-          <TokenCard payload={node.payload} quote={tokenQuote} />
+          <TokenCard payload={node.payload} quote={tokenQuote} roomId={node.roomId} nodeId={node.id} />
+        ) : node?.type === "call" ? (
+          isType(node, "call") && verify === "verified" && node.payload.call.did === author.did && node.payload.call.room === node.roomId
+            ? <CallReceipt payload={node.payload} />
+            : <Txt variant="caption" color={c.tampered}>Call rejected. The signed room receipt is invalid.</Txt>
         ) : node.type === "settle" ? (
           <SettleCard request={node} />
+        ) : isAgent && verify === "verified" && isType(node, "alert") ? (
+          <AlertReceiptCard payload={node.payload} roomId={node.roomId} />
         ) : isPayment ? (
           <PaymentReceipt node={node} />
         ) : isTool ? (
