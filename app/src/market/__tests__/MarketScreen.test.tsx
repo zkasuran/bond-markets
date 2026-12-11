@@ -355,10 +355,12 @@ it("shows the offline state immediately for a paused query and resumes when conn
   expect(text()).toContain("Market connection unavailable");
   expect(tree.root.findAllByType(MarketTokenSkeleton)).toHaveLength(0);
   expect(requests).toEqual([]);
+  expect(byRole(tree.root, "button", "Refresh market quotes").props.accessibilityState.disabled).toBe(true);
   await act(async () => tree.root.findByType(RefreshControl).props.onRefresh());
   expect(tree.root.findByType(RefreshControl).props.refreshing).toBe(false);
   await act(async () => onlineManager.setOnline(true));
   await advance(20);
+  expect(byRole(tree.root, "button", "Refresh market quotes").props.accessibilityState.disabled).toBe(false);
   expect(text()).toContain(trending.pools[0].name);
   expect(text()).not.toContain("Market connection unavailable");
 });

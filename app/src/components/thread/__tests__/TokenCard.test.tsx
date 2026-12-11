@@ -1,7 +1,7 @@
 import { environmentManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { FlatList, Modal, StyleSheet, Text, TextInput } from "react-native";
-import { activate, byRole, setLargePhoneText } from "../../../../test/accessibility";
+import { activate, byRole, expectTouchTarget, setLargePhoneText } from "../../../../test/accessibility";
 import { Image } from "expo-image";
 import { Polyline } from "react-native-svg";
 import RoomScreen from "@/app/room/[roomId]/index";
@@ -169,12 +169,15 @@ it("reads the receipt in order and opens replies and payment by accessible name"
     await until(() => tree.root.findAllByType(Polyline).length > 0);
     const screen = tree.root;
     expect(byRole(screen, "header", "Crew").props.numberOfLines).toBeUndefined();
+    expectTouchTarget(byRole(screen, "button", "Back"));
+    expectTouchTarget(byRole(screen, "button", "Room settings"));
     const link = byRole(screen, "link", "Open JUP token details");
     expect(link.props.accessibilityValue.text).toMatch(/Live price: \$0\.00001235.*Since posted \+23\.45%.*Posted price \$0\.00001000.*Safety: caution.*Liquidity: \$3\.11M/);
     expect(byRole(screen, "textbox", "Room message").props.value).toBe("");
     expect(byRole(screen, "button", "Send message").props.accessibilityState.disabled).toBe(true);
     await activate(screen, "button", "Show 1 reply to Scout");
     await activate(screen, "button", "Reply to Mira");
+    expectTouchTarget(byRole(screen, "button", "Cancel reply"));
     await activate(screen, "button", "Cancel reply");
     await activate(screen, "button", "Send USDC or split a bill");
     const sheet = screen.findByType(Modal);
@@ -182,6 +185,8 @@ it("reads the receipt in order and opens replies and payment by accessible name"
     await activate(sheet, "button", "Split a bill");
     await activate(sheet, "button", "INR");
     expect(byRole(sheet, "button", "INR").props.accessibilityState.selected).toBe(true);
+    expectTouchTarget(byRole(sheet, "button", "INR"));
+    expectTouchTarget(byRole(sheet, "textbox", "Bill total (INR)"));
     expect(byRole(sheet, "textbox", "Bill total (INR)").props.value).toBe("");
     expect(byRole(sheet, "button", "Request split").props.accessibilityState.disabled).toBe(true);
     await activate(sheet, "button", "Close");

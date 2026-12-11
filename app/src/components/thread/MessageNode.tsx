@@ -100,7 +100,7 @@ export const MessageNode = memo(function MessageNode({
   const scoutResult = node?.type === "tool_result" && isScoutAuthor(author);
   const railDepth = Math.min(row.depth, 3);
   const indent = railDepth * 16;
-  const seeker = seekerMember && verify === "verified" && !isAgent;
+  const seeker = seekerMember && verify === "verified" && author.kind === "human";
   const time = timeOf(node?.createdAt);
   const metadata = [author.displayName, author.kind, `Signature ${verify}`, seeker && "Seeker", time].filter(Boolean).join(", ");
 

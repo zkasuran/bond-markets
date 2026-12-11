@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { Linking, Modal, StyleSheet, Text } from "react-native";
-import { activate, byRole, setLargePhoneText } from "../../../../test/accessibility";
+import { activate, byRole, expectTouchTarget, setLargePhoneText } from "../../../../test/accessibility";
 import { Image } from "expo-image";
 import { Polyline } from "react-native-svg";
 import TokenScreen from "@/app/token/[address]";
@@ -229,6 +229,7 @@ it("reads stats at double text size and operates the chart, call and alert sheet
     await activate(screen, "button", "Set alert");
     const alert = screen.findByType(Modal);
     expect(byRole(alert, "header", "Room alerts")).toBeDefined();
+    expectTouchTarget(byRole(alert, "radio", "Price move"));
     await activate(alert, "radio", "Price move");
     expect(byRole(alert, "textbox", "Window in minutes").props.value).toBe("15");
     await act(async () => byRole(alert, "textbox", "Threshold (%)").props.onChangeText("10"));

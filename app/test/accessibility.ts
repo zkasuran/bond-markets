@@ -1,4 +1,4 @@
-import { Dimensions, Modal, Text, TextInput, View } from "react-native";
+import { Dimensions, Modal, StyleSheet, Text, TextInput, View } from "react-native";
 import { act, type ReactTestInstance } from "react-test-renderer";
 
 /** Query the native controls rendered by a route, including the intrinsic edit-field role. */
@@ -26,8 +26,15 @@ export function activate(root: ReactTestInstance, role: string, name: string) {
   return act(async () => control.props.onClick({ nativeEvent: {}, target: control, currentTarget: control }));
 }
 
+export function expectTouchTarget(control: ReactTestInstance) {
+  const { width, height, minWidth, minHeight } = StyleSheet.flatten(control.props.style);
+  expect(Math.max(width ?? 0, minWidth ?? 0)).toBeGreaterThanOrEqual(44);
+  expect(Math.max(height ?? 0, minHeight ?? 0)).toBeGreaterThanOrEqual(44);
+}
+
 export function setLargePhoneText() {
-  const previous = Dimensions.get("window");
-  Dimensions.set({ window: { ...previous, width: 360, fontScale: 2 } });
-  return () => Dimensions.set({ window: previous });
+  const window = Dimensions.get("window");
+  const screen = Dimensions.get("screen");
+  Dimensions.set({ window: { ...window, width: 360, fontScale: 2 }, screen: { ...screen, width: 360, fontScale: 2 } });
+  return () => Dimensions.set({ window, screen });
 }

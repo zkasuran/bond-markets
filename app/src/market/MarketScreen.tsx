@@ -135,7 +135,7 @@ export default function MarketScreen() {
               <Txt variant="label" color={c.brand}>Solana markets</Txt>
               <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between" }}>
                 <Txt variant="display" accessibilityRole="header">Market</Txt>
-                <Button title="Refresh" accessibilityLabel="Refresh market quotes" variant="ghost" loading={refreshing} onPress={() => void refresh()} />
+                <Button title="Refresh" accessibilityLabel="Refresh market quotes" variant="ghost" disabled={paused} loading={refreshing} onPress={() => void refresh()} />
               </View>
               <Txt variant="body" muted>Track your tokens and bring fresh prices into a room.</Txt>
             </View>
