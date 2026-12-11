@@ -6,7 +6,7 @@ const pool = token.token.topPool.address;
 const jup = { kind: "symbol", symbol: "JUP" };
 
 describe("room commands", () => {
-  it.each([
+  it.each<[string, unknown]>([
     [" /price $jUp  ", { kind: "price", token: jup }],
     [`/safety ${mint}`, { kind: "safety", token: { kind: "mint", address: mint } }],
     [`/price https://dexscreener.com/solana/${pool}`, { kind: "price", token: { kind: "pool", address: pool } }],
@@ -17,7 +17,7 @@ describe("room commands", () => {
     ["/alert $Jup above .25", { kind: "alert", token: jup, side: "above", price: "0.25" }],
     ["/split 500.50 inr", { kind: "split", amount: "500.50", currency: "INR" }],
     ["/pnl", { kind: "pnl" }],
-  ])("parses %s", (input, expected) => expect(parseComposerCommand(input as string)).toEqual(expected));
+  ])("parses %s", (input, expected) => expect(parseComposerCommand(input)).toEqual(expected));
 
   it("also accepts the phone currency", () => {
     expect(parseComposerCommand("/split 100 cad", "CAD")).toEqual({ kind: "split", amount: "100", currency: "CAD" });

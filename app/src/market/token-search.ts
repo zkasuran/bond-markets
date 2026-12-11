@@ -18,7 +18,11 @@ export function useSettledMarketTerm(term: string | null) {
 export function cashtagMatches<T extends SuggestedToken>(tokens: readonly T[], prefix: string): T[] {
   const matches = tokens.filter(({ symbol }) => symbol?.toUpperCase().startsWith(prefix));
   const exact = matches.filter(({ symbol }) => symbol?.toUpperCase() === prefix);
-  return [...new Map([...exact, ...matches].map((token) => [token.address, token])).values()];
+  const byMint = new Map<string, T>();
+  for (const token of [...exact, ...matches]) {
+    if (!byMint.has(token.address)) byMint.set(token.address, token);
+  }
+  return [...byMint.values()];
 }
 
 export function useTokenLookup(reference?: TokenReference) {

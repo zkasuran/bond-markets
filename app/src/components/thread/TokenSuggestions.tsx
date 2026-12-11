@@ -1,4 +1,4 @@
-import { Pressable, ScrollView, View } from "react-native";
+import { Pressable, ScrollView } from "react-native";
 import { Txt } from "@/components/ui/Text";
 import { useMarketSearch, useMarketTrending } from "@/market/hooks";
 import { MarketTokenList } from "@/market/MarketTokenList";
@@ -31,11 +31,9 @@ export function TokenSuggestions({ prefix, onPick }: { prefix: string; onPick: (
   const rows = prefix ? search.data?.results : trending.data?.pools.map((pool) => pool.baseToken);
   const tokens = settled === prefix ? cashtagMatches(rows ?? [], prefix).slice(0, 5) : [];
   return (
-    <View>
-      <MarketTokenList pending={settled !== prefix || result.isPending} error={result.error} retry={() => void result.refetch()}
-        empty="No matching tokens. Type a ticker or paste a Solana mint.">
-        {tokens.length ? [<TokenChoices key="matches" tokens={tokens} onPick={onPick} />] : []}
-      </MarketTokenList>
-    </View>
+    <MarketTokenList pending={settled !== prefix || result.isPending} error={result.error} retry={() => void result.refetch()}
+      empty="No matching tokens. Type a ticker or paste a Solana mint.">
+      {tokens.length ? [<TokenChoices key="matches" tokens={tokens} onPick={onPick} />] : []}
+    </MarketTokenList>
   );
 }

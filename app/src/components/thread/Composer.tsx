@@ -83,7 +83,8 @@ export function Composer({
   const [focused, setFocused] = useState(false);
   const [literal, setLiteral] = useState(false);
   const [picked, setPicked] = useState<{ prefix: string; mint: string }>();
-  const command = !literal && onCommand ? parseComposerCommand(text, getLocales()?.[0]?.currencyCode) : null;
+  const [phoneCurrency] = useState(() => getLocales()?.[0]?.currencyCode);
+  const command = !literal && onCommand ? parseComposerCommand(text, phoneCurrency) : null;
   const prefix = cashtagQuery(text);
   const offer = useTokenCardOffer(command || literal ? "" : text, command || literal ? undefined : picked?.mint);
   const sending = useRef(false);
@@ -97,7 +98,9 @@ export function Composer({
     setText(value);
     setSendError(null);
     setLiteral(false);
-    if (picked && !(value === picked.prefix || value.startsWith(`${picked.prefix} `))) setPicked(undefined);
+    if (!value) offer.reset();
+    // Keep the mint while the completed tag is still a whole word in the draft.
+    if (picked && !(value.startsWith(picked.prefix) && /^(?:$|[\s.,;:!?])/.test(value.slice(picked.prefix.length)))) setPicked(undefined);
   }
 
   function pickToken(token: SuggestedToken) {
@@ -209,7 +212,7 @@ export function Composer({
           {suggestions.map((a, i) => (
             <Pressable
               key={a.did}
-               onPress={() => edit(completeMention(text, a.handle ?? a.displayName))}
+              onPress={() => edit(completeMention(text, a.handle ?? a.displayName))}
               accessibilityRole="menuitem"
               accessibilityLabel={`Address ${a.displayName}${a.handle ? `, @${a.handle}` : ""}`}
               style={({ pressed }) => ({

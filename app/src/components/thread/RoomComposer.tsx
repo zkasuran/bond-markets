@@ -46,7 +46,7 @@ function TokenCommandSheet({ command, roomId, parentId, onClose }: {
   return <TokenCommandReport kind={command.kind} address={mint} roomId={roomId} onClose={onClose} />;
 }
 
-export function RoomComposer({ onSplit, ...props }: ComponentProps<typeof Composer> & { roomId: string; onSplit: (draft: Split) => void }) {
+export function RoomComposer({ onSplit, ...props }: Omit<ComponentProps<typeof Composer>, "onCommand"> & { roomId: string; onSplit: (draft: Split) => void }) {
   const [command, setCommand] = useState<Exclude<ComposerCommand, Split> | null>(null);
   function open(draft: ComposerCommand) {
     if (draft.kind === "split") onSplit(draft);

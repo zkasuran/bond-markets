@@ -194,6 +194,30 @@ it("prefills a below alert without registering it", async () => {
   expect(requests).toEqual([`GET /alerts?room=${mockRoom}`]);
 });
 
+it("uses a picked mint in a slash command even after its direction and threshold are typed", async () => {
+  results = [{ ...alt, symbol: "JUP" }, ...search.results.slice(1)];
+  await edit("/alert $ju");
+  await advance(300);
+  await tap(`Choose JUP ${alt.address}`);
+  await edit(`${input().props.value}above .0123`);
+  await send();
+  expect(control("Price above").props.accessibilityState.checked).toBe(true);
+  expect(control("Threshold (USD)").props.value).toBe("0.0123");
+  expect(text()).toContain(alt.address.slice(0, 6));
+  expect(requests).not.toContain("GET /market/search?q=JUP");
+});
+
+it("cancels a token lookup when the review closes and leaves other links as chat", async () => {
+  await edit("/price UNKNOWN");
+  await send();
+  await act(async () => tree.root.findByProps({ title: "Close" }).props.onPress());
+  await advance(300);
+  await edit(`https://solscan.io.example/token/${mint}`);
+  expect(control("Show token card")).toBeUndefined();
+  expect(sendButton().props.accessibilityLabel).toBe("Send message");
+  expect(requests).toEqual([]);
+});
+
 it("prefills the room's split form with the requested amount and currency", async () => {
   await edit("/split 500.50 inr");
   await send();
@@ -213,6 +237,8 @@ it("reads PnL for the bound wallet only after opening the command", async () => 
   expect(requests).toEqual([`GET /market/wallet/${pnl.address}/pnl`]);
   expect(text()).toContain(pnl.totalRealizedPnlUsd);
   expect(text()).toContain(pnl.totalUnrealizedPnlUsd);
+  await act(async () => tree.root.findByProps({ title: "View wallet report" }).props.onPress());
+  expect(mockRouter.push).toHaveBeenCalledWith({ pathname: "/pnl/[address]", params: { address: pnl.address } });
   expect(post).not.toHaveBeenCalled();
 });
 

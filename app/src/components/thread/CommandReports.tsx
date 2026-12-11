@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/Button";
 import { Txt } from "@/components/ui/Text";
 import { useMarketSafety, useMarketToken, useMarketWalletPnl } from "@/market/hooks";
 import { SafetyReport, TokenQuote } from "@/market/token-detail/TokenDetail";
-import { TokenDataBlock, TokenSkeleton } from "@/market/token-detail/TokenDataBlock";
+import { quoteTime, TokenDataBlock, TokenSkeleton } from "@/market/token-detail/TokenDataBlock";
 import { loadBinding } from "@/solana/binding";
 import { useBond } from "@/state/store";
 import { useTokens } from "@/theme";
@@ -55,12 +55,12 @@ export function TokenCommandReport({ kind, address, roomId, onClose }: {
   );
 }
 
-export function WalletPnlCommand({ onClose, children }: { onClose: () => void; children?: ReactNode }) {
+export function WalletPnlCommand({ onClose }: { onClose: () => void }) {
   const { c } = useTokens();
   const router = useRouter();
   const did = useBond((s) => s.identity?.did);
   // The room may open before the Wallet tab. Read and verify the device binding on each open.
-  const binding = useQuery({ queryKey: ["composer-wallet-binding", did], queryFn: () => loadBinding(did!),
+  const binding = useQuery({ queryKey: ["composer-wallet-binding", did], queryFn: () => did ? loadBinding(did) : null,
     enabled: !!did, gcTime: 0, retry: false });
   const address = binding.isSuccess && !binding.isFetching ? binding.data?.walletAddress : undefined;
   const pnl = useMarketWalletPnl(address);
@@ -70,13 +70,19 @@ export function WalletPnlCommand({ onClose, children }: { onClose: () => void; c
         <>
           <Txt variant="mono" selectable>{address}</Txt>
           <TokenDataBlock label="Trading PnL" query={pnl} skeletonHeight={76}>{(data) => (
-            <>{[["Realized", data.totalRealizedPnlUsd], ["Unrealized", data.totalUnrealizedPnlUsd]].map(([label, amount]) =>
-              <Txt key={label} variant="mono" color={amount.startsWith("-") ? c.tampered : c.verified} style={{ fontVariant: ["tabular-nums"] }}>
-                {`${label}: ${amount.startsWith("-") ? "" : "+"}${amount} USD`}
-              </Txt>)}
+            <>
+              {[["Realized", data.totalRealizedPnlUsd], ["Unrealized", data.totalUnrealizedPnlUsd]].map(([label, amount]) => (
+                <Txt key={label} variant="mono" color={amount.startsWith("-") ? c.tampered : c.verified} style={{ fontVariant: ["tabular-nums"] }}>
+                  {`${label}: ${amount.startsWith("-") ? "" : "+"}${amount} USD`}
+                </Txt>
+              ))}
+              <Txt variant="caption" muted>{`As of ${quoteTime(data.asOf)}`}</Txt>
             </>
           )}</TokenDataBlock>
-          {children}
+          <Button title="View wallet report" onPress={() => {
+            onClose();
+            router.push({ pathname: "/pnl/[address]", params: { address } });
+          }} />
         </>
       ) : (
         <>
