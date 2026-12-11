@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { Platform, Pressable, TextInput, View, ScrollView } from "react-native";
+import { Keyboard, Platform, Pressable, TextInput, View, ScrollView } from "react-native";
+import { getLocales } from "expo-localization";
 import { Ionicons } from "@expo/vector-icons";
 import Animated, {
   FadeInDown,
@@ -12,6 +13,7 @@ import Animated, {
 } from "react-native-reanimated";
 import type { BondNode } from "@/model/node";
 import type { TokenCardSnapshot } from "@/model/token-card";
+import type { SuggestedToken } from "@/market/token-search";
 import type { Membership } from "@/rooms/roles";
 import { useTokens } from "@/theme";
 import { spring } from "@/theme/motion";
@@ -20,6 +22,11 @@ import { PressableScale } from "@/components/motion/PressableScale";
 import { ScanButton } from "@/scan/ScanButton";
 import { completeMention, mentionQuery, suggestAgents, typedMentions } from "@/rooms/agents";
 import { TokenCardOffer, useTokenCardOffer } from "./TokenCardOffer";
+import { TokenSuggestions } from "./TokenSuggestions";
+import { cashtagQuery, parseComposerCommand, type ComposerCommand } from "./composer-commands";
+
+const commandLabels = { price: "Show token price", safety: "Check token safety", call: "Review call",
+  alert: "Review price alert", split: "Split a bill", pnl: "Review wallet PnL" };
 
 /** The send button wakes up when there is something to send: it grows, turns mint and the
  *  arrow lifts. Empty, it rests small and quiet. */
@@ -59,6 +66,7 @@ export function Composer({
   onCancelReply,
   onSend,
   onRequestPay,
+  onCommand,
 }: {
   roomId?: string;
   agents: Membership[];
@@ -67,12 +75,17 @@ export function Composer({
   onSend: (body: string, mentions: string[], tokenCard?: TokenCardSnapshot) => void | Promise<unknown>;
   /** Open the in-thread USDC pay sheet. Omitted on surfaces that cannot pay. */
   onRequestPay?: () => void;
+  onCommand?: (command: ComposerCommand) => void;
 }) {
   const { c, space, radius } = useTokens();
   const [text, setText] = useState("");
   const [mentions, setMentions] = useState<string[]>([]);
   const [focused, setFocused] = useState(false);
-  const offer = useTokenCardOffer(text);
+  const [literal, setLiteral] = useState(false);
+  const [picked, setPicked] = useState<{ prefix: string; mint: string }>();
+  const command = !literal && onCommand ? parseComposerCommand(text, getLocales()?.[0]?.currencyCode) : null;
+  const prefix = cashtagQuery(text);
+  const offer = useTokenCardOffer(command || literal ? "" : text, command || literal ? undefined : picked?.mint);
   const sending = useRef(false);
   const [busy, setBusy] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
@@ -80,17 +93,38 @@ export function Composer({
   const toggle = (did: string) =>
     setMentions((m) => (m.includes(did) ? m.filter((x) => x !== did) : [...m, did]));
 
+  function edit(value: string) {
+    setText(value);
+    setSendError(null);
+    setLiteral(false);
+    if (picked && !(value === picked.prefix || value.startsWith(`${picked.prefix} `))) setPicked(undefined);
+  }
+
+  function pickToken(token: SuggestedToken) {
+    if (prefix === null || sending.current) return;
+    const tag = token.symbol && /^[a-z][a-z0-9]{0,15}$/i.test(token.symbol) ? `$${token.symbol}` : token.address;
+    const completed = text.slice(0, text.lastIndexOf("$")) + tag;
+    edit(`${completed} `);
+    setPicked({ prefix: completed, mint: token.address });
+    offer.reset();
+  }
+
   const send = async () => {
     const body = text.trim();
-    if (!body || sending.current || (offer.offered && !offer.snapshot)) return;
+    if (!body || sending.current || command?.kind === "invalid" || (offer.offered && !offer.snapshot)) return;
     sending.current = true;
     setBusy(true);
     setSendError(null);
     try {
-      if (offer.offered) await onSend(body, mentions, await offer.atSend());
+      if (command && onCommand) {
+        Keyboard.dismiss();
+        onCommand(picked && "token" in command ? { ...command, token: { kind: "mint", address: picked.mint } } : command);
+      } else if (offer.offered) await onSend(body, mentions, await offer.atSend());
       else await onSend(body, mentions);
       setText("");
       setMentions([]);
+      setLiteral(false);
+      setPicked(undefined);
       offer.reset();
     } catch (error) {
       setSendError(error instanceof Error ? error.message : "Could not send. Try again.");
@@ -101,6 +135,7 @@ export function Composer({
   };
 
   const hasText = text.trim().length > 0;
+  const action = command && command.kind !== "invalid" ? commandLabels[command.kind] : null;
   // Agents named in the text (@handle or @Name) light up like a tapped chip, so it is clear
   // who will answer. Typing "@" opens suggestions; picking one inserts "@handle ".
   const typed = typedMentions(text, agents);
@@ -149,6 +184,16 @@ export function Composer({
       {offer.offered ? <TokenCardOffer offer={offer} sending={busy} error={sendError} /> : null}
       {!offer.offered && sendError ? <Txt variant="caption" color={c.warning}>{sendError}</Txt> : null}
 
+      {command?.kind === "invalid" ? (
+        <View style={{ flexDirection: "row", alignItems: "center", gap: space[2] }}>
+          <Txt variant="caption" muted style={{ flex: 1 }}>{command.hint}</Txt>
+          <Pressable accessibilityRole="button" accessibilityLabel="Use command as plain text" onPress={() => setLiteral(true)} hitSlop={6}>
+            <Txt variant="caption" color={c.brand}>Text only</Txt>
+          </Pressable>
+        </View>
+      ) : action ? <Txt variant="caption" color={c.brand}>{action}</Txt> : null}
+      {prefix !== null && !literal && !busy ? <TokenSuggestions prefix={prefix} onPick={pickToken} /> : null}
+
       {suggestions.length > 0 ? (
         <View
           accessibilityRole="menu"
@@ -164,7 +209,7 @@ export function Composer({
           {suggestions.map((a, i) => (
             <Pressable
               key={a.did}
-              onPress={() => setText((t) => completeMention(t, a.handle ?? a.displayName))}
+               onPress={() => edit(completeMention(text, a.handle ?? a.displayName))}
               accessibilityRole="menuitem"
               accessibilityLabel={`Address ${a.displayName}${a.handle ? `, @${a.handle}` : ""}`}
               style={({ pressed }) => ({
@@ -252,11 +297,11 @@ export function Composer({
         <TextInput
           value={text}
           editable={!busy}
-          onChangeText={(value) => { setText(value); setSendError(null); }}
+          onChangeText={edit}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
           placeholder={
-            addressed.size ? "Message your agent…" : agents.length > 1 ? "Message or @ an agent" : "Message"
+            addressed.size ? "Message your agent…" : "Message, @agent, $token or /command"
           }
           placeholderTextColor={c.textFaint}
           multiline
@@ -279,7 +324,8 @@ export function Composer({
             outlineWidth: 0,
           }}
         />
-        <SendButton active={hasText && !busy && (!offer.offered || !!offer.snapshot)} label={offer.offered ? "Send token card" : "Send message"} onPress={send} />
+        <SendButton active={hasText && !busy && command?.kind !== "invalid" && (!offer.offered || !!offer.snapshot)}
+          label={action ?? (offer.offered ? "Send token card" : "Send message")} onPress={send} />
       </View>
     </View>
   );

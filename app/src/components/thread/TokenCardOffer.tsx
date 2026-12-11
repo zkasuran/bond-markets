@@ -1,49 +1,33 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
+import { useRouter } from "expo-router";
 import { Pressable, View } from "react-native";
 import { Txt } from "@/components/ui/Text";
 import { formatPriceUsd } from "@/market/format";
-import { useMarketPoolToken, useMarketSearch, useMarketToken } from "@/market/hooks";
+import { useMarketToken } from "@/market/hooks";
 import { PoweredByCoingecko } from "@/market/PoweredByCoingecko";
 import { parseTokenReferences } from "@/market/reference";
+import { useTokenLookup } from "@/market/token-search";
 import { tokenCardSnapshot } from "@/model/token-card";
 import { useTokens } from "@/theme";
 import { shortMiddle } from "./receipt";
 
-export function useTokenCardOffer(text: string) {
-  const reference = useMemo(() => parseTokenReferences(text)[0], [text]);
-  const key = reference?.kind === "symbol" ? `$${reference.symbol}` : reference?.address;
+export function useTokenCardOffer(text: string, selectedMint?: string) {
+  const reference = useMemo(() => selectedMint ? { kind: "mint" as const, address: selectedMint } : parseTokenReferences(text)[0], [selectedMint, text]);
+  const key = reference?.kind === "symbol" ? `$${reference.symbol}` : reference && `${reference.kind}:${reference.address}`;
   const [dismissed, setDismissed] = useState<string>();
   const offered = key !== undefined && key !== dismissed;
-  const symbol = offered && reference.kind === "symbol" ? reference.symbol : "";
-  const [settledSymbol, setSettledSymbol] = useState("");
-  useEffect(() => {
-    if (!symbol) return;
-    const timer = setTimeout(() => setSettledSymbol(symbol), 250);
-    return () => clearTimeout(timer);
-  }, [symbol]);
-
-  const search = useMarketSearch(symbol === settledSymbol ? symbol : "");
-  const pool = useMarketPoolToken(offered && reference.kind === "pool" ? reference.address : null);
-  const exact = new Set(search.data?.results.filter((r) => r.symbol?.toUpperCase() === symbol).map((r) => r.address));
-  const mint = offered && reference.kind === "mint" ? reference.address
-    : pool.data?.address ?? (exact.size === 1 ? [...exact][0] : undefined);
+  const { mint, hint: lookupHint, retry } = useTokenLookup(offered ? reference : undefined);
   const quote = useMarketToken(mint);
   const snapshot = quote.data && tokenCardSnapshot(quote.data);
-  const error = search.error ?? pool.error ?? quote.error;
-  let hint: string | undefined;
-  if (error) hint = error.message;
-  else if (exact.size > 1) hint = `Several mints use $${symbol}. Paste the mint you mean.`;
-  else if (offered && !mint && (search.data || pool.isSuccess)) hint = "Token not found. Check the mint or send as text.";
-  else if (quote.data && !snapshot) hint = "No fresh quote yet. Retry or send as text.";
+  const hint = lookupHint ?? quote.error?.message ?? (quote.data && !snapshot ? "No fresh quote yet. Retry or send as text." : undefined);
 
   return {
-    offered, snapshot, hint,
+    offered, mint, snapshot, hint,
     dismiss: () => setDismissed(key),
     reset: () => setDismissed(undefined),
     retry: () => {
       if (mint) void quote.refetch();
-      else if (reference?.kind === "pool") void pool.refetch();
-      else if (symbol) void search.refetch();
+      else retry();
     },
     async atSend() {
       // A draft can sit open while the market moves. Ask for the quote at send time.
@@ -61,11 +45,15 @@ export function TokenCardOffer({ offer, sending, error }: {
   error: string | null;
 }) {
   const { c, space, radius } = useTokens();
+  const router = useRouter();
   const { snapshot, hint } = offer;
   return (
     <View style={{ gap: 4, backgroundColor: c.surfaceAlt, borderRadius: radius.md, padding: space[2] }}>
       <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-        <Txt variant="label" color={c.brand}>Token card</Txt>
+        <Pressable accessibilityRole="button" accessibilityLabel="Show token card" disabled={!offer.mint || sending}
+          onPress={() => { if (offer.mint) router.push({ pathname: "/token/[address]", params: { address: offer.mint } }); }} hitSlop={6}>
+          <Txt variant="label" color={c.brand}>Show token card</Txt>
+        </Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel="Remove token card" onPress={offer.dismiss} disabled={sending} hitSlop={6}>
           <Txt variant="caption" muted>Text only</Txt>
         </Pressable>
