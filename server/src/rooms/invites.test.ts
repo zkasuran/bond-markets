@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -40,6 +40,10 @@ test("link previews, a wrong room and a modified signature spend no uses", async
   const guest = inviteDevice();
   const res = await app.inject({ method: "POST", url, headers: owner.headers, payload: room });
   const { token, expiresAt } = res.json();
+  const issuedContract = JSON.parse(readFileSync(new URL("../../test/contracts/room-invite.json", import.meta.url), "utf8"));
+  assert.match(issuedContract.token, INVITE_TOKEN);
+  assert.match(token, INVITE_TOKEN);
+  assert.deepEqual(res.json(), { ...issuedContract, token });
   assert.equal(expiresAt, clock + INVITE_TTL_MS);
   const page = await app.inject(`/join/${roomId}?t=${token}`);
   assert.equal(page.statusCode, 200);
@@ -54,6 +58,8 @@ test("link previews, a wrong room and a modified signature spend no uses", async
   const joined = await app.inject(redeem);
   assert.equal(joined.statusCode, 200);
   assert.deepEqual(joined.json(), { room: { id: roomId, ...room }, ownerDid: owner.did });
+  const acceptedContract = JSON.parse(readFileSync(new URL("../../test/contracts/room-invite-accepted.json", import.meta.url), "utf8"));
+  assert.deepEqual(joined.json(), { ...acceptedContract, ownerDid: owner.did });
   assert.equal((await app.inject(redeem)).statusCode, 200);
   assert.equal((await app.inject({ ...redeem, headers: inviteDevice().headers })).statusCode, 410);
 });
