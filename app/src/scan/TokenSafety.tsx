@@ -20,7 +20,7 @@ export function TokenSafety({ address }: { address: string | null }) {
       {data ? (
         <>
           <Card style={{ gap: space[2] }}>
-            <Txt variant="label" numberOfLines={1}>{data.symbol ?? "Solana token"}</Txt>
+            <Txt variant="label">{data.symbol ?? "Solana token"}</Txt>
             <SafetyVerdict level={data.verdict} />
             {data.stale ? <Txt variant="caption" color={c.warning}>Showing a saved check.</Txt> : null}
           </Card>

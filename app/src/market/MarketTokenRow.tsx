@@ -4,6 +4,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { Keyboard, Pressable, StyleSheet, View, type DimensionValue } from "react-native";
 import Animated, { ReduceMotion, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { Txt, type TextVariant } from "@/components/ui/Text";
+import { useLargeText } from "@/hooks/use-large-text";
 import { radius, space, useTokens } from "@/theme";
 import { duration, ease } from "@/theme/motion";
 import { ellipsify } from "@/utils/ellipsify";
@@ -27,6 +28,7 @@ interface RowAction {
 const styles = StyleSheet.create({
   frame: { flexDirection: "row", minHeight: space[10], borderBottomWidth: 1 },
   body: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: space[2], paddingVertical: space[2] },
+  stacked: { flexDirection: "column", alignItems: "stretch" },
   identity: { flex: 1, minWidth: 0 },
   quote: { alignItems: "flex-end", maxWidth: "55%", paddingHorizontal: space[1] },
   action: { width: 44, minHeight: 44, alignItems: "center", justifyContent: "center" },
@@ -41,11 +43,11 @@ export function marketTokenLabel(token: MarketRowToken): string {
   return token.symbol?.trim() || token.name?.trim() || ellipsify(token.address, 5);
 }
 
-function RowColumns({ identity, quote }: { identity: ReactNode; quote?: ReactNode }) {
+function RowColumns({ identity, quote, stacked }: { identity: ReactNode; quote?: ReactNode; stacked: boolean }) {
   return (
     <>
-      <View style={styles.identity}>{identity}</View>
-      {quote ? <View style={styles.quote}>{quote}</View> : null}
+      <View style={stacked ? undefined : styles.identity}>{identity}</View>
+      {quote ? <View style={stacked ? undefined : styles.quote}>{quote}</View> : null}
     </>
   );
 }
@@ -62,6 +64,7 @@ function SkeletonLine({ variant, width }: { variant: TextVariant; width: Dimensi
 
 export function MarketTokenSkeleton({ announce }: { announce: boolean }) {
   const { c } = useTokens();
+  const largeText = useLargeText();
   return (
     <View
       accessible={announce}
@@ -71,8 +74,8 @@ export function MarketTokenSkeleton({ announce }: { announce: boolean }) {
       pointerEvents="none"
       style={[styles.frame, { borderBottomColor: c.border }]}
     >
-      <View accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.body}>
-        <RowColumns
+      <View accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[styles.body, largeText && styles.stacked]}>
+        <RowColumns stacked={largeText}
           identity={<><SkeletonLine variant="callout" width="38%" /><SkeletonLine variant="caption" width="66%" /></>}
           quote={<><SkeletonLine variant="mono" width={64} /><SkeletonLine variant="caption" width={40} /></>}
         />
@@ -117,6 +120,7 @@ export function MarketTokenRow({ token, onShare, action, reducedMotion = true }:
 }) {
   const { c } = useTokens();
   const router = useRouter();
+  const largeText = useLargeText();
   const label = marketTokenLabel(token);
   const detail = token.poolName || (token.name && token.name !== label ? token.name : ellipsify(token.address, 5));
   const change = Number(token.change24hPct ?? 0);
@@ -130,20 +134,20 @@ export function MarketTokenRow({ token, onShare, action, reducedMotion = true }:
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`Open ${label}`}
-        accessibilityValue={priceText ? { text: changeText ? `${priceText}, ${changeText}` : priceText } : undefined}
+        accessibilityValue={{ text: [detail, priceText, changeText].filter(Boolean).join(", ") }}
         onPress={() => router.push({ pathname: "/token/[address]", params: { address: token.address } })}
-        style={styles.body}
+        style={[styles.body, largeText && styles.stacked]}
       >
-        <RowColumns
+        <RowColumns stacked={largeText}
           identity={<>
-            <Txt variant="callout" numberOfLines={1} style={styles.text}>{label}</Txt>
-            <Txt variant="caption" muted numberOfLines={1} style={styles.text}>{detail}</Txt>
+            <Txt variant="callout" numberOfLines={largeText ? undefined : 1} style={styles.text}>{label}</Txt>
+            <Txt variant="caption" muted numberOfLines={largeText ? undefined : 1} style={styles.text}>{detail}</Txt>
           </>}
           quote={priceText ? <>
             <PriceFlash key={token.address} price={Number.isFinite(price) ? price : null} reducedMotion={reducedMotion} />
-            <Txt variant="mono" numberOfLines={1} adjustsFontSizeToFit style={styles.number}>{priceText}</Txt>
+            <Txt variant="mono" numberOfLines={largeText ? undefined : 1} adjustsFontSizeToFit={!largeText} style={styles.number}>{priceText}</Txt>
             {changeText ? (
-              <Txt variant="caption" color={changeColor} numberOfLines={1} adjustsFontSizeToFit style={styles.number}>{changeText}</Txt>
+              <Txt variant="caption" color={changeColor} numberOfLines={largeText ? undefined : 1} adjustsFontSizeToFit={!largeText} style={styles.number}>{changeText}</Txt>
             ) : null}
           </> : null}
         />

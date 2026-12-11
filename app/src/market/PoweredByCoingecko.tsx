@@ -6,6 +6,7 @@ export function PoweredByCoingecko() {
   return (
     <Txt
       accessibilityRole="link"
+      accessibilityLabel={MARKET_ATTRIBUTION.text}
       variant="caption"
       muted
       style={{ textDecorationLine: "underline" }}

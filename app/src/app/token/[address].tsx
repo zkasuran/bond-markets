@@ -18,7 +18,7 @@ export default function TokenScreen() {
 
   return (
     <Screen>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: space[2], paddingRight: space[4] }}>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space[2], paddingRight: space[4] }}>
         <Button title="Back" variant="ghost" onPress={() => router.canGoBack() ? router.back() : router.replace("/")} />
         <Txt variant="label" muted>Solana market</Txt>
       </View>

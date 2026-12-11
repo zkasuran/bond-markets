@@ -51,7 +51,7 @@ export function SafetyReasons({ reasons }: { reasons: SafetyCardPayload["reasons
   return (
     <View style={{ gap: space[2] }}>
       {reasons.map(({ code, level, text }) => (
-        <View key={code} style={{ gap: space[1], borderTopWidth: 1, borderColor: c.border, paddingTop: space[2] }}>
+        <View key={code} accessible style={{ gap: space[1], borderTopWidth: 1, borderColor: c.border, paddingTop: space[2] }}>
           <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", gap: space[2] }}>
             <Txt variant="callout">{reasonTitles.get(code) ?? "Check result"}</Txt>
             <Txt variant="caption" color={colors[level]}>{reasonLabels[level]}</Txt>

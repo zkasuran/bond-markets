@@ -51,16 +51,16 @@ function InviteSheet({ room, close }: { room: Room; close: () => void }) {
   return (
     <Modal visible transparent onRequestClose={close}>
       <View style={{ flex: 1, justifyContent: "flex-end", backgroundColor: c.scrim }}>
-        <SafeAreaView edges={["bottom"]} style={{ maxHeight: "90%", backgroundColor: c.surface, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl }}>
+        <SafeAreaView accessibilityViewIsModal edges={["bottom"]} style={{ maxHeight: "90%", backgroundColor: c.surface, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl }}>
           <ScrollView contentContainerStyle={{ padding: space[5], gap: space[3] }}>
-            <Txt variant="label" color={c.brand}>Room invite</Txt>
-            <Txt variant="title" numberOfLines={2}>{room.title}</Txt>
+            <Txt variant="label" accessibilityRole="header" color={c.brand}>Room invite</Txt>
+            <Txt variant="title">{room.title}</Txt>
             {room.skrOnly ? <Txt variant="caption" color={c.brand}>SKR holders only</Txt> : null}
             {invite ? <ShareInvite invite={invite} /> : <>
               <Txt variant="body" muted>Choose how many people can join. Your link and QR code expire after 24 hours.</Txt>
               <View style={{ flexDirection: "row", gap: space[2] }}>
                 {[1, 5].map((n) => <Button key={n} title={n === 1 ? "1 person" : "5 people"} style={{ flex: 1 }}
-                  variant={uses === n ? "primary" : "secondary"} disabled={busy} onPress={() => setUses(n)} />)}
+                  variant={uses === n ? "primary" : "secondary"} selected={uses === n} disabled={busy} onPress={() => setUses(n)} />)}
               </View>
               {error ? <Txt variant="caption" color={c.tampered}>{error}</Txt> : null}
               <Button title="Create invite" onPress={issue} loading={busy} />

@@ -15,7 +15,7 @@ import type { BondNode } from "@/model/node";
 import type { TokenCardSnapshot } from "@/model/token-card";
 import type { SuggestedToken } from "@/market/token-search";
 import type { Membership } from "@/rooms/roles";
-import { useTokens } from "@/theme";
+import { touchTarget, useTokens } from "@/theme";
 import { spring } from "@/theme/motion";
 import { Txt } from "@/components/ui/Text";
 import { PressableScale } from "@/components/motion/PressableScale";
@@ -47,6 +47,7 @@ function SendButton({ active, label, onPress }: { active: boolean; label: string
       onPress={onPress}
       disabled={!active}
       accessibilityRole="button"
+      accessibilityState={{ disabled: !active }}
       accessibilityLabel={label}
       pressedScale={0.88}
     >
@@ -183,19 +184,19 @@ export function Composer({
           <Txt variant="caption" muted style={{ flex: 1 }} numberOfLines={1}>
             Replying to {replyingTo.author.displayName}
           </Txt>
-          <Pressable onPress={onCancelReply} hitSlop={8} accessibilityRole="button" accessibilityLabel="Cancel reply">
+          <Pressable onPress={onCancelReply} style={{ ...touchTarget, alignItems: "center", justifyContent: "center" }} accessibilityRole="button" accessibilityLabel="Cancel reply">
             <Ionicons name="close" size={16} color={c.textFaint} />
           </Pressable>
         </Animated.View>
       ) : null}
 
       {offer.offered ? <TokenCardOffer offer={offer} roomId={roomId} parentId={replyingTo?.id} sending={busy} error={sendError} /> : null}
-      {!offer.offered && sendError ? <Txt variant="caption" color={c.warning}>{sendError}</Txt> : null}
+      {!offer.offered && sendError ? <Txt variant="caption" color={c.warning} accessibilityRole="alert">{sendError}</Txt> : null}
 
       {command?.kind === "invalid" ? (
         <View style={{ flexDirection: "row", alignItems: "center", gap: space[2] }}>
           <Txt variant="caption" muted style={{ flex: 1 }}>{command.hint}</Txt>
-          <Pressable accessibilityRole="button" accessibilityLabel="Use command as plain text" onPress={() => setLiteral(true)} hitSlop={6}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Use command as plain text" onPress={() => setLiteral(true)} style={{ ...touchTarget, justifyContent: "center" }}>
             <Txt variant="caption" color={c.brand}>Text only</Txt>
           </Pressable>
         </View>
@@ -221,6 +222,7 @@ export function Composer({
               accessibilityRole="menuitem"
               accessibilityLabel={`Address ${a.displayName}${a.handle ? `, @${a.handle}` : ""}`}
               style={({ pressed }) => ({
+                ...touchTarget,
                 flexDirection: "row",
                 alignItems: "center",
                 gap: space[2],
@@ -303,6 +305,7 @@ export function Composer({
           </PressableScale>
         ) : null}
         <TextInput
+          accessibilityLabel="Room message"
           value={text}
           editable={!busy}
           onChangeText={edit}

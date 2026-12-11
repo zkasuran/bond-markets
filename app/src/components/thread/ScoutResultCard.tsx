@@ -82,7 +82,7 @@ export function ScoutResultCard({ card, children }: { card: ScoutCard; children:
   const title = card.kind === "pools" && card.preset ? presets[card.preset] : titles[card.kind];
   return (
     <Card glow="agent" style={{ padding: space[3], gap: space[2] }}>
-      <Txt variant="label" color={c.agent}>{title}</Txt>
+      <Txt variant="label" color={c.agent} accessibilityRole="header">{title}</Txt>
       <ResultBody card={card} />
       <Txt variant="caption" color={card.stale ? c.warning : c.textMuted} style={figures}>
         {`${card.stale ? "Stale data as of" : "As of"} ${formatMarketTime(card.asOf)}`}

@@ -20,7 +20,7 @@ export function RoomWatchlist({ roomId, nodes }: { roomId: string; nodes: readon
 
   return (
     <View style={{ gap: space[1], paddingHorizontal: space[4], paddingBottom: space[2], borderBottomWidth: 1, borderBottomColor: c.border }}>
-      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space[2] }}>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", columnGap: space[2] }}>
         <Txt variant="label" accessibilityRole="header">{tokens.length ? `Room watchlist (${tokens.length})` : "Room watchlist"}</Txt>
         <Pressable accessibilityRole="button" onPress={() => router.navigate("/(tabs)/markets")} style={{ minHeight: 44, justifyContent: "center" }}>
           <Txt variant="caption" color={c.verified}>Find tokens</Txt>

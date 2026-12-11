@@ -219,12 +219,11 @@ export default function RoomSettingsScreen() {
     >
       <Pressable
         onPress={goBack}
-        hitSlop={10}
         accessibilityRole="button"
         accessibilityLabel="Go back"
         style={({ pressed }) => ({
-          width: 40,
-          height: 40,
+          width: 44,
+          height: 44,
           borderRadius: radius.pill,
           alignItems: "center",
           justifyContent: "center",
@@ -682,6 +681,7 @@ function Field({
         {label}
       </Txt>
       <TextInput
+        accessibilityLabel={label}
         placeholderTextColor={c.textFaint}
         multiline={multiline}
         textAlignVertical={multiline ? "top" : "center"}
@@ -693,7 +693,7 @@ function Field({
           borderRadius: radius.md,
           paddingHorizontal: space[3],
           paddingVertical: space[3],
-          minHeight: multiline ? 96 : undefined,
+          minHeight: multiline ? 96 : 44,
           color: c.text,
           fontSize: 15,
           fontFamily: font.sans,

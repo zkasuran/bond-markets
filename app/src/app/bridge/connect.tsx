@@ -88,6 +88,7 @@ function Field({
         {label}
       </Txt>
       <TextInput
+        accessibilityLabel={label}
         placeholderTextColor={c.textFaint}
         autoCapitalize="none"
         autoCorrect={false}
@@ -185,11 +186,12 @@ export default function ConnectBridgeScreen() {
         </View>
         <Pressable
           onPress={() => router.back()}
-          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel="Close bridge setup"
           style={{
-            width: 34,
-            height: 34,
-            borderRadius: 17,
+            width: 44,
+            height: 44,
+            borderRadius: 22,
             backgroundColor: c.surfaceAlt,
             alignItems: "center",
             justifyContent: "center",
@@ -215,7 +217,8 @@ export default function ConnectBridgeScreen() {
           {ADAPTER_LIST.map((info) => {
             const isSel = info.kind === kind;
             return (
-              <Pressable key={info.kind} onPress={() => select(info)}>
+              <Pressable key={info.kind} accessibilityRole="radio" accessibilityLabel={info.displayName}
+                accessibilityHint={info.blurb} accessibilityState={{ checked: isSel }} onPress={() => select(info)}>
                 <Card
                   style={{
                     borderColor: isSel ? c.brand : c.border,

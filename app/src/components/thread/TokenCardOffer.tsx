@@ -9,7 +9,7 @@ import { parseTokenReferences } from "@/market/reference";
 import { tokenSafetyRoute } from "@/market/safety/route";
 import { useTokenLookup } from "@/market/token-search";
 import { tokenCardSnapshot } from "@/model/token-card";
-import { useTokens } from "@/theme";
+import { touchTarget, useTokens } from "@/theme";
 import { shortMiddle } from "./receipt";
 
 export function useTokenCardOffer(text: string, { selectedMint, initialTextOnlyMint }: {
@@ -55,18 +55,18 @@ export function TokenCardOffer({ offer, roomId, parentId, sending, error }: {
   const { mint, snapshot, hint } = offer;
   return (
     <View style={{ gap: 4, backgroundColor: c.surfaceAlt, borderRadius: radius.md, padding: space[2] }}>
-      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center" }}>
         <Pressable accessibilityRole="button" accessibilityLabel="Show token card" disabled={!mint || sending}
-          onPress={() => { if (mint) router.push({ pathname: "/token/[address]", params: { address: mint, roomId, parentId } }); }} hitSlop={6}>
+          onPress={() => { if (mint) router.push({ pathname: "/token/[address]", params: { address: mint, roomId, parentId } }); }} style={{ ...touchTarget, justifyContent: "center" }}>
           <Txt variant="label" color={c.brand}>Show token card</Txt>
         </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel="Remove token card" onPress={offer.dismiss} disabled={sending} hitSlop={6}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Remove token card" onPress={offer.dismiss} disabled={sending} style={{ ...touchTarget, justifyContent: "center" }}>
           <Txt variant="caption" muted>Text only</Txt>
         </Pressable>
       </View>
       {snapshot ? (
         <>
-          <Txt variant="mono" numberOfLines={2} style={{ fontVariant: ["tabular-nums"] }}>
+          <Txt variant="mono" style={{ fontVariant: ["tabular-nums"] }}>
             {`${snapshot.symbol} · ${formatPriceUsd(snapshot.snapshotPriceUsd)} · ${shortMiddle(snapshot.address)}`}
           </Txt>
           <PoweredByCoingecko />
@@ -77,7 +77,7 @@ export function TokenCardOffer({ offer, roomId, parentId, sending, error }: {
       {error || hint ? (
         <View style={{ flexDirection: "row", gap: space[2], alignItems: "center" }}>
           <Txt variant="caption" muted style={{ flex: 1 }}>{error || hint}</Txt>
-          <Pressable accessibilityRole="button" onPress={offer.retry} disabled={sending} hitSlop={6}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Retry token lookup" onPress={offer.retry} disabled={sending} style={{ ...touchTarget, justifyContent: "center" }}>
             <Txt variant="caption" color={c.brand}>Retry</Txt>
           </Pressable>
         </View>

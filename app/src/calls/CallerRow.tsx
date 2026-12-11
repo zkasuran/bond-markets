@@ -4,6 +4,7 @@ import { Avatar } from "@/components/ui/Avatar";
 import { Pill } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
 import { Txt } from "@/components/ui/Text";
+import { useLargeText } from "@/hooks/use-large-text";
 import { formatPriceUsd, formatSignedPercent } from "@/market/format";
 import { figures, quoteTime } from "@/market/token-detail/TokenDataBlock";
 import type { Identity } from "@/model/node";
@@ -15,11 +16,12 @@ import type { CallerHistory, ScoredCall } from "./history";
 function Metric({ label, value, change }: { label: string; value: string; change?: string | null }) {
   const { c } = useTokens();
   const n = Number(change);
+  const largeText = useLargeText();
   return (
-    <View style={{ flexGrow: 1, flexBasis: 80, minWidth: 0 }}>
+    <View accessible accessibilityLabel={`${label}: ${value}`} style={{ flexGrow: 1, flexBasis: largeText ? "100%" : 80, minWidth: 0 }}>
       <Txt variant="caption" muted>{label}</Txt>
       <Txt variant="mono" style={figures} color={n > 0 ? c.verified : n < 0 ? c.tampered : c.text}
-        numberOfLines={1} adjustsFontSizeToFit>{value}</Txt>
+        numberOfLines={largeText ? undefined : 1} adjustsFontSizeToFit={!largeText}>{value}</Txt>
     </View>
   );
 }
@@ -33,7 +35,7 @@ function CallResult({ row, symbol }: { row: ScoredCall; symbol?: string }) {
   return (
     <View style={{ borderTopWidth: 1, borderColor: c.border, paddingTop: space[2], gap: space[2] }}>
       <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space[2] }}>
-        <Txt variant="callout" numberOfLines={1} style={{ flexShrink: 1 }}>{symbol || mint}</Txt>
+        <Txt variant="callout" style={{ flexShrink: 1 }}>{symbol || mint}</Txt>
         <Txt variant="caption" color={call.direction === "up" ? c.verified : c.tampered}>{`${direction} · ${call.horizon}`}</Txt>
         {awaitingClose ? <Pill label="Awaiting close" /> : null}
       </View>
@@ -75,7 +77,7 @@ export function CallerRow({ caller, member, symbols, expanded, toggle }: {
           <Txt variant="mono" muted style={figures}>{`#${caller.rank}`}</Txt>
           <Avatar did={caller.did} name={name} kind={member?.kind ?? "human"} size={34} />
           <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-            <Txt variant="heading" numberOfLines={1}>{name}</Txt>
+            <Txt variant="heading">{name}</Txt>
             <Txt variant="caption" muted style={figures}>{member ? `${wallet} · ${callCount}` : callCount}</Txt>
             {agent || caller.sgtMint ? <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[1] }}>
               {agent ? <Pill label="Agent" tone="agent" /> : null}

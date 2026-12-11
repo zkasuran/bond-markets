@@ -105,15 +105,15 @@ export function CallSheet({ token, symbol, roomId, parentId, onPosted, initialDi
     // Let Bond's PIN sheet and the external wallet take over during signing.
     <Modal visible={!busy} transparent animationType="none" onRequestClose={close}>
       <View style={{ flex: 1, justifyContent: "flex-end", backgroundColor: c.scrim }}>
-        <Pressable style={{ flex: 1 }} onPress={close} accessibilityLabel="Close call sheet" />
+        <Pressable accessible={false} importantForAccessibility="no" style={{ flex: 1 }} onPress={close} />
         <ScrollView accessibilityViewIsModal keyboardShouldPersistTaps="handled"
           style={{ flexGrow: 0, maxHeight: "92%", backgroundColor: c.surface, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl }}
           contentContainerStyle={{ padding: space[5], paddingBottom: space[7], gap: space[3] }}>
           <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space[2] }}>
             <View style={{ flex: 1 }}>
-              <Txt variant="title">Call it</Txt>
-              <Txt variant="callout" numberOfLines={1}>{symbol || "Solana token"}</Txt>
-              <Txt variant="mono" muted numberOfLines={1}>{`${token.slice(0, 6)}…${token.slice(-4)}`}</Txt>
+              <Txt variant="title" accessibilityRole="header">Call it</Txt>
+              <Txt variant="callout">{symbol || "Solana token"}</Txt>
+              <Txt variant="mono" muted>{`${token.slice(0, 6)}…${token.slice(-4)}`}</Txt>
             </View>
             <Button title="Close" variant="ghost" onPress={close} />
           </View>
@@ -123,12 +123,12 @@ export function CallSheet({ token, symbol, roomId, parentId, onPosted, initialDi
             <CallExplorerLink signature={sent.signature} cluster={sent.cluster} />
           </> : <>
             <Txt variant="label" muted>Direction</Txt>
-            <View style={{ flexDirection: "row", gap: space[2] }}>
+            <View accessibilityRole="radiogroup" accessibilityLabel="Direction" style={{ flexDirection: "row", flexWrap: "wrap", gap: space[2] }}>
               <CallChoice label="Up" selected={direction === "up"} onPress={() => setDirection("up")} />
               <CallChoice label="Down" selected={direction === "down"} onPress={() => setDirection("down")} />
             </View>
             <Txt variant="label" muted>Horizon</Txt>
-            <View style={{ flexDirection: "row", gap: space[2] }}>
+            <View accessibilityRole="radiogroup" accessibilityLabel="Horizon" style={{ flexDirection: "row", flexWrap: "wrap", gap: space[2] }}>
               <CallChoice label="24h" selected={horizon === "24h"} onPress={() => setHorizon("24h")} />
               <CallChoice label="7d" selected={horizon === "7d"} onPress={() => setHorizon("7d")} />
             </View>
@@ -145,7 +145,7 @@ export function CallSheet({ token, symbol, roomId, parentId, onPosted, initialDi
               style={{ minHeight: 44, borderRadius: radius.md, borderWidth: 1, borderColor: c.border,
                 paddingHorizontal: space[3], fontFamily: font.sans, color: c.text, backgroundColor: c.surfaceAlt }} />
             <View style={{ gap: space[1] }}>
-              {quote.isPending ? <View accessibilityLabel="Loading entry quote" style={{ width: "45%", height: 20, backgroundColor: c.surfaceSunken, borderRadius: radius.sm }} /> : (
+              {quote.isPending ? <View accessible accessibilityRole="progressbar" accessibilityLabel="Loading entry quote" style={{ width: "45%", height: 20, backgroundColor: c.surfaceSunken, borderRadius: radius.sm }} /> : (
                 <Txt variant="callout" style={{ fontVariant: ["tabular-nums"] }}>{`Quote ${formatPriceUsd(price)}`}</Txt>
               )}
               {at ? <Txt variant="caption" muted>{`${at.slice(0, 19).replace("T", " ")} UTC`}</Txt> : null}

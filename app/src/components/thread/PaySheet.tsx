@@ -14,7 +14,7 @@ import { quotedUsdc, splitCurrencies, type FiatAmount } from "@/settle/fiat";
 import { TRANSACTION_CLUSTERS, transactionClusterLabel, usdcMintForCluster } from "@/solana/transaction-network";
 import { fromBaseUnits, toBaseUnits } from "@/solana/usdc-amount";
 import { useBond } from "@/state/store";
-import { useTokens } from "@/theme";
+import { touchTarget, useTokens } from "@/theme";
 import { shortMiddle } from "./receipt";
 
 interface PaySheetProps {
@@ -131,14 +131,14 @@ function PayForm({ visible, defaultRecipient, request, initialSplit, selfAddress
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={close}>
       <View style={{ flex: 1, backgroundColor: c.scrim, justifyContent: "flex-end" }}>
-        <Pressable style={{ flex: 1 }} onPress={close} accessibilityLabel="Close pay sheet" />
-        <Animated.View entering={SlideInDown.springify().damping(22).stiffness(200).reduceMotion(ReduceMotion.System)}
+        <Pressable accessible={false} importantForAccessibility="no" style={{ flex: 1 }} onPress={close} />
+        <Animated.View accessibilityViewIsModal entering={SlideInDown.springify().damping(22).stiffness(200).reduceMotion(ReduceMotion.System)}
           style={{ maxHeight: "92%", backgroundColor: c.surface, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl,
             borderWidth: 1, borderColor: c.border, paddingHorizontal: space[4], paddingTop: space[3] }}>
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: space[3], paddingBottom: space[7] }}>
             <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
               <View style={{ flexShrink: 1 }}>
-                <Txt variant="title">{request ? "Payment request" : "Settle up"}</Txt>
+                <Txt variant="title" accessibilityRole="header">{request ? "Payment request" : "Settle up"}</Txt>
                 <Txt variant="caption" faint>{request ? "Scanned with Bond Markets" : `USDC on Solana ${networkLabel}`}</Txt>
               </View>
               <Button title="Close" variant="ghost" onPress={close} disabled={busy} />
@@ -166,7 +166,7 @@ function PayForm({ visible, defaultRecipient, request, initialSplit, selfAddress
                 {payingSelf ? "Choose a recipient other than the paying wallet." : "Enter a valid Solana wallet address for the recipient."}
               </Txt> : null}
               {suggestion && to !== suggestion ? <Pressable testID="pay-recipient-suggestion" onPress={() => setRecipient(suggestion)}
-                accessibilityRole="button" accessibilityLabel={`Use suggested recipient ${shortMiddle(suggestion)}`} style={{ paddingVertical: space[1] }}>
+                accessibilityRole="button" accessibilityLabel={`Use suggested recipient ${shortMiddle(suggestion)}`} style={{ ...touchTarget, justifyContent: "center", paddingVertical: space[1] }}>
                 <Txt variant="caption" color={c.brand}>Use recent address {shortMiddle(suggestion)}</Txt>
                 <Txt variant="caption" faint>Check the recipient before sending.</Txt>
               </Pressable> : null}
@@ -183,7 +183,7 @@ function PayForm({ visible, defaultRecipient, request, initialSplit, selfAddress
                 <View style={{ height: 12, width: "68%", backgroundColor: c.border, borderRadius: 4 }} />
                 <Txt variant="caption" faint>Getting the {currency} rate…</Txt>
               </View> : null}
-              <Pressable accessibilityRole="button" onPress={() => void query.refetch()}><Txt variant="caption" color={c.brand}>Refresh rate</Txt></Pressable>
+              <Pressable accessibilityRole="button" accessibilityLabel="Refresh rate" style={{ ...touchTarget, justifyContent: "center" }} onPress={() => void query.refetch()}><Txt variant="caption" color={c.brand}>Refresh rate</Txt></Pressable>
             </View> : null}
             {split ? <View style={{ gap: space[2] }}>
               <Txt variant="label" faint>Split between</Txt>

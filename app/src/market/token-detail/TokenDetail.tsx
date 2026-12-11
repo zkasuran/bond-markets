@@ -4,6 +4,7 @@ import { CallAction } from "@/calls/CallSheet";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Txt } from "@/components/ui/Text";
+import { useLargeText } from "@/hooks/use-large-text";
 import { useTokens } from "@/theme";
 import { PoweredByCoingecko } from "../PoweredByCoingecko";
 import type { MarketSafetyResponse, MarketToken, MarketTokenResponse } from "../contracts";
@@ -25,11 +26,11 @@ export function TokenQuote({ quote }: { quote: MarketTokenResponse }) {
       <View style={{ flexDirection: "row", alignItems: "center", gap: space[3] }}>
         <TokenLogo key={token.imageUrl} imageUrl={token.imageUrl} symbol={token.symbol} />
         <View style={{ flex: 1, gap: space[1] }}>
-          <Txt variant="title" accessibilityRole="header" numberOfLines={2}>{token.name || token.symbol || "Solana token"}</Txt>
-          {token.symbol ? <Txt variant="label" muted numberOfLines={1}>{token.symbol}</Txt> : null}
+          <Txt variant="title" accessibilityRole="header">{token.name || token.symbol || "Solana token"}</Txt>
+          {token.symbol ? <Txt variant="label" muted>{token.symbol}</Txt> : null}
         </View>
       </View>
-      <Txt variant="mono" muted selectable>{token.address}</Txt>
+      <Txt variant="mono" muted selectable accessibilityLabel={`Mint address: ${token.address}`}>{token.address}</Txt>
       <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", gap: space[2] }}>
         <Txt variant="display" style={figures}>{formatPriceUsd(token.priceUsd, undefined, 4)}</Txt>
         <Txt variant="caption" color={change > 0 ? c.verified : change < 0 ? c.tampered : c.textMuted} style={figures}>
@@ -43,6 +44,7 @@ export function TokenQuote({ quote }: { quote: MarketTokenResponse }) {
 
 function TokenStats({ token, safety, holdersLoading }: { token: MarketToken; safety?: MarketSafetyResponse; holdersLoading: boolean }) {
   const { c, space, radius } = useTokens();
+  const largeText = useLargeText();
   const rows = [
     ["Liquidity", formatCompactUsd(token.liquidityUsd)],
     ["FDV", formatCompactUsd(token.fdvUsd)],
@@ -56,7 +58,7 @@ function TokenStats({ token, safety, holdersLoading }: { token: MarketToken; saf
       <Txt variant="heading" accessibilityRole="header">Market stats</Txt>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[2] }}>
         {rows.map(([label, value]) => (
-          <View key={label} style={{ flexBasis: "46%", flexGrow: 1, backgroundColor: c.surfaceAlt,
+          <View key={label} accessible accessibilityLabel={`${label}: ${value}`} style={{ flexBasis: largeText ? "100%" : "46%", flexGrow: 1, backgroundColor: c.surfaceAlt,
             padding: space[2], borderRadius: radius.sm, gap: space[1] }}>
             <Txt variant="caption" muted>{label}</Txt>
             <Txt variant="mono" style={figures}>{value}</Txt>
@@ -78,7 +80,7 @@ export function SafetyReport({ report }: { report: MarketSafetyResponse }) {
         <Txt variant="callout" color={tone[report.verdict]}>{verdictLabels[report.verdict]}</Txt>
       </View>
       {report.reasons.map((reason) => (
-        <View key={reason.code} style={{ gap: space[1], borderTopColor: c.border, borderTopWidth: 1, paddingTop: space[2] }}>
+        <View key={reason.code} accessible style={{ gap: space[1], borderTopColor: c.border, borderTopWidth: 1, paddingTop: space[2] }}>
           <Txt variant="label" color={tone[reason.level]}>{reason.level}</Txt>
           <Txt variant="caption">{reason.text}</Txt>
         </View>
@@ -92,8 +94,8 @@ function HolderShare({ label, value, color }: { label: string; value: string | n
   const percent = value === null ? null : Number(value);
   const width = percent !== null && percent >= 0 && percent <= 100 ? `${percent}%` as DimensionValue : null;
   return (
-    <View style={{ gap: space[1] }}>
-      <View style={{ flexDirection: "row", justifyContent: "space-between", gap: space[2] }}>
+    <View accessible accessibilityLabel={`${label}: ${width !== null ? `${value}%` : "Unknown"}`} style={{ gap: space[1] }}>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", gap: space[2] }}>
         <Txt variant="caption" muted>{label}</Txt>
         <Txt variant="mono" style={figures}>{width !== null ? `${value}%` : "Unknown"}</Txt>
       </View>
@@ -143,7 +145,7 @@ export function TokenDetail({ address, roomId, parentId, onCallPosted, onCheckSa
       ) : null}
       <TokenDataBlock label="Recent trades" query={trades} skeletonHeight={104}>
         {({ trades: rows }) => rows.length ? rows.map(({ id, side, volumeUsd, tradedAt }) => (
-          <View key={id} style={{ gap: space[1], paddingTop: space[2], borderTopWidth: 1, borderTopColor: c.border }}>
+          <View key={id} accessible style={{ gap: space[1], paddingTop: space[2], borderTopWidth: 1, borderTopColor: c.border }}>
             <View style={{ flexDirection: "row", justifyContent: "space-between", flexWrap: "wrap", gap: space[2] }}>
               <Txt variant="label" color={side === "buy" ? c.verified : c.tampered}>{side === "buy" ? "Buy" : "Sell"}</Txt>
               <Txt variant="mono" style={figures}>{formatCompactUsd(volumeUsd)}</Txt>
