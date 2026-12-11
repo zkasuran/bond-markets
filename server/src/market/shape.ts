@@ -16,14 +16,14 @@ const MAX_LABEL_LENGTH = 256;
 const MAX_IMAGE_URL_LENGTH = 2_048;
 const MAX_SEARCH_POOLS = 20;
 
-type JsonObject = Record<string, unknown>;
+export type JsonObject = Record<string, unknown>;
 
-function object(value: unknown): JsonObject | undefined {
+export function object(value: unknown): JsonObject | undefined {
   if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
   return value as JsonObject;
 }
 
-function label(value: unknown): string | null {
+export function label(value: unknown): string | null {
   if (typeof value !== "string" || value.length > MAX_LABEL_LENGTH || /\p{Cc}/u.test(value)) return null;
   return value.trim() || null;
 }
@@ -38,7 +38,7 @@ function imageUrl(value: unknown): string | null {
   }
 }
 
-function decimal(value: unknown, signed = false): string | null {
+export function decimal(value: unknown, signed = false): string | null {
   if (typeof value !== "string" || value.length > MAX_DECIMAL_LENGTH) return null;
   const pattern = signed ? /^-?\d+(?:\.\d+)?$/ : /^\d+(?:\.\d+)?$/;
   return pattern.test(value) && value === value.trim() ? value : null;
@@ -48,17 +48,17 @@ export function isSolanaMint(value: unknown): value is string {
   return typeof value === "string" && isAddress(value);
 }
 
-function solanaResourceAddress(value: JsonObject | undefined, type: "token" | "pool"): string | null {
+export function solanaResourceAddress(value: JsonObject | undefined, type: "token" | "pool"): string | null {
   if (value?.type !== type || typeof value.id !== "string" || !value.id.startsWith(SOLANA_PREFIX)) return null;
   const address = value.id.slice(SOLANA_PREFIX.length);
   return isSolanaMint(address) ? address : null;
 }
 
-function relationship(value: JsonObject, name: string): unknown {
+export function relationship(value: JsonObject, name: string): unknown {
   return object(object(value.relationships)?.[name])?.data;
 }
 
-function tokenResource(raw: unknown, address: string) {
+export function tokenResource(raw: unknown, address: string) {
   const data = object(raw)?.data;
   if (data === null) throw new MarketError("not_found");
   const token = object(data);
@@ -100,7 +100,7 @@ export function mapPrices(raw: unknown, addresses: readonly string[]): MarketPri
   return rows;
 }
 
-function topPool(raw: unknown, token: JsonObject): JsonObject | undefined {
+export function topPool(raw: unknown, token: JsonObject): JsonObject | undefined {
   const links = relationship(token, "top_pools");
   const id = Array.isArray(links) ? object(links[0])?.id : undefined;
   const included = object(raw)?.included;
@@ -108,7 +108,7 @@ function topPool(raw: unknown, token: JsonObject): JsonObject | undefined {
   return object(included.find((entry) => object(entry)?.id === id && object(entry)?.type === "pool"));
 }
 
-function mapPool(pool: JsonObject | undefined, now: number): MarketPool | null {
+export function mapPool(pool: JsonObject | undefined, now: number): MarketPool | null {
   const address = solanaResourceAddress(pool, "pool");
   const attrs = object(pool?.attributes);
   if (!pool || !address || attrs?.address !== address) return null;
@@ -150,8 +150,8 @@ export function mapToken(raw: unknown, info: unknown, address: string, now: numb
   };
 }
 
-/** Compare reserves without rounding them to JavaScript numbers. */
-function compareReserves(a: string | null, b: string | null): number {
+/** Compare unsigned decimal strings without rounding them to JavaScript numbers. */
+export function compareDecimals(a: string | null, b: string | null): number {
   if (a === b) return 0;
   if (a === null) return -1;
   if (b === null) return 1;
@@ -188,7 +188,7 @@ export function mapSearch(raw: unknown): MarketSearchResult[] {
     if (!address) continue;
     const liquidityUsd = decimal(attrs.reserve_in_usd);
     const existing = byMint.get(address);
-    if (existing && compareReserves(liquidityUsd, existing.liquidityUsd) <= 0) continue;
+    if (existing && compareDecimals(liquidityUsd, existing.liquidityUsd) <= 0) continue;
 
     const meta = metadata.get(address);
     // A response without included metadata still names the base symbol in the pair.
@@ -206,7 +206,7 @@ export function mapSearch(raw: unknown): MarketSearchResult[] {
     });
   }
 
-  return [...byMint.values()].sort((a, b) => compareReserves(b.liquidityUsd, a.liquidityUsd));
+  return [...byMint.values()].sort((a, b) => compareDecimals(b.liquidityUsd, a.liquidityUsd));
 }
 
 export function mapExactToken(raw: unknown, address: string): MarketSearchResult | null {
