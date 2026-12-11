@@ -66,6 +66,12 @@ function number(value: unknown): number {
   return value;
 }
 
+function count(value: unknown): number {
+  const result = number(value);
+  if (!Number.isSafeInteger(result) || result < 0) throw new InvalidMarketResponse();
+  return result;
+}
+
 function boolean(value: unknown): boolean {
   if (typeof value !== "boolean") throw new InvalidMarketResponse();
   return value;
@@ -179,6 +185,32 @@ const readStock = object({
   id: text, name: text, symbol: text, assetType: literal("stock", "commodity"), imageUrl: nullableText,
   referenceUnit: literal("share", "troy_ounce"), referencePriceUsd: nullableDecimal, markets: array(readStockMarket, 100),
 });
+const MAX_WALLET_MOVERS = 10;
+const MAX_WALLET_SYMBOL_LENGTH = 256;
+function walletSymbol(value: unknown): string {
+  const symbol = text(value);
+  if (symbol.length > MAX_WALLET_SYMBOL_LENGTH) throw new InvalidMarketResponse();
+  return symbol;
+}
+const readWalletMover = object({
+  address, symbol: nullable(walletSymbol), realizedPnlUsd: decimal, unrealizedPnlUsd: nullableDecimal,
+  averageBuyPriceUsd: nullableDecimal, averageSellPriceUsd: nullableDecimal,
+});
+const walletPnl = object({
+  ...meta, address, totalRealizedPnlUsd: decimal, totalUnrealizedPnlUsd: decimal,
+  totalTokens: count, tokensRanked: count, topTokens: array(readWalletMover, MAX_WALLET_MOVERS),
+});
+
+export function readMarketWalletPnl(value: unknown) {
+  const result = walletPnl(value);
+  const { tokensRanked, totalTokens, topTokens } = result;
+  if (tokensRanked > totalTokens || topTokens.length !== Math.min(tokensRanked, MAX_WALLET_MOVERS) ||
+      new Set(topTokens.map((token) => token.address)).size !== topTokens.length ||
+      new Date(result.asOf).toISOString() !== result.asOf || new Date(result.fetchedAt).toISOString() !== result.fetchedAt) {
+    throw new InvalidMarketResponse();
+  }
+  return result;
+}
 
 export const MAX_PRICE_ADDRESSES = 30;
 export const readMarketPrices = object({ ...meta, prices: array(readPrice, MAX_PRICE_ADDRESSES) });
@@ -207,6 +239,8 @@ export type MarketSafetyResponse = ReturnType<typeof readMarketSafety>;
 export type MarketPoolListResponse = ReturnType<typeof readMarketPools>;
 export type MarketScreenResponse = ReturnType<typeof readMarketScreen>;
 export type MarketStocksResponse = ReturnType<typeof readMarketStocks>;
+export type MarketWalletPnlResponse = ReturnType<typeof readMarketWalletPnl>;
+export type MarketWalletMover = ReturnType<typeof readWalletMover>;
 export type MarketMeta = Pick<MarketPricesResponse, keyof typeof meta>;
 export type MarketPrice = ReturnType<typeof readPrice>;
 export type MarketToken = ReturnType<typeof readToken>;

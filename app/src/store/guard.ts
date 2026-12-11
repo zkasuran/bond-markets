@@ -3,6 +3,7 @@
 // cannot drift. verifyNode is the single source of what a signature proves; this module
 // turns that into a store/drop decision. See DESIGN.md sec 9.
 import type { BondNode } from "../model/node";
+import { isVerifiedPnlCard } from "../model/pnl-card";
 import { canonicalNodeDigest, verifyNode } from "../identity/sign";
 
 /** What an adapter does with an incoming node at the append boundary. */
@@ -51,6 +52,7 @@ export function decideIngest(
   const incomingStatus = verifyNode(incoming);
   if (incomingStatus === "tampered") return "reject";
   if (incomingStatus === "unsigned" && claimsSignableIdentity(incoming)) return "reject";
+  if (incoming.type === "pnl_card" && !isVerifiedPnlCard(incoming, incomingStatus)) return "reject";
   if (!existing) return "store";
   if (sameContent(existing, incoming)) return "ignore";
   if (incomingStatus === "verified" && verifyNode(existing) !== "verified") return "store";
@@ -68,5 +70,6 @@ export function presentableOnRead(node: BondNode): boolean {
   const status = verifyNode(node);
   if (status === "tampered") return false;
   if (status === "unsigned" && claimsSignableIdentity(node)) return false;
+  if (node?.type === "pnl_card") return isVerifiedPnlCard(node, status);
   return true;
 }
