@@ -8,9 +8,12 @@ import { useMarketFiat } from "@/market/hooks";
 import { isSolanaAddress } from "@/market/reference";
 import { createBill, type BillMember, type SettlePayload } from "@/model/settle";
 import type { TransferRequest } from "@/scan/parse";
+import { deviceFiatCurrency } from "@/settings/fiat-currency";
 import { Choice, PayField, RateNote } from "@/settle/fields";
 import { quotedUsdc, splitCurrencies, type FiatAmount } from "@/settle/fiat";
-import { fromBaseUnits, toBaseUnits, USDC_DEVNET_MINT } from "@/solana/usdc-amount";
+import { TRANSACTION_CLUSTERS, transactionClusterLabel, usdcMintForCluster } from "@/solana/transaction-network";
+import { fromBaseUnits, toBaseUnits } from "@/solana/usdc-amount";
+import { useBond } from "@/state/store";
 import { useTokens } from "@/theme";
 import { shortMiddle } from "./receipt";
 
@@ -37,21 +40,26 @@ interface Pricing {
   currency: string;
   setCurrency: (code: string) => void;
   phoneCurrency: string;
+  defaultCurrency: string;
   decimalSeparator: string;
   query: ReturnType<typeof useMarketFiat>;
 }
 
 function RoomPaySheet(props: PaySheetProps) {
   const locale = getLocales()?.[0];
-  const phone = locale?.currencyCode?.toUpperCase();
-  const phoneCurrency = phone && /^[A-Z]{3}$/.test(phone) ? phone : "USD";
-  const [currency, setCurrency] = useState(props.initialSplit?.currency ?? phoneCurrency);
+  const preference = useBond((s) => s.fiatCurrency);
+  const phoneCurrency = deviceFiatCurrency(locale?.currencyCode);
+  const defaultCurrency = preference === "device" ? phoneCurrency : preference;
+  const [override, setCurrency] = useState(props.initialSplit?.currency);
+  const currency = override ?? defaultCurrency;
   const query = useMarketFiat(currency, props.visible && currency !== "USDC");
-  return <PayForm {...props} pricing={{ currency, setCurrency, phoneCurrency, decimalSeparator: locale?.decimalSeparator || ".", query }} />;
+  return <PayForm {...props} pricing={{ currency, setCurrency, phoneCurrency, defaultCurrency, decimalSeparator: locale?.decimalSeparator || ".", query }} />;
 }
 
 function PayForm({ visible, defaultRecipient, request, initialSplit, selfAddress, selfDid, members = [], onSubmit, onSplit, onClose, pricing }: PaySheetProps & { pricing?: Pricing }) {
   const { c, space, radius } = useTokens();
+  const cluster = useBond((s) => s.transactionCluster);
+  const networkLabel = transactionClusterLabel(cluster);
   const [split, setSplit] = useState(!!initialSplit && !!onSplit && !request);
   const [custom, setCustom] = useState(false);
   const [excluded, setExcluded] = useState<string[]>([]);
@@ -65,8 +73,9 @@ function PayForm({ visible, defaultRecipient, request, initialSplit, selfAddress
   const [error, setError] = useState("");
   const currency = pricing?.currency ?? "USDC";
   const rawUsdc = currency === "USDC";
-  const unsupported = !!request && request.splToken !== USDC_DEVNET_MINT;
-  const unit = unsupported ? (request.splToken ? "requested token" : "SOL") : currency;
+  const requestedCluster = request && TRANSACTION_CLUSTERS.find((network) => request.splToken === usdcMintForCluster(network));
+  const unsupported = !!request && requestedCluster !== cluster;
+  const unit = request && !requestedCluster ? (request.splToken ? "requested token" : "SOL") : currency;
   const query = pricing?.query;
   const rate = query?.data?.currency === currency ? query.data : undefined;
   const selected = members.filter((m) => !excluded.includes(m.did));
@@ -74,7 +83,8 @@ function PayForm({ visible, defaultRecipient, request, initialSplit, selfAddress
   const currencies = pricing ? [...splitCurrencies(pricing.phoneCurrency), ...(split ? [] : ["USDC"])] : [];
   const decimal = (text: string) => text.trim().replace(pricing?.decimalSeparator ?? ".", ".");
   const to = recipient.trim();
-  const validRecipient = isSolanaAddress(to) && (rawUsdc || to !== selfAddress);
+  const payingSelf = to === selfAddress && (!rawUsdc || cluster === "mainnet-beta");
+  const validRecipient = !payingSelf && isSolanaAddress(to);
 
   let uiAmount = "";
   let fiat: FiatAmount | undefined;
@@ -89,7 +99,8 @@ function PayForm({ visible, defaultRecipient, request, initialSplit, selfAddress
       } else if (rate && !rate.stale && !query?.isError) {
         fiat = { amount: decimal(amount), currency, rate: rate.rate, asOf: rate.asOf };
         uiAmount = quotedUsdc(fiat);
-        if (split) bill = createBill(fiat, selfAddress ?? "", selected, custom ? selected.map((m) => decimal(amounts[m.did] ?? "")) : undefined);
+        if (split) bill = createBill(fiat, selfAddress ?? "", selected,
+          custom ? selected.map((m) => decimal(amounts[m.did] ?? "")) : undefined, cluster);
       }
     } catch (e) {
       inputError = (e as Error).message;
@@ -128,7 +139,7 @@ function PayForm({ visible, defaultRecipient, request, initialSplit, selfAddress
             <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
               <View style={{ flexShrink: 1 }}>
                 <Txt variant="title">{request ? "Payment request" : "Settle up"}</Txt>
-                <Txt variant="caption" faint>{request ? "Scanned with Bond Markets" : "USDC on Solana devnet"}</Txt>
+                <Txt variant="caption" faint>{request ? "Scanned with Bond Markets" : `USDC on Solana ${networkLabel}`}</Txt>
               </View>
               <Button title="Close" variant="ghost" onPress={close} disabled={busy} />
             </View>
@@ -139,17 +150,21 @@ function PayForm({ visible, defaultRecipient, request, initialSplit, selfAddress
                 <Txt variant="caption" muted>{request.splToken ? "Requested mint" : "Requested asset: SOL"}</Txt>
                 {request.splToken ? <Txt variant="mono" selectable>{request.splToken}</Txt> : null}
                 <Txt variant="caption" color={unsupported ? c.warning : c.textMuted}>
-                  {unsupported ? "Ask for a devnet USDC request to pay in Bond." : "Check the recipient and amount before sending devnet USDC."}
+                  {!requestedCluster ? "Ask for a USDC request to pay in Bond." : unsupported
+                    ? `Choose ${transactionClusterLabel(requestedCluster)} in Settings to pay this request.`
+                    : `Check the recipient and amount before sending ${networkLabel} USDC.`}
                 </Txt>
               </View>
             ) : null}
             {pricing && onSplit ? <View style={choices}>
               <Choice title="Send money" selected={!split} onPress={() => { setSplit(false); setError(""); }} />
-              <Choice title="Split a bill" selected={split} onPress={() => { setSplit(true); setError(""); if (rawUsdc) pricing.setCurrency(pricing.phoneCurrency); }} />
+              <Choice title="Split a bill" selected={split} onPress={() => { setSplit(true); setError(""); if (rawUsdc) pricing.setCurrency(pricing.defaultCurrency); }} />
             </View> : null}
             {!split ? <View style={{ gap: space[1] }}>
               <PayField label="Recipient address" value={recipient} onChangeText={setRecipient} placeholder="Solana address" testID="pay-recipient-input" />
-              {to && !validRecipient ? <Txt variant="caption" color={c.warning}>Enter a valid Solana wallet address for the recipient.</Txt> : null}
+              {to && !validRecipient ? <Txt variant="caption" color={c.warning}>
+                {payingSelf ? "Choose a recipient other than the paying wallet." : "Enter a valid Solana wallet address for the recipient."}
+              </Txt> : null}
               {suggestion && to !== suggestion ? <Pressable testID="pay-recipient-suggestion" onPress={() => setRecipient(suggestion)}
                 accessibilityRole="button" accessibilityLabel={`Use suggested recipient ${shortMiddle(suggestion)}`} style={{ paddingVertical: space[1] }}>
                 <Txt variant="caption" color={c.brand}>Use recent address {shortMiddle(suggestion)}</Txt>
@@ -187,8 +202,11 @@ function PayForm({ visible, defaultRecipient, request, initialSplit, selfAddress
             {selfAddress ? <Txt variant="caption" faint>From {shortMiddle(selfAddress)}</Txt>
               : <Txt variant="caption" color={c.warning}>Connect a wallet in the Wallet tab.</Txt>}
             {inputError || error ? <Txt accessibilityRole="alert" variant="caption" color={c.tampered}>{error || inputError}</Txt> : null}
-            <Button title={unsupported ? "Devnet USDC only" : split ? "Request split" : "Send USDC"} testID="pay-submit" loading={busy} disabled={!canSubmit || busy} onPress={() => void submit()} />
-            <Txt variant="caption" faint>Devnet USDC. No real funds.</Txt>
+            <Button title={unsupported ? `${networkLabel} USDC only` : split ? "Request split" : "Send USDC"}
+              testID="pay-submit" loading={busy} disabled={!canSubmit || busy} onPress={() => void submit()} />
+            <Txt variant="caption" color={cluster === "mainnet-beta" ? c.warning : c.textMuted}>
+              {cluster === "mainnet-beta" ? "Mainnet payments move real USDC and use real SOL for fees." : "Devnet USDC. No real funds."}
+            </Txt>
           </ScrollView>
         </Animated.View>
       </View>

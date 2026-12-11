@@ -59,6 +59,7 @@ beforeEach(async () => {
     asOf: fixture.asOf, stale: false }, refetch: jest.fn() }));
   send.mockClear().mockResolvedValue(undefined);
   useBond.setState({ ready: true, storage: new MemoryStorage(), identity: host, secretKey: owner.secretKey,
+    fiatCurrency: "device", transactionCluster: "devnet",
     rooms: [{ id: mockRoomId, title: "Lunch", createdAt: fixture.asOf }], nodes: { [mockRoomId]: [hello] },
     members: { [mockRoomId]: [{ ...host, role: "owner", joinedAt: fixture.asOf }] },
     sendPayment: send, openRoomSync: async () => false });
@@ -86,6 +87,31 @@ it("opens in the phone currency and sends the shown INR quote with the room paym
   await tap("Send USDC");
   expect(send).toHaveBeenCalledWith(mockRoomId, null, guestWallet, "5.410084", undefined,
     { fiat: { amount: "500.00", currency: "INR", rate: "92.42", asOf: fixture.asOf } });
+});
+
+it("uses the saved currency for a fresh fiat quote and keeps a payment override local to that sheet", async () => {
+  await tap("Close");
+  await useBond.getState().setFiatCurrency("EUR");
+  await act(async () => { tree.root.findAllByProps({ testID: "composer-pay" })[0].props.onPress(); });
+  expect(choice("EUR").props.selected).toBe(true);
+  expect(mockRead).toHaveBeenLastCalledWith("EUR");
+  await tap("USD");
+  expect(mockRead).toHaveBeenLastCalledWith("USD");
+  expect(await useBond.getState().storage!.getItem("bond.fiatCurrency")).toBe("EUR");
+  await tap("Close");
+  await act(async () => { tree.root.findAllByProps({ testID: "composer-pay" })[0].props.onPress(); });
+  expect(choice("EUR").props.selected).toBe(true);
+});
+
+it("blocks a direct Mainnet self-payment in the review sheet", async () => {
+  await act(async () => { await useBond.getState().setTransactionCluster("mainnet-beta"); });
+  await tap("USDC");
+  await input("Amount (USDC)", "2");
+  await input("Recipient address", recipient);
+  expect(button("Send USDC").props.disabled).toBe(true);
+  expect(renderedText()).toContain("Choose a recipient other than the paying wallet.");
+  await act(async () => { await useBond.getState().setTransactionCluster("devnet"); });
+  expect(button("Send USDC").props.disabled).toBe(false);
 });
 
 it("keeps a stale or missing rate out of the send path and supports a direct USDC transfer", async () => {
@@ -138,7 +164,7 @@ it("posts a custom split from the composer and pays the remaining fiat share fro
       to: recipient, signature: base58.encode(crypto.getRandomValues(new Uint8Array(64))), status: "confirmed", amount: "1082017" } }, peer.secretKey);
   await act(async () => { useBond.setState({ nodes: { [mockRoomId]: [hello, request, receipt] } }); });
   expect(renderedText()).toContain("100 INR reported");
-  expect(button("Check on devnet")).toBeDefined();
+  expect(button("Check on Devnet")).toBeDefined();
   await tap("Pay my share");
   expect(button("Pay 3.24605 USDC").props.disabled).toBe(false);
 
@@ -157,7 +183,7 @@ it("posts a custom split from the composer and pays the remaining fiat share fro
       meta: { err: null, preTokenBalances: [balance(guestWallet)], postTokenBalances: [balance(recipient)] },
     };
   });
-  await tap("Check on devnet");
+  await tap("Check on Devnet");
   expect(mockReadTransfer).toHaveBeenCalledTimes(2);
-  expect(renderedText()).toContain("Paid on devnet");
+  expect(renderedText()).toContain("Paid on Devnet");
 });

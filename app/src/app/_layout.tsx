@@ -122,6 +122,7 @@ function BondNavigator() {
               <Stack.Screen name="room/[roomId]/settings" options={{ animation: "slide_from_right" }} />
               <Stack.Screen name="bridge/connect" options={{ presentation: "modal", animation: "slide_from_bottom" }} />
               <Stack.Screen name="wallet/index" options={{ presentation: "modal", animation: "slide_from_bottom" }} />
+              <Stack.Screen name="settings/index" options={{ animation: "slide_from_right" }} />
               <Stack.Screen name="protection/index" options={{ presentation: "modal", animation: "slide_from_bottom" }} />
               <Stack.Screen name="market/index" options={{ animation: "slide_from_right" }} />
               <Stack.Screen name="market/[id]" options={{ animation: "slide_from_right" }} />

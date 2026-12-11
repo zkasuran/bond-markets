@@ -5,6 +5,7 @@ import { Linking, Platform } from "react-native";
 import type { AlertReceipt } from "./contracts";
 import { alertConditionText } from "./description";
 import { alertTokenLink } from "./links";
+import { alertNotificationsEnabled } from "./preferences";
 
 const CHANNEL = "price-alerts";
 const PROMPTED = "bond.alerts.permission-requested";
@@ -76,6 +77,8 @@ export function enableAlertNotifications(reason: "first-create" | "explicit"): P
 }
 
 export async function postAlertNotification(node: AlertReceipt): Promise<boolean> {
+  // Muted entries still advance the inbox cursor. Turning the type back on affects future receipts.
+  if (!await alertNotificationsEnabled(node.payload.kind)) return true;
   if (await getAlertNotificationAccess() !== "enabled") return false;
   const url = alertTokenLink(node.payload.token, node.roomId);
   if (!url) return false;

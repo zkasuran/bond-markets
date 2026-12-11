@@ -1,6 +1,7 @@
 import { didToPublicKey } from "../identity/keys";
 import { isSolanaAddress } from "../market/reference";
 import { fromBaseUnits } from "../solana/usdc-amount";
+import { isTransactionCluster, type TransactionCluster } from "../solana/transaction-network";
 import { currencyDigits, fiatMinorUnits, fiatToUsdcBase, isFiatAmount, roundedRatio, type FiatAmount } from "../settle/fiat";
 
 export const MAX_BILL_MEMBERS = 32;
@@ -13,12 +14,14 @@ export interface BillMember {
 export interface SettlePayload {
   fiat: FiatAmount;
   recipient: string;
+  /** Bills created before transaction settings used Devnet. */
+  cluster?: TransactionCluster;
   split: "equal" | "custom";
   /** Fiat amount due from each DID, including the requester's own portion if selected. */
   shares: (BillMember & { amount: string })[];
 }
 
-export function createBill(fiat: FiatAmount, recipient: string, members: BillMember[], custom?: string[]): SettlePayload {
+export function createBill(fiat: FiatAmount, recipient: string, members: BillMember[], custom?: string[], cluster?: TransactionCluster): SettlePayload {
   if (!isFiatAmount(fiat)) throw new Error("Check the total and refresh the rate.");
   if (!isSolanaAddress(recipient)) throw new Error("Connect a wallet to receive the payments.");
   if (!members.length || members.length > MAX_BILL_MEMBERS || (custom && custom.length !== members.length)) {
@@ -40,7 +43,7 @@ export function createBill(fiat: FiatAmount, recipient: string, members: BillMem
     return { did, displayName, amount: fromBaseUnits(minor, digits) };
   });
   if (sum !== total) throw new Error("The custom shares must add up to the bill total.");
-  const bill: SettlePayload = { recipient, fiat, split: custom ? "custom" : "equal", shares };
+  const bill: SettlePayload = { recipient, fiat, ...(cluster !== undefined && { cluster }), split: custom ? "custom" : "equal", shares };
   billBalances(bill);
   return bill;
 }
@@ -49,6 +52,7 @@ export function isSettlePayload(value: unknown): value is SettlePayload {
   if (!value || typeof value !== "object") return false;
   const bill = value as SettlePayload;
   if (!Array.isArray(bill.shares) || bill.shares.length > MAX_BILL_MEMBERS ||
+      (bill.cluster !== undefined && !isTransactionCluster(bill.cluster)) ||
       (bill.split !== "equal" && bill.split !== "custom")) return false;
   try {
     const expected = createBill(bill.fiat, bill.recipient, bill.shares,

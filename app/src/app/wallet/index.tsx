@@ -1,9 +1,8 @@
 // The Wallet screen. Connect a Seeker (or other MWA) wallet, see the SOL and USDC balance
-// on devnet, send USDC to another member and price a SOL to USDC swap on Jupiter. Sending
-// USDC runs on devnet with no real funds. Swap quotes are live mainnet prices and free to
+// on the chosen transaction network, send USDC to another member and price a swap. Swap quotes are live mainnet prices and free to
 // view; executing a swap is mainnet and moves real funds, so this screen shows the quote
 // and leaves execution gated. Built on Bond's tokens and ui components.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Linking, Platform, Pressable, ScrollView, TextInput, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { PublicKey } from "@solana/web3.js";
@@ -19,12 +18,12 @@ import { WalletConnectButton, shortenAddress } from "@/solana/WalletConnectButto
 import {
   getConnection,
   LAMPORTS_PER_SOL,
-  SOLANA_CLUSTER,
   SOL_DECIMALS,
   USDC_DECIMALS,
   USDC_MAINNET_MINT,
   WSOL_MINT,
 } from "@/solana/config";
+import { transactionClusterLabel, usdcMintForCluster, walletChainForCluster, type TransactionCluster } from "@/solana/transaction-network";
 import { buildUsdcTransfer, fromBaseUnits, getUsdcBalance, toBaseUnits } from "@/solana/usdc";
 import { getQuote, summarizeQuote, type QuoteSummary } from "@/solana/swap";
 import { signAndSendTransaction } from "@/solana/wallet";
@@ -112,24 +111,27 @@ export default function WalletScreen() {
   const { c, space } = useTokens();
   const router = useRouter();
   const identity = useBond((s) => s.identity);
+  const cluster = useBond((s) => s.transactionCluster);
+  const networkLabel = transactionClusterLabel(cluster);
   const address = useWallet((s) => s.connectedAddress);
   const authToken = useWallet((s) => s.authToken);
-  const walletUriBase = useWallet((s) => s.walletUriBase);
   const binding = useWallet((s) => s.binding);
   const bindIdentity = useWallet((s) => s.bindIdentity);
   const loadStoredBinding = useWallet((s) => s.loadStoredBinding);
   const skr = useBond((s) => s.skr);
   const refreshSkr = useBond((s) => s.refreshSkr);
 
-  const [sol, setSol] = useState<string | null>(null);
-  const [usdc, setUsdc] = useState<string | null>(null);
+  const [balance, setBalance] = useState<{ address: string; cluster: TransactionCluster; sol: string; usdc: string } | null>(null);
+  const matchingBalance = balance?.address === address && balance?.cluster === cluster ? balance : null;
   const [loadingBalance, setLoadingBalance] = useState(false);
+  const balanceRequest = useRef(0);
 
   const [recipient, setRecipient] = useState("");
   const [sendAmount, setSendAmount] = useState("");
   const [sending, setSending] = useState(false);
-  const [sendResult, setSendResult] = useState<string | null>(null);
+  const [sendResult, setSendResult] = useState<{ signature: string; cluster: TransactionCluster } | null>(null);
   const [sendError, setSendError] = useState<string | null>(null);
+  const sendInFlight = useRef(false);
 
   const [swapAmount, setSwapAmount] = useState("");
   const [quote, setQuote] = useState<QuoteSummary | null>(null);
@@ -137,21 +139,24 @@ export default function WalletScreen() {
   const [swapError, setSwapError] = useState<string | null>(null);
   const refreshBalance = useCallback(async () => {
     if (!address) return;
+    const request = ++balanceRequest.current;
     setLoadingBalance(true);
     try {
-      const connection = getConnection();
+      const connection = getConnection(cluster);
       const owner = new PublicKey(address);
-      const lamports = await connection.getBalance(owner);
-      setSol((lamports / LAMPORTS_PER_SOL).toString());
-      const bal = await getUsdcBalance(connection, owner);
-      setUsdc(bal.uiAmount);
+      const [lamports, usdc] = await Promise.all([
+        connection.getBalance(owner),
+        getUsdcBalance(connection, owner, { mint: new PublicKey(usdcMintForCluster(cluster)) }),
+      ]);
+      if (request === balanceRequest.current) {
+        setBalance({ address, cluster, sol: (lamports / LAMPORTS_PER_SOL).toString(), usdc: usdc.uiAmount });
+      }
     } catch {
-      setSol(null);
-      setUsdc(null);
+      if (request === balanceRequest.current) setBalance(null);
     } finally {
-      setLoadingBalance(false);
+      if (request === balanceRequest.current) setLoadingBalance(false);
     }
-  }, [address]);
+  }, [address, cluster]);
 
   useEffect(() => {
     if (identity) void loadStoredBinding(identity.did);
@@ -172,6 +177,7 @@ export default function WalletScreen() {
     return () => clearTimeout(t);
   }, [address, refreshSkr]);
   const onSend = useCallback(async () => {
+    if (sendInFlight.current) return;
     setSendError(null);
     setSendResult(null);
     if (!address || !authToken) {
@@ -185,6 +191,10 @@ export default function WalletScreen() {
       setSendError("That recipient is not a valid Solana address.");
       return;
     }
+    if (cluster === "mainnet-beta" && to.toBase58() === address) {
+      setSendError("Choose a recipient other than the paying wallet.");
+      return;
+    }
     // Parse with the transfer's own decimal parser so the gate sees the real amount.
     let amountUsdc: number;
     try {
@@ -195,6 +205,7 @@ export default function WalletScreen() {
       setSendError("Enter a valid USDC amount.");
       return;
     }
+    sendInFlight.current = true;
     setSending(true);
     try {
       // Route through the spend gate before building or signing anything, the same gate the
@@ -210,18 +221,27 @@ export default function WalletScreen() {
         );
         return;
       }
-      const connection = getConnection();
-      const built = await buildUsdcTransfer(connection, new PublicKey(address), to, sendAmount.trim());
-      const signature = await signAndSendTransaction(built.transaction, { authToken, walletUriBase });
-      setSendResult(signature);
+      const connection = getConnection(cluster);
+      const mint = new PublicKey(usdcMintForCluster(cluster));
+      const built = await buildUsdcTransfer(connection, new PublicKey(address), to, sendAmount.trim(), { mint });
+      if (useBond.getState().transactionCluster !== cluster) throw new Error("Transaction network changed. Review the new network and try again.");
+      const wallet = useWallet.getState();
+      if (wallet.connectedAddress !== address || !wallet.authToken) throw new Error("Wallet changed. Review the payment and try again.");
+      const signature = await signAndSendTransaction(built.transaction, {
+        authToken: wallet.authToken,
+        walletUriBase: wallet.walletUriBase,
+        chain: walletChainForCluster(cluster),
+      });
+      setSendResult({ signature, cluster });
       setSendAmount("");
-      void refreshBalance();
+      if (useBond.getState().transactionCluster === cluster && useWallet.getState().connectedAddress === address) void refreshBalance();
     } catch (e) {
       setSendError(String((e as Error)?.message ?? e));
     } finally {
+      sendInFlight.current = false;
       setSending(false);
     }
-  }, [address, authToken, walletUriBase, recipient, sendAmount, refreshBalance]);
+  }, [address, authToken, cluster, recipient, sendAmount, refreshBalance]);
 
   const onQuote = useCallback(async () => {
     setSwapError(null);
@@ -266,8 +286,8 @@ export default function WalletScreen() {
             <WalletConnectButton />
             {address ? (
               <View style={{ gap: space[2] }}>
-                <Row label="SOL" value={loadingBalance ? "…" : (sol ?? "unavailable")} />
-                <Row label="USDC (devnet)" value={loadingBalance ? "…" : (usdc ?? "unavailable")} />
+                <Row label={`SOL (${networkLabel})`} value={loadingBalance ? "…" : (matchingBalance?.sol ?? "unavailable")} />
+                <Row label={`USDC (${networkLabel})`} value={loadingBalance ? "…" : (matchingBalance?.usdc ?? "unavailable")} />
                 <Button title="Refresh balance" variant="ghost" onPress={() => void refreshBalance()} />
               </View>
             ) : null}
@@ -295,7 +315,7 @@ export default function WalletScreen() {
                   <Txt variant="callout" muted>
                     Your identity is bound to {shortenAddress(binding.walletAddress)}, not this wallet.
                   </Txt>
-                  <Button title="Bind this wallet instead" variant="secondary" onPress={() => void onBind()} />
+                  <Button title="Bind this wallet instead" variant="secondary" onPress={() => router.push("/settings")} />
                 </View>
               ) : (
                 <Button title="Bind wallet to identity" variant="secondary" onPress={() => void onBind()} />
@@ -319,23 +339,22 @@ export default function WalletScreen() {
               onPress={() => void onSend()}
               left={<Ionicons name="arrow-up-circle" size={16} color={c.onBrand} />}
             />
-            <Txt variant="caption" faint>
-              Devnet USDC, no real funds. A recipient token account is created for free when it
-              does not exist yet.
+            <Txt variant="caption" color={cluster === "mainnet-beta" ? c.warning : c.textMuted}>
+              {cluster === "mainnet-beta" ? "Mainnet USDC and SOL fees use real funds." : "Devnet USDC. No real funds."} The sender pays to create a recipient token account if needed.
             </Txt>
             {sendResult ? (
               <View style={{ gap: space[1] }}>
                 <Txt variant="mono" color={c.verified} selectable>
-                  Submitted. Signature {shortenAddress(sendResult, 8, 8)}
+                  Submitted. Signature {shortenAddress(sendResult.signature, 8, 8)}
                 </Txt>
                 <Pressable
-                  onPress={() => void Linking.openURL(explorerTxUrl(sendResult, SOLANA_CLUSTER)).catch(() => {})}
+                  onPress={() => void Linking.openURL(explorerTxUrl(sendResult.signature, sendResult.cluster)).catch(() => {})}
                   hitSlop={6}
                   accessibilityRole="link"
                   style={{ flexDirection: "row", alignItems: "center", gap: 4 }}
                 >
                   <Ionicons name="open-outline" size={13} color={c.brand} />
-                  <Txt variant="caption" color={c.brand}>View on Solana Explorer (devnet)</Txt>
+                  <Txt variant="caption" color={c.brand}>View on Solana Explorer ({transactionClusterLabel(sendResult.cluster)})</Txt>
                 </Pressable>
               </View>
             ) : null}

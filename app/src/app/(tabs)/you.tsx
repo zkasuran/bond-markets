@@ -6,7 +6,7 @@ import { type ComponentProps } from "react";
 import { ScrollView, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import { CallNetworkSettings } from "@/calls/CallNetworkSettings";
+import { Button } from "@/components/ui/Button";
 import { Screen } from "@/components/ui/Screen";
 import { Txt } from "@/components/ui/Text";
 import { Card } from "@/components/ui/Card";
@@ -69,6 +69,7 @@ export default function YouScreen() {
           <Txt variant="body" muted>
             Your identity, wallet and settings.
           </Txt>
+          <Button title="Settings" variant="secondary" onPress={() => router.push("/settings")} />
         </Reveal>
 
         {/* Identity pass */}
@@ -147,9 +148,9 @@ export default function YouScreen() {
           </Txt>
         </Reveal>
 
-        {/* Settings */}
+        {/* Device profile */}
         <Reveal index={3}>
-          <SectionLabel>Settings</SectionLabel>
+          <SectionLabel>Device profile</SectionLabel>
           <Card style={{ paddingVertical: space[1] }}>
             <SettingRow icon="person-outline" label="Display name" value={identity.displayName} />
             <SettingRow icon="finger-print" label="Signature" value="Ed25519" />
@@ -161,7 +162,6 @@ export default function YouScreen() {
               last
             />
           </Card>
-          <CallNetworkSettings />
         </Reveal>
 
         <View style={{ alignItems: "center", gap: space[3], paddingTop: space[2] }}>

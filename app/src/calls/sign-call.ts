@@ -2,6 +2,7 @@ import { bytesToHex, randomBytes } from "@noble/hashes/utils.js";
 import { requireAuth } from "../protection/gate";
 import { getConnection } from "../solana/config";
 import { useWallet } from "../solana/store";
+import { walletChainForCluster } from "../solana/transaction-network";
 import { signAndSendTransaction, WalletAccountChangedError } from "../solana/wallet";
 import {
   isCallCluster, isCallPrice, isCallSignature, isCallSymbol, MAX_CALL_NOTE_LENGTH,
@@ -67,7 +68,7 @@ export async function signCall(draft: CallDraft, did: string, cluster: CallClust
       signature = await signAndSendTransaction(transaction, {
         authToken: wallet.authToken,
         walletUriBase: wallet.walletUriBase,
-        chain: cluster === "mainnet-beta" ? "solana:mainnet" : "solana:devnet",
+        chain: walletChainForCluster(cluster),
       });
     } catch (error) {
       const code = (error as { code?: unknown } | null)?.code;

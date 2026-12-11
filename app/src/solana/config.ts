@@ -5,17 +5,13 @@
 // function that constructs a web3.js Connection. It runs on demand, not at import.
 import { Connection, type Cluster } from "@solana/web3.js";
 
-/** The cluster Bond transacts on by default. Payments and the marketplace run on
- *  devnet USDC so nothing needs real funds. Jupiter is mainnet-only (see swap.ts). */
+/** The default transaction cluster and the fixed cluster for skill purchases. */
 export const SOLANA_CLUSTER: Cluster = "devnet";
 
 export const DEVNET_RPC = "https://api.devnet.solana.com";
 export const MAINNET_RPC = "https://api.mainnet-beta.solana.com";
 
-/** Devnet USDC. 6 decimals, the standard for USDC on every cluster. */
-export { USDC_DEVNET_MINT, USDC_DECIMALS } from "./usdc-amount";
-/** Mainnet USDC, used only to price and label Jupiter quotes. */
-export const USDC_MAINNET_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+export { USDC_DEVNET_MINT, USDC_MAINNET_MINT, USDC_DECIMALS } from "./usdc-amount";
 
 /** SKR, Seeker's token on Solana. A classic SPL Token (owner TokenkegQfe...), 6 decimals,
  *  mainnet only: it does not exist on devnet. Bond reads it live from mainnet for a holder

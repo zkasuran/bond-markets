@@ -5,6 +5,7 @@ import { PaySheet } from "../components/thread/PaySheet";
 import { Button } from "../components/ui/Button";
 import { Txt } from "../components/ui/Text";
 import { useWallet } from "../solana/store";
+import { usdcMintForCluster } from "../solana/transaction-network";
 import { useBond } from "../state/store";
 import { useTokens } from "../theme";
 import type { TransferRequest } from "./parse";
@@ -29,7 +30,11 @@ export function ScanPayment({ request, roomId }: { request: TransferRequest; roo
   return (
     <PaySheet visible defaultRecipient="" request={request} selfAddress={wallet}
       onSubmit={async (to, amount, memo) => {
-        await useBond.getState().sendPayment(room.id, null, to, amount, memo);
+        const bond = useBond.getState();
+        if (request.splToken !== usdcMintForCluster(bond.transactionCluster)) {
+          throw new Error("The request uses a different token or network. Check Settings and scan it again.");
+        }
+        await bond.sendPayment(room.id, null, to, amount, memo);
       }}
       onClose={() => router.dismissTo({ pathname: "/room/[roomId]", params: { roomId: room.id } })}
     />

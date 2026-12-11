@@ -7,7 +7,7 @@ import { useBond } from "../../state/store";
 import { MemoryStorage } from "../../store/memory";
 import { billMemo, settleProgress } from "../ledger";
 import fixture from "../../../../server/test/contracts/market-fiat.json";
-import { toBaseUnits, USDC_DEVNET_MINT } from "../../solana/usdc-amount";
+import { toBaseUnits, USDC_DEVNET_MINT, USDC_MAINNET_MINT } from "../../solana/usdc-amount";
 import { MEMO_PROGRAM } from "../../solana/confirm";
 
 jest.mock("@react-native-async-storage/async-storage", () => require("@react-native-async-storage/async-storage/jest/async-storage-mock"));
@@ -19,7 +19,7 @@ jest.mock("@solana/web3.js", () => ({
   },
   TransactionInstruction: class { constructor(props: object) { Object.assign(this, props); } },
 }));
-jest.mock("../../solana/config", () => ({ getConnection: () => mockConnection }));
+jest.mock("../../solana/config", () => ({ getConnection: (...args: unknown[]) => mockRpc(...args) }));
 jest.mock("../../solana/usdc", () => ({ buildUsdcTransfer: (...args: unknown[]) => mockBuild(...args) }));
 jest.mock("../../solana/wallet", () => ({ signAndSendTransaction: (...args: unknown[]) => mockSign(...args) }));
 jest.mock("../../solana/store", () => ({ useWallet: { getState: () => mockWallet } }));
@@ -27,6 +27,7 @@ jest.mock("../../protection/gate", () => ({ requireAuth: (...args: unknown[]) =>
 
 const mockWallet = { connectedAddress: "", authToken: "test" };
 const mockConnection = { confirmTransaction: jest.fn(), getParsedTransaction: jest.fn(), getEpochInfo: jest.fn(), getSignatureStatus: jest.fn() };
+const mockRpc = jest.fn();
 const mockSign = jest.fn();
 const mockBuild = jest.fn();
 const mockGate = jest.fn();
@@ -47,8 +48,8 @@ function seat(index: number) {
   useBond.setState({ identity: people[index], secretKey: [owner, peer][index].secretKey });
 }
 
-function transfer(base: string, memo?: string) {
-  const balance = (owner: string, amount: string) => ({ owner, mint: USDC_DEVNET_MINT, uiTokenAmount: { amount } });
+function transfer(base: string, memo?: string, mint: string = USDC_DEVNET_MINT) {
+  const balance = (owner: string, amount: string) => ({ owner, mint, uiTokenAmount: { amount } });
   return { meta: { err: null, preTokenBalances: [balance(from, base)], postTokenBalances: [balance(to, base)] },
     transaction: { signatures: [signature], message: { accountKeys: [{ pubkey: { toBase58: () => from }, signer: true }],
       instructions: memo ? [{ programId: { toBase58: () => MEMO_PROGRAM }, parsed: memo }] : [] } } };
@@ -56,9 +57,10 @@ function transfer(base: string, memo?: string) {
 
 beforeEach(() => {
   jest.clearAllMocks();
-  useBond.setState({ storage: new MemoryStorage(), nodes: { [roomId]: [] }, members: { [roomId]: people } });
+  useBond.setState({ storage: new MemoryStorage(), transactionCluster: "devnet", nodes: { [roomId]: [] }, members: { [roomId]: people } });
   seat(1);
   mockGate.mockResolvedValue({ ok: true });
+  mockRpc.mockReturnValue(mockConnection);
   mockBuild.mockImplementation(async (_c, _f, _t, amount) => ({ amountBaseUnits: toBaseUnits(amount), transaction: tx, lastValidBlockHeight: 42 }));
   mockSign.mockResolvedValue(signature);
   mockConnection.confirmTransaction.mockResolvedValue({ value: { err: null } });
@@ -75,7 +77,7 @@ it("records the displayed quote and exact net transfer only after authorization 
   expect(mockBuild).not.toHaveBeenCalled();
   const node = await send();
   expect(mockGate).toHaveBeenCalledWith("spend", { amountUsdc: 5.410084 });
-  expect(mockSign).toHaveBeenCalledWith(tx, { authToken: mockWallet.authToken });
+  expect(mockSign).toHaveBeenCalledWith(tx, { authToken: mockWallet.authToken, chain: "solana:devnet" });
   expect(node.payload).toMatchObject({ fiat, signature, cluster: "devnet", amount: "5410084", from, to, status: "confirmed" });
   expect(verifyNode(node)).toBe("verified");
   expect(await useBond.getState().storage!.nodesForRoom(roomId)).toEqual([node]);
@@ -144,4 +146,53 @@ it("releases an expired submission only after a caught-up history lookup and a n
   await send();
   expect(mockSign).toHaveBeenCalledTimes(3);
   expect(room()).toHaveLength(1);
+});
+
+it("sends and recovers on the chosen network when the setting changes after submission", async () => {
+  const { setTransactionCluster, storage } = useBond.getState();
+  await setTransactionCluster("mainnet-beta");
+  const transferUsdc = () => useBond.getState().sendPayment(roomId, null, to, "2");
+  mockConnection.getParsedTransaction.mockResolvedValue(transfer("2000000", undefined, USDC_MAINNET_MINT));
+  jest.spyOn(storage!, "append").mockRejectedValueOnce(new Error("disk busy"));
+  await expect(transferUsdc()).rejects.toThrow("disk busy");
+  expect(mockBuild).toHaveBeenCalledWith(mockConnection, expect.anything(), expect.anything(), "2", { mint: expect.objectContaining({ value: USDC_MAINNET_MINT }) });
+  expect(mockSign).toHaveBeenCalledWith(tx, { authToken: mockWallet.authToken, chain: "solana:mainnet" });
+
+  await setTransactionCluster("devnet");
+  await expect(transferUsdc()).rejects.toThrow("Your earlier payment is recorded");
+  expect(mockRpc.mock.calls).toEqual([["mainnet-beta"], ["mainnet-beta"]]);
+  expect(mockSign).toHaveBeenCalledTimes(1);
+  expect(mockConnection.getParsedTransaction).toHaveBeenCalledTimes(2);
+  expect(room()[0].payload).toMatchObject({ signature, cluster: "mainnet-beta", mint: USDC_MAINNET_MINT, status: "confirmed" });
+  expect(verifyNode(room()[0])).toBe("verified");
+});
+
+it("stops raw payments to the paying wallet on Mainnet and allows the Devnet demo", async () => {
+  const { setTransactionCluster, sendPayment } = useBond.getState();
+  await setTransactionCluster("mainnet-beta");
+  await expect(sendPayment(roomId, null, from, "2")).rejects.toThrow(/paying wallet/);
+  expect(mockBuild).not.toHaveBeenCalled();
+  expect(mockSign).not.toHaveBeenCalled();
+  await setTransactionCluster("devnet");
+  expect((await sendPayment(roomId, null, from, "2")).payload).toMatchObject({ cluster: "devnet", from, to: from });
+  expect(mockSign).toHaveBeenCalledTimes(1);
+});
+
+it("requires the network in a signed bill before authorizing a payment", async () => {
+  const { setTransactionCluster } = useBond.getState();
+  await setTransactionCluster("mainnet-beta");
+  seat(0);
+  const request = await useBond.getState().postSettle(roomId, null, createBill(fiat, to, people, undefined, "mainnet-beta"));
+  expect(verifyNode(request)).toBe("verified");
+  seat(1);
+  const details = { settleId: request.id, fiat: { ...fiat, amount: "250" } };
+  const repay = () => useBond.getState().sendPayment(roomId, request.id, to, "2.705042", undefined, details);
+  await setTransactionCluster("devnet");
+  await expect(repay()).rejects.toThrow("Choose the bill's network");
+  expect(mockGate).not.toHaveBeenCalled();
+  expect(mockSign).not.toHaveBeenCalled();
+  await setTransactionCluster("mainnet-beta");
+  mockConnection.getParsedTransaction.mockResolvedValue(transfer("2705042", billMemo(request, peer.did), USDC_MAINNET_MINT));
+  expect((await repay()).payload).toMatchObject({ cluster: "mainnet-beta", mint: USDC_MAINNET_MINT, settleId: request.id });
+  expect(settleProgress(request, room())!.shares[1].paidBase).toBe(2705042n);
 });

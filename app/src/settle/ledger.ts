@@ -5,7 +5,8 @@ import { isType, type TypedNode } from "../model/messages";
 import type { BondNode, Identity } from "../model/node";
 import { billBalances, type BillMember } from "../model/settle";
 import { compareNodes } from "../model/thread";
-import { USDC_DECIMALS, USDC_DEVNET_MINT } from "../solana/usdc-amount";
+import { DEFAULT_TRANSACTION_CLUSTER, usdcMintForCluster } from "../solana/transaction-network";
+import { USDC_DECIMALS } from "../solana/usdc-amount";
 import { currencyDigits, fiatMinorUnits, roundedRatio, type FiatAmount } from "./fiat";
 
 export interface BillShare extends BillMember {
@@ -64,6 +65,8 @@ function isTransactionSignature(value: unknown): value is string {
 export function settleProgress(request: BondNode, roomNodes: readonly BondNode[]) {
   if (!isType(request, "settle") || request.author?.kind !== "human" || verifyNode(request) !== "verified") return null;
   const bill = request.payload;
+  const cluster = bill.cluster ?? DEFAULT_TRANSACTION_CLUSTER;
+  const mint = usdcMintForCluster(cluster);
   const shares: BillShare[] = billBalances(bill).map((s) => ({ ...s, paidMinor: 0n, paidBase: 0n, receipts: [] }));
   const members = new Map(shares.map((s) => [s.did, s]));
   const seen = new Set<string>();
@@ -73,8 +76,8 @@ export function settleProgress(request: BondNode, roomNodes: readonly BondNode[]
     const share = members.get(node.author.did);
     const p = node.payload;
     const fiat = p.fiat;
-    if (!share || p.settleId !== request.id || p.status !== "confirmed" || p.cluster !== "devnet" ||
-        p.to !== bill.recipient || p.from === p.to || !isSolanaAddress(p.from) || p.mint !== USDC_DEVNET_MINT ||
+    if (!share || p.settleId !== request.id || p.status !== "confirmed" || p.cluster !== cluster ||
+        p.to !== bill.recipient || p.from === p.to || !isSolanaAddress(p.from) || p.mint !== mint ||
         p.decimals !== USDC_DECIMALS || p.asset !== "USDC" || !isTransactionSignature(p.signature) || seen.has(p.signature) ||
         !fiat || fiat.currency !== bill.fiat.currency || fiat.rate !== bill.fiat.rate || fiat.asOf !== bill.fiat.asOf ||
         verifyNode(node) !== "verified") continue;
@@ -89,5 +92,5 @@ export function settleProgress(request: BondNode, roomNodes: readonly BondNode[]
       // An overpayment or malformed installment cannot change a member's balance.
     }
   }
-  return { bill, shares };
+  return { bill, cluster, shares };
 }

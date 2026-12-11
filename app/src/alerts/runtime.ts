@@ -9,6 +9,7 @@ import { createAlertClient, isAlertGateway } from "./client";
 import { readAlertEntry, type AlertReceipt } from "./contracts";
 import { createAlertDelivery } from "./delivery";
 import { hasPhoneNotifications, postAlertNotification } from "./notifications";
+import { alertNotificationsEnabled } from "./preferences";
 
 const delivery = createAlertDelivery(AsyncStorage);
 
@@ -19,6 +20,8 @@ interface AlertBannerState {
 export const useAlertBanner = create<AlertBannerState>(() => ({ notice: null }));
 
 async function presentWhileRunning(node: AlertReceipt): Promise<boolean> {
+  if (AppState.currentState !== "active") return postAlertNotification(node);
+  if (!await alertNotificationsEnabled(node.payload.kind)) return true;
   if (AppState.currentState !== "active") return postAlertNotification(node);
   useAlertBanner.setState({ notice: node });
   if (hasPhoneNotifications) void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
