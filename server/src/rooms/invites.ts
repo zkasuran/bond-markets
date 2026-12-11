@@ -44,7 +44,7 @@ export class RoomInvites {
     this.db.exec(`
       PRAGMA busy_timeout = 3000;
       CREATE TABLE IF NOT EXISTS rooms (id TEXT PRIMARY KEY, title TEXT NOT NULL, createdAt TEXT NOT NULL, ownerDid TEXT NOT NULL);
-      CREATE TABLE IF NOT EXISTS members (roomId TEXT NOT NULL REFERENCES rooms(id), did TEXT NOT NULL, PRIMARY KEY(roomId, did));
+      CREATE TABLE IF NOT EXISTS members (roomId TEXT NOT NULL REFERENCES rooms(id), did TEXT NOT NULL, joinedAt TEXT NOT NULL, PRIMARY KEY(roomId, did));
       CREATE TABLE IF NOT EXISTS invites (nonce TEXT PRIMARY KEY, roomId TEXT NOT NULL REFERENCES rooms(id), expiresAt INTEGER NOT NULL, maxUses INTEGER NOT NULL, uses INTEGER NOT NULL DEFAULT 0);
       CREATE INDEX IF NOT EXISTS invites_by_room ON invites(roomId);
       CREATE INDEX IF NOT EXISTS invites_by_expiry ON invites(expiresAt);
@@ -65,6 +65,13 @@ export class RoomInvites {
   canSync(roomId: string, did: string): boolean {
     const room = this.room(roomId);
     return !room || room.ownerDid === did || this.hasMember(roomId, did);
+  }
+
+  roster(roomId: string) {
+    const room = this.room(roomId);
+    if (!room) return null;
+    const people = this.db.prepare("SELECT did, joinedAt FROM members WHERE roomId = ? ORDER BY joinedAt, did").all(roomId);
+    return { type: "members", roomId, ownerDid: room.ownerDid, people };
   }
 
   private transaction<T>(work: () => T): T {
@@ -122,15 +129,16 @@ export class RoomInvites {
       const room = this.room(roomId)!;
       // Membership and the use counter commit together. A retried POST from the same device
       // recovers the result even after the last place was taken, without spending it twice.
-      if (did !== room.ownerDid && !this.hasMember(roomId, did)) {
+      const newMember = did !== room.ownerDid && !this.hasMember(roomId, did);
+      if (newMember) {
         if (invite.uses >= invite.maxUses) reject(410, "This invite is used up. Ask the owner for a new one.");
         const count = this.db.prepare("SELECT COUNT(*) AS n FROM members WHERE roomId = ?").get(roomId)!;
         if (Number(count.n) >= MAX_MEMBERS - 1) reject(409, "This room is full.");
-        this.db.prepare("INSERT INTO members (roomId, did) VALUES (?, ?)").run(roomId, did);
+        this.db.prepare("INSERT INTO members (roomId, did, joinedAt) VALUES (?, ?, ?)").run(roomId, did, new Date(this.now()).toISOString());
         this.db.prepare("UPDATE invites SET uses = uses + 1 WHERE nonce = ?").run(invite.nonce);
       }
       const { ownerDid, ...metadata } = room;
-      return { room: metadata, ownerDid };
+      return { room: metadata, ownerDid, newMember };
     });
   }
 }

@@ -5,11 +5,11 @@ import Fastify from "fastify";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import fastifyStatic from "@fastify/static";
 import { config, assertStartupConfig } from "./config.js";
-import { authenticate, issueSession, issueSessionChallenge, type Principal } from "./session.js";
+import { authenticate, issueSession, issueSessionChallenge } from "./session.js";
 import { gatewayRoutes } from "./gateway.js";
 import { agentRoutes } from "./agent/route.js";
 import { marketRoutes } from "./market/routes.js";
-import { mountSync, restrictRoomSync } from "./sync.js";
+import { mountSync, refreshRoomMembers } from "./sync.js";
 import { RoomInvites } from "./rooms/invites.js";
 import { inviteLinkRoute, inviteRoutes } from "./rooms/routes.js";
 import { buildCsp, hashesForDist } from "./csp.js";
@@ -101,8 +101,7 @@ export async function buildApp(invites = new RoomInvites()): Promise<FastifyInst
     // TRUST_PROXY is set, because the forwarded header is otherwise spoofable.
     trustProxy: config.trustProxy,
   });
-  const permits = (room: string, principal: Principal) => principal.kind === "operator" || invites.canSync(room, principal.did);
-  const relay = mountSync(app.server, permits);
+  const relay = mountSync(app.server, invites);
   app.addHook("preClose", async () => { for (const peer of relay.clients) peer.terminate(); });
   app.addHook("onClose", async () => { relay.close(); invites.close(); });
 
@@ -160,7 +159,7 @@ export async function buildApp(invites = new RoomInvites()): Promise<FastifyInst
     await secured.register(gatewayRoutes);
     await secured.register(agentRoutes);
     await secured.register(marketRoutes);
-    await secured.register(inviteRoutes, { invites, restrictSync: (id) => restrictRoomSync(id, permits) });
+    await secured.register(inviteRoutes, { invites, refreshMembers: (id) => refreshRoomMembers(id, invites) });
   });
 
   await app.register(inviteLinkRoute);
@@ -221,7 +220,7 @@ async function main(): Promise<void> {
   assertStartupConfig();
   installCrashHandlers();
 
-  const stateDir = process.env.DATA_DIR || process.env.STATE_DIRECTORY || path.resolve(".bond-state");
+  const stateDir = process.env.DATA_DIR || process.env.STATE_DIRECTORY || path.resolve(here, "../.bond-state");
   mkdirSync(stateDir, { recursive: true, mode: 0o700 });
   const app = await buildApp(new RoomInvites(path.join(stateDir, "room-invites.sqlite")));
 

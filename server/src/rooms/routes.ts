@@ -13,15 +13,19 @@ function device(request: FastifyRequest): string {
 
 export const inviteRoutes: FastifyPluginAsync<{
   invites: RoomInvites;
-  restrictSync: (roomId: string) => void;
-}> = async (app, { invites, restrictSync }) => {
+  refreshMembers: (roomId: string) => void;
+}> = async (app, { invites, refreshMembers }) => {
   app.post<{ Params: { id: string } }>("/v1/rooms/:id/invites", { bodyLimit: 2048 }, async (req, reply) => {
     const invite = invites.issue(req.params.id, device(req), req.body);
-    restrictSync(invite.roomId);
+    refreshMembers(invite.roomId);
     return reply.code(201).send(invite);
   });
   app.post<{ Params: { token: string }; Body: { roomId?: unknown } }>("/v1/invites/:token/accept",
-    { bodyLimit: 512, logLevel: "silent" }, async (req) => invites.accept(req.params.token, req.body?.roomId, device(req)));
+    { bodyLimit: 512, logLevel: "silent" }, async (req) => {
+      const { room, ownerDid, newMember } = invites.accept(req.params.token, req.body?.roomId, device(req));
+      if (newMember) refreshMembers(room.id);
+      return { room, ownerDid };
+    });
 };
 
 // A browser or chat link preview may fetch this page before the recipient taps it. Only

@@ -41,6 +41,7 @@ import { useWallet } from "../solana/store";
 import type { WalletBinding } from "../solana/binding";
 import { acceptInvite, createInvite, type IssuedInvite } from "../rooms/invite-api";
 import type { RoomInviteLink } from "../rooms/invite-links";
+import { mergeInviteRoster } from "../rooms/invite-roster";
 
 const SYSTEM_PROMPT =
   "You are an agent inside Bond, a messaging app where humans and agents share a room. " +
@@ -867,10 +868,9 @@ export const useBond = create<BondState>((set, get) => ({
 
   openRoomSync: async (roomId) => {
     if (!roomId) return;
-    // Lazy-load the sync module so jest then the web export never pay for it unless a room is
-    // actually opened. The client is created only where a WebSocket exists, so the app stays
-    // local-first with sync off (jest has no WebSocket, so this returns early there).
-    const { isSyncAvailable, createSyncClient } = await import("../sync/client");
+    // Load on room open and register before returning so an immediate unmount can close it.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { isSyncAvailable, createSyncClient }: typeof import("../sync/client") = require("../sync/client");
     if (!isSyncAvailable()) return;
     if (syncClients.has(roomId)) return;
     const cfg = defaultBondConfig();
@@ -882,6 +882,15 @@ export const useBond = create<BondState>((set, get) => ({
       sinceLamport: async () => {
         const storage = get().storage;
         return storage ? storage.maxLamport(roomId) : 0;
+      },
+      onMembers: async (frame) => {
+        const { members, identity, storage } = get();
+        const current = members[roomId];
+        if (!identity || !storage || !current) return;
+        const next = mergeInviteRoster(current, identity.did, frame);
+        if (current === next) return;
+        set({ members: { ...members, [roomId]: next } });
+        await storage.setItem(KEY_MEMBERS, get().members);
       },
       onRemoteNode: async (node) => {
         const storage = get().storage;

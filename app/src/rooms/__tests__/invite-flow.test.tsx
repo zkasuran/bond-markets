@@ -11,6 +11,7 @@ import { MemoryStorage } from "../../store/memory";
 import { useBond } from "../../state/store";
 import { setFetchImpl } from "../../bridge/net";
 import { invalidateSession } from "../../bridge/session";
+import * as sync from "../../sync/client";
 import { InvitePeople } from "../InviteSheet";
 import { inviteLinks, joinRoute } from "../invite-links";
 import issued from "../../../../server/test/contracts/room-invite.json";
@@ -122,4 +123,28 @@ it("rejects a spent link or mismatched server room without adding or opening it"
   expect(useBond.getState().rooms).toEqual([]);
   expect(await storage.getItem("bond.rooms")).toBeNull();
   expect(mockReplace).not.toHaveBeenCalled();
+});
+
+it("reconnect merges newly admitted people into the persisted room roster without duplicating roles", async () => {
+  const { roomId } = link;
+  await useBond.getState().joinRoom(link);
+  const self = useBond.getState().identity!.did;
+  const next = generateKeypair().did;
+  const initial = useBond.getState().members[roomId];
+  const frame = { roomId, ownerDid: accepted.ownerDid, people: [self, next].map((did) => ({ did, joinedAt: accepted.room.createdAt })) };
+  jest.spyOn(sync, "isSyncAvailable").mockReturnValue(true);
+  const client = jest.spyOn(sync, "createSyncClient").mockImplementation((opts) => new sync.SyncClient(opts));
+  jest.spyOn(sync.SyncClient.prototype, "start").mockImplementation(() => {});
+  try {
+    await useBond.getState().openRoomSync(roomId);
+    const { onMembers } = client.mock.calls[0][0];
+    await onMembers!({ ...frame, ownerDid: next });
+    await onMembers!({ ...frame, people: [{ did: next, joinedAt: accepted.room.createdAt }] });
+    expect(useBond.getState().members[roomId]).toBe(initial);
+    await onMembers!(frame);
+    await onMembers!(frame);
+    const members = useBond.getState().members[roomId];
+    expect(members).toEqual([...initial, expect.objectContaining({ did: next, role: "member", kind: "human" })]);
+    expect(await storage.getItem("bond.members")).toEqual({ [roomId]: members });
+  } finally { useBond.getState().closeRoomSync(roomId); }
 });

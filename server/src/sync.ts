@@ -3,6 +3,7 @@ import type { Duplex } from "node:stream";
 import { WebSocketServer, WebSocket } from "ws";
 import { config } from "./config.js";
 import { authenticate, type Principal } from "./session.js";
+import type { RoomInvites } from "./rooms/invites.js";
 import {
   MAX_NODE_BYTES,
   MAX_ROOMS,
@@ -39,14 +40,18 @@ export interface SyncNode {
 const store = new Map<string, Map<string, SyncNode>>();
 const members = new Map<string, Set<WebSocket>>();
 const identities = new WeakMap<WebSocket, Principal>();
-type RoomAccess = (room: string, principal: Principal) => boolean;
-
-/** Apply a newly shared room's member list to sockets opened before the first invite. */
-export function restrictRoomSync(room: string, permits: RoomAccess): void {
-  for (const socket of members.get(room) ?? []) {
+/** Apply the new roster to sockets opened before the first invite and notify the room. */
+export function refreshRoomMembers(room: string, invites: RoomInvites): void {
+  const sockets = members.get(room);
+  if (!sockets?.size) return;
+  const roster = invites.roster(room);
+  if (!roster) return;
+  const allowed = new Set([roster.ownerDid, ...roster.people.map((m) => m.did)]);
+  for (const socket of sockets) {
     const principal = identities.get(socket);
-    if (!principal || !permits(room, principal)) socket.terminate();
+    if (!principal || (principal.kind === "device" && !allowed.has(principal.did))) socket.terminate();
   }
+  broadcastFrame(room, null, JSON.stringify(roster));
 }
 
 // Total bytes retained across every room's store, plus the count of live
@@ -160,7 +165,7 @@ export async function replaySince(ws: WebSocket, nodes: readonly SyncNode[]): Pr
 // Fan a node out to every other live member of a room, with the same outbound cap
 // as the replay. A member whose buffer is already past the ceiling is dropped
 // rather than fed, so a single slow reader in a busy room cannot grow memory.
-function broadcastNode(room: string, from: WebSocket, payload: string): void {
+function broadcastFrame(room: string, from: WebSocket | null, payload: string): void {
   for (const client of roomMembers(room)) {
     if (client === from || client.readyState !== WebSocket.OPEN) continue;
     if (client.bufferedAmount > MAX_SOCKET_BUFFER_BYTES) {
@@ -217,7 +222,7 @@ function originAllowed(req: IncomingMessage): boolean {
 // Mount the sync WebSocket server on an existing HTTP server. Auth, the origin,
 // a rate limit and the room parameter are all checked during the upgrade so a
 // bad client never gets an open socket.
-export function mountSync(server: Server, permits?: RoomAccess): WebSocketServer {
+export function mountSync(server: Server, invites?: RoomInvites): WebSocketServer {
   // maxPayload closes an oversized frame at the library boundary rather than
   // buffering it, so one hostile frame cannot exhaust memory.
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_NODE_BYTES });
@@ -272,7 +277,7 @@ export function mountSync(server: Server, permits?: RoomAccess): WebSocketServer
         reject(socket, 400, "Bad Request");
         return;
       }
-      if (permits && !permits(room, principal)) {
+      if (invites && principal.kind === "device" && !invites.canSync(room, principal.did)) {
         reject(socket, 403, "Forbidden");
         return;
       }
@@ -305,6 +310,8 @@ export function mountSync(server: Server, permits?: RoomAccess): WebSocketServer
     (ws: WebSocket, _req: IncomingMessage, room: string) => {
       liveSockets += 1;
       roomMembers(room).add(ws);
+      const roster = invites?.roster(room);
+      if (roster) ws.send(JSON.stringify(roster));
 
       // Per-socket token buckets. A socket over either budget has the offending
       // frame dropped rather than being allowed to flood the room.
@@ -361,14 +368,14 @@ export function mountSync(server: Server, permits?: RoomAccess): WebSocketServer
             // authentic one reachable. It does not overwrite the stored copy or
             // grow the store, so a forgery can neither pin an id nor evict history.
             if (JSON.stringify(existing) === nodeJson) return;
-            broadcastNode(room, ws, payload);
+            broadcastFrame(room, ws, payload);
             return;
           }
 
           // Brand-new id. Retain it under the per-room ceiling and the global
           // byte budget, then relay it to the room.
           storeNode(nodes, node, nodeJson);
-          broadcastNode(room, ws, payload);
+          broadcastFrame(room, ws, payload);
         }
       });
 

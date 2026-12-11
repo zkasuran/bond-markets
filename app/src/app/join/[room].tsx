@@ -51,5 +51,5 @@ function ConfirmJoin({ link }: { link: RoomInviteLink | null }) {
 export default function JoinInvite() {
   const { room, t } = useLocalSearchParams();
   const link = inviteParams(room, t);
-  return <ConfirmJoin key={link?.token} link={link} />;
+  return <ConfirmJoin key={link ? `${link.roomId}:${link.token}` : "invalid"} link={link} />;
 }
