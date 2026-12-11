@@ -1,0 +1,201 @@
+{
+  "pools": [
+    {
+      "address": "A6KHMiFzn9AM7VKBtVP4fZNY9bCo2jP63R9dphaW1vrq",
+      "name": "Punch / SOL",
+      "dex": "pumpswap",
+      "createdAt": "2026-02-05T09:01:05.000Z",
+      "ageSeconds": 26710135,
+      "liquidityUsd": "460734.1684",
+      "baseToken": {
+        "address": "NV2RYH954cTJ3ckFUpvfqaQXU4ARqqDH3562nFSpump",
+        "name": "パンチ",
+        "symbol": "Punch",
+        "imageUrl": "https://coin-images.coingecko.com/coins/images/102171922/large/resized-custom_%281%29.jpg?1770780738",
+        "coingeckoId": "punch-2"
+      },
+      "priceUsd": "0.00483021748715545749910156838182297572277048793038661472102557375",
+      "change24hPct": "857.317",
+      "volume24hUsd": "9264408.25713869",
+      "safetyHint": null
+    },
+    {
+      "address": "DRAf8QxQY86h7yeHdo9GytXAF6GoTTT8oZjknwXV6dCS",
+      "name": "PENGUIN / SOL",
+      "dex": "pumpswap",
+      "createdAt": "2026-01-16T19:29:12.000Z",
+      "ageSeconds": 28400448,
+      "liquidityUsd": "124687.1179",
+      "baseToken": {
+        "address": "8Jx8AAHj86wbQgUTjGuj6GTTL5Ps3cqxKRTvpaJApump",
+        "name": "Nietzschean Penguin",
+        "symbol": "PENGUIN",
+        "imageUrl": "https://coin-images.coingecko.com/coins/images/71738/large/pxj105e7lnk78m1rao0mub8oosl3.?1769124404",
+        "coingeckoId": "nietzschean-penguin"
+      },
+      "priceUsd": "0.000542174033630565893936144717414288614795268635778776525551919875",
+      "change24hPct": "96.881",
+      "volume24hUsd": "160723.508829818",
+      "safetyHint": null
+    },
+    {
+      "address": "BMjsP7h1TerxAipU2sakiEw2T1NnriVhHYfSEK3CZ5Ds",
+      "name": "BITPE / SOL",
+      "dex": "pumpswap",
+      "createdAt": "2026-12-10T17:50:14.000Z",
+      "ageSeconds": 67186,
+      "liquidityUsd": "84004.6147",
+      "baseToken": {
+        "address": "4y9vKsAbgB4nZNQ8s2QxWm5BVN4hPexvhAFK56UPpump",
+        "name": "Bitcoin Pepe",
+        "symbol": "BITPE",
+        "imageUrl": "https://assets.geckoterminal.com/pkqjkzgi4vl3wwyfsjvjijsldzn6",
+        "coingeckoId": null
+      },
+      "priceUsd": "0.00145758141026086763081812335271492524114832073463059778510766786",
+      "change24hPct": "433.275",
+      "volume24hUsd": "2870552.2013106",
+      "safetyHint": "Pool is less than 24 hours old"
+    },
+    {
+      "address": "AaCGocTxrRjqqRPsncCAYBGZJPS2faqsJzdpDizFufss",
+      "name": "Punch / SOL",
+      "dex": "meteora",
+      "createdAt": "2026-02-19T17:18:55.000Z",
+      "ageSeconds": 25470665,
+      "liquidityUsd": "106290.1286",
+      "baseToken": {
+        "address": "NV2RYH954cTJ3ckFUpvfqaQXU4ARqqDH3562nFSpump",
+        "name": "パンチ",
+        "symbol": "Punch",
+        "imageUrl": "https://coin-images.coingecko.com/coins/images/102171922/large/resized-custom_%281%29.jpg?1770780738",
+        "coingeckoId": "punch-2"
+      },
+      "priceUsd": "0.00482908171976294214833530082404997334710492800539422733827448375",
+      "change24hPct": "230.69",
+      "volume24hUsd": "1564786.8436457",
+      "safetyHint": null
+    },
+    {
+      "address": "HdngvFTYVLFETcmv5ND3G3upH4yNR5r6NLyFUJtYD5mo",
+      "name": "TWO / SOL",
+      "dex": "pumpswap",
+      "createdAt": "2026-12-09T12:10:13.000Z",
+      "ageSeconds": 173987,
+      "liquidityUsd": "63411.9057",
+      "baseToken": {
+        "address": "7jHGjfwer6d7eMjvPuHJdxpRxsQk7TDZ7BxVyHEFpump",
+        "name": "TwoStrangers",
+        "symbol": "TWO",
+        "imageUrl": "https://coin-images.coingecko.com/coins/images/102180636/large/sje2wjw2pf30losm0bzis3h7mwup.?1796870949",
+        "coingeckoId": "twostrangers"
+      },
+      "priceUsd": "0.00063927493926859652979935657964322695756612859629908653760973804",
+      "change24hPct": "-67.524",
+      "volume24hUsd": "2352151.52837923",
+      "safetyHint": null
+    },
+    {
+      "address": "FCiJLAZd28MNbSFTCqkBR1iFWcngutemqePio8wqFE44",
+      "name": "FRONTIER / SOL",
+      "dex": "raydium-clmm",
+      "createdAt": "2026-10-15T18:26:00.000Z",
+      "ageSeconds": 4903440,
+      "liquidityUsd": "59811.5753",
+      "baseToken": {
+        "address": "58QyXQ1UDgHh64EiTsCeevVM9cLPqBDNf3qZE6EdfUhZ",
+        "name": "AI Frontier",
+        "symbol": "FRONTIER",
+        "imageUrl": null,
+        "coingeckoId": "ai-frontier"
+      },
+      "priceUsd": "0.79191602021529967853432123171963475036632736",
+      "change24hPct": "0.202",
+      "volume24hUsd": "293199.23945939",
+      "safetyHint": null
+    },
+    {
+      "address": "HAUVBmNthCFmG9SRXMvZ1GAXNpU955hkPdSAsC2cx4C8",
+      "name": "JOB / SOL",
+      "dex": "pumpswap",
+      "createdAt": "2026-10-27T19:13:28.000Z",
+      "ageSeconds": 3863792,
+      "liquidityUsd": "175909.6336",
+      "baseToken": {
+        "address": "9Pq7aLAbhDG2tTnS22cm6kuysZVcZpLFE368HWuypump",
+        "name": "DogWifJob",
+        "symbol": "JOB",
+        "imageUrl": "https://coin-images.coingecko.com/coins/images/102179816/large/dogwifjob.jpg?1793164905",
+        "coingeckoId": "dogwifjob"
+      },
+      "priceUsd": "0.0024725271715929165272006441507740757021157705732413136170607875",
+      "change24hPct": "-24.122",
+      "volume24hUsd": "868499.147769646",
+      "safetyHint": null
+    },
+    {
+      "address": "zxTpi4BtaWX3mgdAPoezkMD1hxx8CdeCfrqXMWvSCLX",
+      "name": "STONK / SOL",
+      "dex": "meteora",
+      "createdAt": "2026-08-12T10:51:40.000Z",
+      "ageSeconds": 10460300,
+      "liquidityUsd": "471010.5796",
+      "baseToken": {
+        "address": "6GmAFSYs4gk3FDao5FzzySQpPZaWsa4rUJHacpMpUNgx",
+        "name": "STONK",
+        "symbol": "STONK",
+        "imageUrl": "https://coin-images.coingecko.com/coins/images/102175239/large/tscmgapqpfx5j4hu8gbs3aj85s7a.?1785895603",
+        "coingeckoId": "stonk-3"
+      },
+      "priceUsd": "0.0512434959176340267303069069645186617210133015030542004792976344",
+      "change24hPct": "-17.044",
+      "volume24hUsd": "1406552.24724747",
+      "safetyHint": null
+    },
+    {
+      "address": "ctAdHpqLb6XFdKMjhKHRnv28uP6pe3f66ABUDv7CKhG",
+      "name": "QEPE / WBTC",
+      "dex": "pumpswap",
+      "createdAt": "2026-12-09T23:20:45.000Z",
+      "ageSeconds": 133755,
+      "liquidityUsd": "51870.8327",
+      "baseToken": {
+        "address": "A5uLjxNRJEJeR7gUGYGJJePXkFC6Wijq7neJnh3s5AaL",
+        "name": "Quantum Pepe",
+        "symbol": "QEPE",
+        "imageUrl": "https://coin-images.coingecko.com/coins/images/102180650/large/sw0fw9thlxak2tzzevt84bio2smz.?1796974878",
+        "coingeckoId": "quantum-pepe"
+      },
+      "priceUsd": "0.000253262929977107585627405343608778966783759169304427557291138733",
+      "change24hPct": "-63.565",
+      "volume24hUsd": "1700082.65151017",
+      "safetyHint": null
+    },
+    {
+      "address": "DNbigxWkHfPoV3e2VXgdAFD1vNHu1tkhNB7qBxYAUFgc",
+      "name": "FUNNY / SOL",
+      "dex": "pumpswap",
+      "createdAt": "2026-12-01T14:40:19.000Z",
+      "ageSeconds": 856181,
+      "liquidityUsd": "42165.2034",
+      "baseToken": {
+        "address": "GVzhPxhxLNBvV7jQJBBa5RvzGexxm6PxcE2NGohLpump",
+        "name": "Funny Money",
+        "symbol": "FUNNY",
+        "imageUrl": "https://coin-images.coingecko.com/coins/images/102180551/large/funny-200.png?1796490263",
+        "coingeckoId": "funny-money-2"
+      },
+      "priceUsd": "0.000436465142076802613986829888363935773901979049569969435604138967",
+      "change24hPct": "22.094",
+      "volume24hUsd": "83004.8300682326",
+      "safetyHint": null
+    }
+  ],
+  "attribution": {
+    "text": "Powered by Coingecko API",
+    "url": "https://www.coingecko.com/en/api/?utm_source=bond-markets&utm_medium=referral"
+  },
+  "fetchedAt": "2026-12-11T12:30:00.000Z",
+  "asOf": "2026-12-11T12:30:00.000Z",
+  "stale": false
+}

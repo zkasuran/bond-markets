@@ -1,0 +1,202 @@
+{
+  "pools": [
+    {
+      "address": "3sN82C47zx48oT5DPmAqmo8Vjg1KUibWazDasKdUaeRK",
+      "name": "SLUSD / 92C",
+      "dex": "meteora",
+      "createdAt": "2026-10-09T11:06:44.000Z",
+      "ageSeconds": 5448196,
+      "liquidityUsd": "550572947272.2211",
+      "baseToken": {
+        "address": "92B5Ubkm5JBVGQeEeMnrkmmL6NpAGAirUua62BWAhZyJ",
+        "name": null,
+        "symbol": "SLUSD",
+        "imageUrl": null,
+        "coingeckoId": null
+      },
+      "priceUsd": "1.1466523468",
+      "change24hPct": "-2.59",
+      "volume24hUsd": "1079263301.12415",
+      "safetyHint": null
+    },
+    {
+      "address": "Czfq3xZZDmsdGdUyrNLtRhGc47cXcZtLG4crryfu44zE",
+      "name": "SOL / USDC",
+      "dex": "orca",
+      "createdAt": "2026-05-01T00:00:06.000Z",
+      "ageSeconds": 19398594,
+      "liquidityUsd": "14179737.7444",
+      "baseToken": {
+        "address": "So11111111111111111111111111111111111111112",
+        "name": null,
+        "symbol": "SOL",
+        "imageUrl": null,
+        "coingeckoId": null
+      },
+      "priceUsd": "57.41615715",
+      "change24hPct": "-3.88",
+      "volume24hUsd": "63281999.7306569",
+      "safetyHint": null
+    },
+    {
+      "address": "FJs4LN9SpSUW5gdePMbBitncsLfh7ZvE7r4XaVUQ7LXt",
+      "name": "ANT / USDC",
+      "dex": "meteora",
+      "createdAt": "2026-11-19T19:25:09.000Z",
+      "ageSeconds": 1875891,
+      "liquidityUsd": "595314.4202",
+      "baseToken": {
+        "address": "ANTBTZQ1EUuTxUs3tfeampxdqTWPHmwyJmcWj4xoAyNe",
+        "name": null,
+        "symbol": "ANT",
+        "imageUrl": null,
+        "coingeckoId": null
+      },
+      "priceUsd": "118.0139956368",
+      "change24hPct": "-2.29",
+      "volume24hUsd": "19804314.5941262",
+      "safetyHint": null
+    },
+    {
+      "address": "8RjK2Mz3vxG36eUK4nmWg5TC4Hs4eGxLNywRkvppkUWP",
+      "name": "Punch / SOL",
+      "dex": "pumpswap",
+      "createdAt": "2026-12-11T09:02:12.000Z",
+      "ageSeconds": 12468,
+      "liquidityUsd": "172256.1528",
+      "baseToken": {
+        "address": "8PFLZ99B3L5L1SfE8PQ4ReZ6tfJMWMNpiVSGznuzB6rJ",
+        "name": null,
+        "symbol": "Punch",
+        "imageUrl": null,
+        "coingeckoId": null
+      },
+      "priceUsd": "0.0001024766439",
+      "change24hPct": "140.52",
+      "volume24hUsd": "17965381.0222515",
+      "safetyHint": "Pool is less than 24 hours old"
+    },
+    {
+      "address": "6QXCXZphjgaqpMG317FPX59ABf9omo98PcoztEXbAsZq",
+      "name": "PUMPCHAN / SOL",
+      "dex": "pumpswap",
+      "createdAt": "2026-12-10T17:36:45.000Z",
+      "ageSeconds": 67995,
+      "liquidityUsd": "133823.1909",
+      "baseToken": {
+        "address": "CZkCS3eBLJQDFyHTQ4bZceF8GQkx16tTrA44x4amtkfU",
+        "name": null,
+        "symbol": "PUMPCHAN",
+        "imageUrl": null,
+        "coingeckoId": null
+      },
+      "priceUsd": "0.0001519197818",
+      "change24hPct": "130.77",
+      "volume24hUsd": "15371381.5601793",
+      "safetyHint": "Pool is less than 24 hours old"
+    },
+    {
+      "address": "3ucNos4NbumPLZNWztqGHNFFgkHeRMBQAVemeeomsUxv",
+      "name": "SOL / USDC",
+      "dex": "raydium-clmm",
+      "createdAt": "2026-05-01T00:00:00.000Z",
+      "ageSeconds": 19398600,
+      "liquidityUsd": "4586261.2261",
+      "baseToken": {
+        "address": "So11111111111111111111111111111111111111112",
+        "name": null,
+        "symbol": "SOL",
+        "imageUrl": null,
+        "coingeckoId": null
+      },
+      "priceUsd": "57.4296146694",
+      "change24hPct": "-3.85",
+      "volume24hUsd": "13436864.5145752",
+      "safetyHint": null
+    },
+    {
+      "address": "13MEx6gjRadJNUdmToaGSzgeWHLH7FzScUQS9Mc5nYF5",
+      "name": "MU / USDC",
+      "dex": "meteora",
+      "createdAt": "2026-06-22T14:13:27.000Z",
+      "ageSeconds": 14854593,
+      "liquidityUsd": "3513879.5327",
+      "baseToken": {
+        "address": "MUxEsUKSMACyw5fZf68wxf5FLnZVhtU9CwH8uNNGay1",
+        "name": null,
+        "symbol": "MU",
+        "imageUrl": null,
+        "coingeckoId": null
+      },
+      "priceUsd": "733.0256436868",
+      "change24hPct": "0.42",
+      "volume24hUsd": "12663521.5843951",
+      "safetyHint": null
+    },
+    {
+      "address": "4v8ufj8Hj7UvFgtofQJAtzUud5xomwZfEqfCTHZ4wM72",
+      "name": "cbBTC / WBTC",
+      "dex": "orca",
+      "createdAt": "2024-11-08T00:15:01.000Z",
+      "ageSeconds": 65967299,
+      "liquidityUsd": "1021955.9772",
+      "baseToken": {
+        "address": "cbbtcf3aa214zXHbiAZQwf4122FBYbraNdFqgw4iMij",
+        "name": null,
+        "symbol": "cbBTC",
+        "imageUrl": null,
+        "coingeckoId": null
+      },
+      "priceUsd": "46781.0574284326",
+      "change24hPct": "-3.03",
+      "volume24hUsd": "12457534.2261855",
+      "safetyHint": null
+    },
+    {
+      "address": "GcJetCFjf7Fnb2zpbmaxhTtttjTksg13FApY4xQ3i26U",
+      "name": "AU79 / SOL",
+      "dex": "pumpswap",
+      "createdAt": "2026-12-10T19:59:33.000Z",
+      "ageSeconds": 59427,
+      "liquidityUsd": "117727.3151",
+      "baseToken": {
+        "address": "7riD7DA5PfshjmsZr2benXMWe2J9DiSxV92sFJtykqkN",
+        "name": null,
+        "symbol": "AU79",
+        "imageUrl": null,
+        "coingeckoId": null
+      },
+      "priceUsd": "0.00009582276379",
+      "change24hPct": "151.85",
+      "volume24hUsd": "12420287.8172039",
+      "safetyHint": "Pool is less than 24 hours old"
+    },
+    {
+      "address": "EfmXuaRJB4o4cj5CbsrKzMew14DgpPaqcoMThAovHxhp",
+      "name": "GOTF / SOL",
+      "dex": "pumpswap",
+      "createdAt": "2026-12-11T10:26:09.000Z",
+      "ageSeconds": 7431,
+      "liquidityUsd": "144525.0632",
+      "baseToken": {
+        "address": "EgjcrKjqRz7DzUsft9JYQxK9ZMtkpJRLH2xgMtyDhzGv",
+        "name": null,
+        "symbol": "GOTF",
+        "imageUrl": null,
+        "coingeckoId": null
+      },
+      "priceUsd": "0.00009739458022",
+      "change24hPct": "66.91",
+      "volume24hUsd": "11897285.005493",
+      "safetyHint": "Pool is less than 24 hours old"
+    }
+  ],
+  "attribution": {
+    "text": "Powered by Coingecko API",
+    "url": "https://www.coingecko.com/en/api/?utm_source=bond-markets&utm_medium=referral"
+  },
+  "fetchedAt": "2026-12-11T12:30:00.000Z",
+  "asOf": "2026-12-11T12:30:00.000Z",
+  "stale": false,
+  "preset": "big_volume"
+}
