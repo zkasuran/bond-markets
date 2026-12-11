@@ -1,9 +1,11 @@
 import { environmentManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
-import { FlatList, StyleSheet, Text, TextInput } from "react-native";
+import { FlatList, Linking, StyleSheet, Text, TextInput } from "react-native";
 import { Image } from "expo-image";
 import { Polyline } from "react-native-svg";
 import RoomScreen from "@/app/room/[roomId]/index";
+import { callHash } from "@/calls/payload";
+import { MessageNode } from "@/components/thread/MessageNode";
 import { generateKeypair, publicKeyToSolanaAddress } from "@/identity/keys";
 import * as signing from "@/identity/sign";
 import { signNode, verifyNode } from "@/identity/sign";
@@ -11,11 +13,13 @@ import * as market from "@/market/client";
 import { readMarketPrices, readMarketSafety, readMarketSearch, readMarketToken } from "@/market/contracts";
 import * as marketFormat from "@/market/format";
 import { isType } from "@/model/messages";
+import { isCallPayload } from "@/model/call";
 import type { BondNode } from "@/model/node";
 import type { RenderRow } from "@/model/thread";
 import { tokenCardSnapshot } from "@/model/token-card";
 import { useBond } from "@/state/store";
 import { MemoryStorage } from "@/store/memory";
+import history from "../../../../../server/test/contracts/calls.json";
 import pricesJson from "../../../../../server/test/contracts/market-prices.json";
 import safetyJson from "../../../../../server/test/contracts/market-safety.json";
 import searchJson from "../../../../../server/test/contracts/market-search.json";
@@ -168,6 +172,46 @@ it("shows the posted quote offline and computes the move when a live price retur
   await act(async () => tree.root.findAllByType(Text).find((n) => n.props.children === "Refresh market data")!.props.onPress());
   await until(() => labels().includes("Since posted -10.00%"));
   expect(labels()).toContain("Posted price $0.00001000");
+});
+
+it("shows the move note and its recorded chart before a live price request", async () => {
+  const fake = fakeMarket();
+  const signer = generateKeypair();
+  const body = "JUP moved +8.4% within 15 min.";
+  const signed = { ...card(snapshot.address), author: { kind: "agent" as const, did: signer.did, displayName: "Scout" },
+    payload: { ...snapshot, body, snapshotPriceUsd: "0.1084", snapshotSpark: ["0.1", "0.102", "0.1084"] } };
+  signed.sig = signNode(signed, signer.secretKey);
+  await openRoom([signed]);
+  expect(tree.root.findAllByType(Text).map((n) => n.props.children)).toEqual(expect.arrayContaining([
+    body, "Price during this move", "Scout", "Verified", token.attribution.text,
+  ]));
+  expect(tree.root.findByType(Polyline).props.points.split(" ")).toHaveLength(3);
+  expect(fake.prices).not.toHaveBeenCalled();
+});
+
+it("names a resolved caller from a matching signed room post and links to the memo", async () => {
+  const anchor = history.calls[1];
+  const signer = generateKeypair(), scout = generateKeypair();
+  const call = { ...anchor.call, room: mockRoom, did: signer.did };
+  if (!isCallPayload(call)) throw new Error("Invalid call fixture");
+  const original: BondNode = { ...card(snapshot.address), type: "call", author: { did: signer.did, kind: "human", displayName: "Maya" },
+    payload: { call, signature: anchor.signature, cluster: "devnet", symbol: "JUP" } };
+  original.sig = signNode(original, signer.secretKey);
+  const summary = "down call: +4.67% in 24h, won.";
+  const body = `J6VFY…zvRa's JUP ${summary}`;
+  const note: BondNode = { ...original, type: "text", author: { did: scout.did, kind: "agent", displayName: "Scout" },
+    payload: { scoutEvent: "call_resolution", body, resolution: { ...anchor, hash: callHash(call), summary, symbol: "JUP" } } };
+  note.sig = signNode(note, scout.secretKey);
+  useBond.setState({ nodes: { [mockRoom]: [original] } });
+  await act(async () => { tree = create(<MessageNode row={{ node: note, depth: 0, hiddenCount: 0 }} streaming={false}
+    onReply={() => {}} onToggleCollapse={() => {}} />); });
+  const labels = () => tree.root.findAllByType(Text).map((n) => n.props.children);
+  expect(labels()).toEqual(expect.arrayContaining([`@Maya's JUP ${summary}`, token.attribution.text, "AGENT", "Verified"]));
+  const link = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+  await act(async () => tree.root.findAllByProps({ accessibilityLabel: "View call on Solana Explorer (Devnet)" })[0].props.onPress());
+  expect(link).toHaveBeenCalledWith(`https://explorer.solana.com/tx/${anchor.signature}?cluster=devnet`);
+  await act(async () => useBond.setState({ nodes: { [mockRoom]: [{ ...original, author: { ...original.author, displayName: "Someone else" } }] } }));
+  expect(labels()).toContain(body);
 });
 
 it("prices 20 visible cards in one request and changes the batch when the viewport moves", async () => {

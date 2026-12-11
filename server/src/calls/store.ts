@@ -9,7 +9,7 @@ import { CallError } from "./errors.js";
 import { callSchema, canonicalCall, clusterSchema, signatureSchema } from "./spec.js";
 
 export const MAX_CALLS_PER_ROOM = 100;
-const MAX_TOTAL_CALLS = 2_000;
+export const MAX_TOTAL_CALLS = 2_000;
 const MAX_RECORD_BYTES = 8 * 1024;
 const mint = z.string().refine(isSolanaMint);
 const quote = z.object({
@@ -41,7 +41,7 @@ export class CallStore {
   private readonly counts = new Map<string, number>();
   private cursor = 0;
 
-  constructor(dataDir: string) {
+  constructor(dataDir = callDataDir()) {
     this.dir = join(dataDir, "calls");
   }
 
@@ -89,9 +89,10 @@ export class CallStore {
     }
   }
 
-  list(room: string): StoredCall[] {
+  list(room?: string): StoredCall[] {
     this.refresh();
-    return [...this.rows.values()].filter((row) => row.call.room === room);
+    const rows = [...this.rows.values()];
+    return room === undefined ? rows : rows.filter((row) => row.call.room === room);
   }
 
   private match(input: Submission) {
@@ -119,13 +120,15 @@ export class CallStore {
     return this.rows.get(receipt.signature)!;
   }
 
+  settleOne(room: string, signature: string, close: PriceAt, settledAt?: number): void {
+    this.update(() => {
+      const row = this.rows.get(signature);
+      if (row && row.call.room === room && !row.exit) return { type: "settle", signature: row.signature, close, settledAt };
+    });
+  }
+
   settle(room: string, closes: Map<string, PriceAt>, settledAt?: number): StoredCall[] {
-    for (const [signature, close] of closes) {
-      this.update(() => {
-        const row = this.rows.get(signature);
-        if (row && row.call.room === room && !row.exit) return { type: "settle", signature: row.signature, close, settledAt };
-      });
-    }
+    for (const [signature, close] of closes) this.settleOne(room, signature, close, settledAt);
     return this.list(room);
   }
 }

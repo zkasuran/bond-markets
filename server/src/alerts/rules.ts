@@ -63,11 +63,12 @@ function parts(value: string) {
 }
 
 // Cross multiply |current - base| * 100 >= base * percent. No rounding of dust prices.
-function moved(base: string, current: string, percent: string): boolean {
+function moved(base: string, current: string, percent: string, strict: boolean): boolean {
   const a = parts(base), b = parts(current), pct = parts(percent);
   const difference = b.units * a.scale - a.units * b.scale;
   const distance = difference < 0n ? -difference : difference;
-  return distance * 100n * pct.scale >= a.units * b.scale * pct.units;
+  const margin = distance * 100n * pct.scale - a.units * b.scale * pct.units;
+  return strict ? margin > 0n : margin >= 0n;
 }
 
 export interface Match {
@@ -76,7 +77,7 @@ export interface Match {
 }
 
 /** History is oldest first. The current quote has not yet been appended. */
-export function matchRule(rule: AlertRule, sample: Sample, history: readonly Sample[]): Match | null {
+export function matchRule(rule: AlertRule, sample: Sample, history: readonly Sample[], strictMove = false): Match | null {
   if (rule.windowMinutes === null) {
     const side = compareDecimals(sample.priceUsd, rule.threshold);
     return { active: rule.kind === "price_above" ? side > 0 : side < 0, reference: history.at(-1) ?? null };
@@ -94,10 +95,10 @@ export function matchRule(rule: AlertRule, sample: Sample, history: readonly Sam
     if (!high || compareDecimals(value, high[field]) > 0) high = prior;
     if (!liquidity && (!low || compareDecimals(value, low[field]) < 0)) low = prior;
   }
-  if (high && compareDecimals(high[field], current) > 0 && moved(high[field]!, current, rule.threshold)) {
+  if (high && compareDecimals(high[field], current) > 0 && moved(high[field]!, current, rule.threshold, strictMove)) {
     return { active: true, reference: high };
   }
-  if (low && compareDecimals(low[field], current) < 0 && moved(low[field]!, current, rule.threshold)) {
+  if (low && compareDecimals(low[field], current) < 0 && moved(low[field]!, current, rule.threshold, strictMove)) {
     return { active: true, reference: low };
   }
   return { active: false, reference: null };

@@ -2,12 +2,12 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { MarketError } from "../market/client.js";
 import { sendBodyError, sendMarketError } from "../market/http-errors.js";
-import type { PriceAt } from "../market/history.js";
 import { getMarketService, MAX_PRICE_ADDRESSES, type MarketService } from "../market/service.js";
 import { MARKET_ATTRIBUTION } from "../market/types.js";
 import { verifyAnchor } from "./anchor.js";
 import { CallError } from "./errors.js";
 import { callReturn, maturity, percent, rankCallers } from "./score.js";
+import { settleDueCalls } from "./settlement.js";
 import { seekerVerifier } from "./seeker.js";
 import { callHash, callSchema, clusterSchema, roomId, signatureSchema } from "./spec.js";
 import { CallStore, callDataDir, type StoredCall } from "./store.js";
@@ -84,20 +84,8 @@ export async function callsRoutes(app: FastifyInstance, options: CallsOptions): 
   }
 
   async function settleRoom(room: string, at: number) {
-    const rows = store.list(room);
-    const closes = new Map<string, PriceAt>();
-    for (const row of rows) {
-      const due = maturity(row);
-      if (row.exit || at < due) continue;
-      try {
-        closes.set(row.signature, await market.priceAt(row.call.token, due));
-      } catch (err) {
-        if (!(err instanceof MarketError)) throw err;
-        // A missing candle leaves just this call awaiting its horizon price. Retry on the next read.
-        if (err.code !== "no_candle" && err.code !== "not_found") break;
-      }
-    }
-    return closes.size ? store.settle(room, closes, now()) : rows;
+    await settleDueCalls(store, store.list(room), at, market.priceAt, now);
+    return store.list(room);
   }
 
   async function livePrices(rows: StoredCall[], at: number) {

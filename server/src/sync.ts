@@ -411,8 +411,9 @@ export function mountSync(server: Server, hooks?: SyncHooks, invites?: RoomInvit
         if (m.type === "node") {
           const node = m.node as SyncNode | undefined;
           if (!node || typeof node.id !== "string") return;
-          // Alerts and daily digests are authored by the server.
-          if (node.type === "alert" || node.type === "room_digest") return;
+          // Replay alerts, daily digests and Scout announcements from their signed server originals.
+          if (node.type === "alert" || node.type === "room_digest" ||
+              (node.payload && typeof node.payload === "object" && "scoutEvent" in node.payload)) return;
           if (typeof node.lamport !== "number") node.lamport = 0;
 
           if (node.type === "watch" && principal?.kind === "device") hooks?.receiveWatch?.(room, principal.did, [node]);

@@ -1,11 +1,10 @@
+import { createRoomSigner } from "../agent/room-signer.js";
 import { MARKET_ATTRIBUTION } from "../market/types.js";
-import { roomNodeId, serverRoomAuthor } from "../rooms/signed-node.js";
+import { roomNodeId } from "../rooms/signed-node.js";
 import type { AlertRule, Sample } from "./rules.js";
 
 export function createAlertSigner() {
-  // Isolate the agent identity from session MACs and from payment wallets.
-  const signNode = serverRoomAuthor("Bond Alerts", "bond:alerts:ed25519:v1");
-
+  const signNode = createRoomSigner("alerts");
   return (rule: AlertRule, sample: Sample, reference: Sample | null, now: number, cursor: number, lamport: number) => {
     const field = rule.kind === "liquidity_drop_pct" ? "liquidityUsd" : "priceUsd";
     return signNode({

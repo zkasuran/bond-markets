@@ -14,6 +14,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { AlertReceiptCard } from "@/alerts/AlertReceiptCard";
 import { CallReceipt } from "@/calls/CallReceipt";
+import { readScoutResolution, ScoutCallResult } from "@/calls/ScoutCallResult";
 import { RoomDigestCard } from "@/digest/RoomDigestCard";
 import type { BondNode, Identity } from "@/model/node";
 import { isType } from "@/model/messages";
@@ -98,6 +99,7 @@ export const MessageNode = memo(function MessageNode({
   const watch = verify === "verified" && author.kind === "human" && isType(node, "watch") ? node.payload : null;
   const safety = verify === "verified" && author.kind === "human" && isType(node, "safety_card") ? node.payload : null;
   const scoutResult = node?.type === "tool_result" && isScoutAuthor(author);
+  const resolution = isAgent && verify === "verified" ? readScoutResolution(node) : null;
   const compactCard = node?.type === "token_card" || node?.type === "stock_card" || node?.type === "safety_card" || node?.type === "pnl_card" || node?.type === "call" || scoutResult;
   const railDepth = compactCard ? Math.min(row.depth, 3) : row.depth;
   const indent = railDepth * 16;
@@ -150,6 +152,8 @@ export const MessageNode = memo(function MessageNode({
               ? `Added ${watch.symbol ?? ellipsify(watch.address, 5)} to the room watchlist`
               : `Removed ${ellipsify(watch.address, 5)} from the room watchlist`}
           </Txt>
+        ) : resolution ? (
+          <ScoutCallResult room={node.roomId} result={resolution} />
         ) : safety ? (
           <SafetyCard payload={safety} />
         ) : verify === "verified" && isType(node, "token_card") ? (

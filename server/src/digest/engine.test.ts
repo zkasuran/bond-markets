@@ -70,18 +70,23 @@ test("Scout evaluates each local morning once with recorded moves, an opened cal
       signature: base58Encode(randomBytes(64)), cluster: "devnet", blockTime, sgtMint: null, exit: null,
     });
   }
-  const recent = addCall(candle);
-  const mature = addCall(candle - day / 1_000);
-
   const feed = recordedFeed();
+  feed.prices[jup] = mark.priceUsd;
   const alerts = new AlertEngine({ dataDir: directory, prices: feed.market.prices, now: feed.now });
   await alerts.create(owner.did, { ...aboveJup, room });
+  await alerts.setRoomMove(owner.did, room, { token: jup, threshold: "0.5" });
   await alerts.evaluate();
   feed.advance(60_000);
   feed.prices[jup] = feed.high;
   await alerts.evaluate();
-  const [firedAlert] = alerts.roomNodes(room, 0);
+  const roomNotes = alerts.roomNodes(room, 0);
+  const firedAlert = roomNotes.find((node) => node.type === "alert");
+  assert.ok(firedAlert);
+  assert.ok(roomNotes.some((node) => node.type === "token_card"));
 
+  // Leave a due call for the digest's own settlement pass.
+  const recent = addCall(candle);
+  const mature = addCall(candle - day / 1_000);
   const filename = join(directory, "digest.sqlite");
   let engine = new RoomDigests(invites, alerts, { now, market, calls, filename });
   t.after(async () => { await engine.close(); invites.close(); });

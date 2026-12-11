@@ -104,7 +104,8 @@ export class RoomDigests {
       const quote = priced.length ? await current(this.market.prices(priced.map(({ address }) => address))) : null;
       if (this.store.settings(roomId)?.revision !== settings.revision) continue;
       const since = windowStart(now, settings.lastAt);
-      const alerts = this.alerts.roomNodes(roomId, 0);
+      const roomNodes = this.alerts.roomNodes(roomId, 0);
+      const alerts = roomNodes.filter((node) => node.type === "alert");
       const calls = await this.resolveCalls(roomId, now, async (row) => {
         const at = maturity(row);
         const key = `${row.call.token}:${at}`;
@@ -117,8 +118,8 @@ export class RoomDigests {
       });
       const payload = digestPayload({ day, timeZone, since, now, watched: priced, watchedCount: watched.length,
         quote, calls, alerts, trending });
-      const latestAlert = alerts.at(-1)?.lamport ?? 0;
-      const lamport = Math.max(now, 1 + Math.max(roomLamport(roomId), settings.lastLamport, latestAlert));
+      const latestNode = roomNodes.at(-1)?.lamport ?? 0;
+      const lamport = Math.max(now, 1 + Math.max(roomLamport(roomId), settings.lastLamport, latestNode));
       const node = this.sign(roomId, lamport, now, payload);
       if (this.store.publish(settings, day, now, node)) (this.options.publish ?? publishRoomNode)(roomId, node);
     }
