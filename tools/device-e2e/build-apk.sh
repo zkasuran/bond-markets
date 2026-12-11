@@ -34,8 +34,8 @@ XML
 cat >app/src/release/res/xml/device_test_loopback.xml <<'XML'
 <network-security-config>
     <domain-config cleartextTrafficPermitted="true">
-        <domain>127.0.0.1</domain>
-        <domain>localhost</domain>
+        <domain includeSubdomains="false">127.0.0.1</domain>
+        <domain includeSubdomains="false">localhost</domain>
     </domain-config>
 </network-security-config>
 XML
