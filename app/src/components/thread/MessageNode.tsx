@@ -25,6 +25,7 @@ import { Txt } from "@/components/ui/Text";
 import { TypingDots } from "@/components/motion/Ambient";
 import { ellipsify } from "@/utils/ellipsify";
 import { parseMarkdownLite } from "./markdown";
+import { SafetyCard } from "./SafetyCard";
 import { TokenCard } from "./TokenCard";
 import {
   paymentView,
@@ -47,6 +48,7 @@ function timeOf(iso: string | undefined): string {
 function bodyText(node: BondNode): string {
   if (isType(node, "text")) return node.payload?.body ?? "";
   if (isType(node, "status")) return node.payload?.note ?? `[${node.payload?.lifecycle ?? "status"}]`;
+  if (node.type === "safety_card") return "Safety check unavailable.";
   return `[${node.type}]`;
 }
 
@@ -83,7 +85,8 @@ export const MessageNode = memo(function MessageNode({
   const isAgent = author.kind === "agent";
   const verify = verifyNode(node);
   const watch = verify === "verified" && author.kind === "human" && isType(node, "watch") ? node.payload : null;
-  const railDepth = node?.type === "token_card" ? Math.min(row.depth, 3) : row.depth;
+  const safety = verify === "verified" && author.kind === "human" && isType(node, "safety_card") ? node.payload : null;
+  const railDepth = node?.type === "token_card" || node?.type === "safety_card" ? Math.min(row.depth, 3) : row.depth;
   const indent = railDepth * 16;
 
   const isPayment = node?.type === "payment";
@@ -133,6 +136,8 @@ export const MessageNode = memo(function MessageNode({
               ? `Added ${watch.symbol ?? ellipsify(watch.address, 5)} to the room watchlist`
               : `Removed ${ellipsify(watch.address, 5)} from the room watchlist`}
           </Txt>
+        ) : safety ? (
+          <SafetyCard payload={safety} />
         ) : isType(node, "token_card") ? (
           <TokenCard payload={node.payload} quote={tokenQuote} />
         ) : isPayment ? (

@@ -4,12 +4,13 @@ import { useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import { Button } from "@/components/ui/Button";
 import { Screen } from "@/components/ui/Screen";
 import { Txt } from "@/components/ui/Text";
+import { tokenSafetyRoute } from "@/market/safety/route";
 import { joinRoute } from "@/rooms/invite-links";
 import { parseScan, type ScanResult } from "@/scan/parse";
+import { PasteTokenAddress } from "@/scan/PasteTokenAddress";
 import { ScanAddress } from "@/scan/ScanAddress";
 import { ScanCamera } from "@/scan/ScanCamera";
 import { ScanPayment } from "@/scan/ScanPayment";
-import { tokenSafetyRoute } from "@/scan/TokenSafety";
 import { useTokens } from "@/theme";
 
 function watchAppState(notify: () => void) {
@@ -34,7 +35,7 @@ export default function ScanScreen() {
 
   return (
     <Screen>
-      <ScrollView contentContainerStyle={{ padding: space[4], gap: space[5] }}>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space[4], gap: space[5] }}>
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
           <View>
             <Txt variant="label" color={c.brand}>Bond Markets</Txt>
@@ -44,6 +45,7 @@ export default function ScanScreen() {
         </View>
         <Txt muted>Scan a token, wallet, payment request or room invite.</Txt>
         {!result && focused && active ? <ScanCamera onCode={onCode} /> : null}
+        {!result ? <PasteTokenAddress onCheck={(address) => router.replace(tokenSafetyRoute(address))} /> : null}
         {result === "invalid" ? <Txt accessibilityLiveRegion="polite">That code wasn’t recognized. Check the address or ask for a new QR code.</Txt> : null}
         {result && result !== "invalid" && (result.kind === "address" || result.kind === "pool") && focused && active ? (
           <ScanAddress kind={result.kind} address={result.address} />

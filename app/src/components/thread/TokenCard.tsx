@@ -5,6 +5,7 @@ import { Txt } from "@/components/ui/Text";
 import { formatCompactUsd, formatPriceUsd, formatSignedPercent } from "@/market/format";
 import { useMarketSafety, useMarketToken, type VisibleMarketQuote } from "@/market/hooks";
 import { PoweredByCoingecko } from "@/market/PoweredByCoingecko";
+import { tokenSafetyRoute } from "@/market/safety/route";
 import type { TokenCardPayload } from "@/model/token-card";
 import { useTokens } from "@/theme";
 import { MAX_BODY_CHARS } from "./markdown";
@@ -124,6 +125,8 @@ export function TokenCard({ payload, quote }: { payload: TokenCardPayload; quote
             <Txt variant="caption" muted>{quoteTime(payload.snapshotAt)}</Txt>
           </View>
         </Pressable>
+        <Txt variant="caption" color={c.brand} accessibilityRole="link" testID="open-token-card-safety"
+          onPress={() => router.push(tokenSafetyRoute(payload.address))}>Check token safety</Txt>
         {needsRetry ? (
           <Txt accessibilityRole="button" variant="caption" color={c.brand} onPress={() => {
             quote.retry(); void details.refetch(); void safety.refetch();

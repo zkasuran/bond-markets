@@ -6,7 +6,7 @@ import { formatPriceUsd } from "@/market/format";
 import { useMarketWalletPnl } from "@/market/hooks";
 import { isSolanaAddress } from "@/market/reference";
 import { AddressReport } from "@/scan/AddressReport";
-import { tokenSafetyRoute } from "@/scan/TokenSafety";
+import { tokenSafetyRoute } from "@/market/safety/route";
 import { useTokens } from "@/theme";
 
 export default function WalletPnl() {

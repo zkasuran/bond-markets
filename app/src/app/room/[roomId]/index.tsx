@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Keyboard, KeyboardAvoidingView, Platform, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
@@ -23,6 +23,8 @@ import { BondMark } from "@/components/motion/BondMark";
 import { PressableScale } from "@/components/motion/PressableScale";
 import { useAndroidKeyboardInset } from "@/hooks/use-keyboard-inset";
 import { RoomWatchlist } from "@/market/RoomWatchlist";
+import { scoutSafetyDraft } from "@/rooms/scout";
+import { useRoomSync } from "@/rooms/use-room-sync";
 
 const EMPTY: never[] = [];
 
@@ -66,7 +68,7 @@ const STARTERS = ["What is my USDC balance on devnet?", "Quote 1 SOL to USDC on 
 export default function RoomScreen() {
   const keyboardInset = useAndroidKeyboardInset();
   const { c, space, radius } = useTokens();
-  const { roomId } = useLocalSearchParams<{ roomId: string }>();
+  const { roomId, safetyMint } = useLocalSearchParams<{ roomId: string; safetyMint?: string }>();
   const rid = normalizeRoomId(roomId);
   const router = useRouter();
 
@@ -84,23 +86,12 @@ export default function RoomScreen() {
   // so opening a long thread is instant and a fresh message still lands with life.
   const [initialIds] = useState(() => new Set(nodes.map((n) => n.id)));
 
-  // Connect this room's live /sync socket while the screen is open so humans and agents on
-  // other devices appear as peers here, then close it on unmount. The store guards platform
-  // specifics (no WebSocket means no socket), so this is additive and safe with sync off.
-  useEffect(() => {
-    if (!rid) return;
-    const bond = useBond.getState();
-    // Only open a live /sync subscription for a room this device already has. A deep link that
-    // carries an unknown id (normalizeRoomId has already dropped a malformed one) must not drive
-    // a subscription to an arbitrary room.
-    if (!room) return;
-    void bond.openRoomSync(rid);
-    return () => bond.closeRoomSync(rid);
-  }, [rid, room]);
+  useRoomSync(room?.id);
 
   const forest = useMemo(() => buildForest(nodes), [nodes]);
   const rows = useMemo(() => flattenForRender(forest, collapsed), [forest, collapsed]);
   const agents = members.filter((m) => m.kind === "agent");
+  const initialDraft = scoutSafetyDraft(safetyMint, agents);
   const humans = members.length - agents.length;
   const agentBusy = Object.keys(streaming).some((id) => streaming[id] && nodes.some((n) => n.id === id));
   const defaultRecipient = useMemo(
@@ -251,9 +242,10 @@ export default function RoomScreen() {
         </ThreadList>
 
         <Composer
-          key={rid}
+          key={initialDraft ? `${rid}:scout:${initialDraft.textOnlyMint}` : rid}
           roomId={rid}
           agents={agents}
+          initialDraft={initialDraft}
           replyingTo={replyTo}
           onCancelReply={() => setReplyTo(null)}
           onSend={send}

@@ -55,6 +55,7 @@ function SendButton({ active, label, onPress }: { active: boolean; label: string
 export function Composer({
   roomId,
   agents,
+  initialDraft,
   replyingTo,
   onCancelReply,
   onSend,
@@ -62,6 +63,7 @@ export function Composer({
 }: {
   roomId?: string;
   agents: Membership[];
+  initialDraft?: { text: string; mention: string; textOnlyMint: string };
   replyingTo: BondNode | null;
   onCancelReply: () => void;
   onSend: (body: string, mentions: string[], tokenCard?: TokenCardSnapshot) => void | Promise<unknown>;
@@ -69,10 +71,10 @@ export function Composer({
   onRequestPay?: () => void;
 }) {
   const { c, space, radius } = useTokens();
-  const [text, setText] = useState("");
-  const [mentions, setMentions] = useState<string[]>([]);
+  const [text, setText] = useState(initialDraft?.text ?? "");
+  const [mentions, setMentions] = useState<string[]>(initialDraft ? [initialDraft.mention] : []);
   const [focused, setFocused] = useState(false);
-  const offer = useTokenCardOffer(text);
+  const offer = useTokenCardOffer(text, initialDraft?.textOnlyMint);
   const sending = useRef(false);
   const [busy, setBusy] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
