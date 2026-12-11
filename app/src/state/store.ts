@@ -7,6 +7,7 @@ import type { BondNode, Identity } from "../model/node";
 import { isType, type PayloadMap, type TypedNode } from "../model/messages";
 import { DEFAULT_CALL_CLUSTER, isCallCluster, isCallNodePayload, type CallCluster, type CallNodePayload } from "../model/call";
 import { isTokenCardPayload, type TokenCardSnapshot } from "../model/token-card";
+import { isStockCardPayload, type StockCardPayload } from "../model/stock-card";
 import type {
   AdapterKind,
   GatewayAdapter,
@@ -173,7 +174,7 @@ function broadcastNode(roomId: string, node: BondNode): void {
   syncClients.get(roomId)?.broadcast(node);
 }
 
-async function appendPaymentNode(storage: Storage, node: BondNode) {
+async function appendRoomNode(storage: Storage, node: BondNode) {
   await storage.append(node);
   useBond.setState((s) => {
     const nodes = s.nodes[node.roomId] ?? [];
@@ -258,6 +259,7 @@ export interface BondState {
     options?: { tokenCard?: TokenCardSnapshot; waitForReplies?: boolean; connectRoom?: boolean },
   ) => Promise<BondNode>;
   postCall: (payload: CallNodePayload, parentId?: string) => Promise<BondNode<CallNodePayload>>;
+  postStockCard: (roomId: string, quote: StockCardPayload) => Promise<BondNode<StockCardPayload>>;
   setCallCluster: (cluster: CallCluster) => Promise<void>;
   connectBridge: (
     kind: AdapterKind,
@@ -797,8 +799,21 @@ export const useBond = create<BondState>((set, get) => ({
     set((s) => ({ streaming: { ...s.streaming, [reply.id]: false } }));
   },
 
-  postSettle: (...args) => payments().postBill(get, appendPaymentNode, ...args),
-  sendPayment: (...args) => payments().sendRoomPayment(get, appendPaymentNode, ...args),
+  postStockCard: async (roomId, quote) => {
+    const { identity, secretKey, storage, rooms, nodes } = get();
+    if (!identity || !secretKey || !storage) throw new Error("Wait for Bond to finish loading and try again.");
+    if (!rooms.some(({ id }) => id === roomId)) throw new Error("Choose a room on this device and try again.");
+    if (!isStockCardPayload(quote)) throw new Error("Refresh the market quote and try again.");
+    const node = createSignedNode({
+      roomId, parentId: null, author: identity, type: "stock_card", payload: quote,
+      lamport: nextLamport(maxLamport(nodes[roomId] ?? [])),
+    }, secretKey);
+    await appendRoomNode(storage, node);
+    return node;
+  },
+
+  postSettle: (...args) => payments().postBill(get, appendRoomNode, ...args),
+  sendPayment: (...args) => payments().sendRoomPayment(get, appendRoomNode, ...args),
 
   // A read-only mainnet read: the connected wallet's SKR balance and the price of one SKR in
   // USDC. SKR is Seeker's mainnet SPL token and nothing here moves it or signs anything, the
