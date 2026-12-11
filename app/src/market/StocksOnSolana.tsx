@@ -30,16 +30,16 @@ function StockMarkets({ stock, meta, onShare }: {
   const [expanded, setExpanded] = useState(false);
   const others = stock.markets.length - 1;
   const markets = expanded ? stock.markets : stock.markets.slice(0, 1);
+  const toggleLabel = expanded ? `Show fewer ${stock.name} quotes` : `Show ${others} more ${stock.name} ${others === 1 ? "quote" : "quotes"}`;
   return (
     <View style={{ gap: space[2] }}>
       {markets.map((market, index) => (
         <StockCard key={`${market.address}:${market.dex}:${index}`} quote={stockCardSnapshot(stock, market, meta)} onShare={onShare} />
       ))}
       {others > 0 ? (
-        <Pressable accessibilityRole="button" accessibilityState={{ expanded }} onPress={() => setExpanded(!expanded)}
+        <Pressable accessibilityRole="button" accessibilityLabel={toggleLabel} accessibilityState={{ expanded }} onPress={() => setExpanded(!expanded)}
           style={{ minHeight: 44, justifyContent: "center", alignSelf: "flex-start", paddingHorizontal: space[2] }}>
-          <Txt variant="callout" color={c.brand}>{expanded ? `Show fewer ${stock.name} quotes`
-            : `Show ${others} more ${stock.name} ${others === 1 ? "quote" : "quotes"}`}</Txt>
+          <Txt variant="callout" color={c.brand}>{toggleLabel}</Txt>
         </Pressable>
       ) : null}
     </View>
