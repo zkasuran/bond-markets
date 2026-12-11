@@ -35,7 +35,7 @@ class Flows:
 
     def binding_prompt(self):
         self.d.tap('^Authorize$', package=WALLET)
-        self.d.expect(r'^Sign message\(s\)$', package=WALLET)
+        self.d.expect(r'^Sign message\(s\)$', package=WALLET, timeout=120)
         return 'A separate wallet approval requests the device binding message.'
 
     def bound(self):
@@ -101,11 +101,18 @@ class Flows:
         self.d.expect('^Call pending$')
         proof = self.state / 'signed-call.json'
         wait_for(proof.is_file, 'independent Ed25519 verification of the posted memo')
-        call = json.loads(proof.read_text())['call']
+        evidence = json.loads(proof.read_text())
+        call = evidence['call']
         expected = {'caller': self.address, 'did': self.did, 'token': JUP, 'direction': 'up', 'horizon': '24h'}
         if any(call[key] != value for key, value in expected.items()):
             raise RuntimeError('The signed memo does not match the device, wallet or call')
         shutil.copyfile(proof, self.out / proof.name)
+        if evidence.get('devnet') is not None:
+            check = evidence['devnet']
+            if not check['valid']:
+                raise RuntimeError('The blockhash expired before verification of the wallet signature')
+            return (f'The bound wallet signed the memo. Devnet confirmed its blockhash was valid at slot '
+                    f'{check["checkedAtSlot"]}. Fake Wallet simulated submission. The receipt remains pending.')
         return 'The bound wallet signed the memo. Fake Wallet simulated submission. The app shows Call pending.'
 
     def alert_rule(self):

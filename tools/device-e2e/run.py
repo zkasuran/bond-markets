@@ -126,10 +126,11 @@ def emulator(avd, scratch):
 def write_report(report, out):
     (out / 'results.json').write_text(json.dumps(report, indent=2) + '\n')
     passed = sum(s['status'] == 'pass' for s in report['steps'])
+    blockhash = ('a current blockhash from Solana devnet' if report['readDevnet'] else 'a fixture blockhash')
     lines = ['# Android device run', '', f'{passed} of {len(STEPS)} device checks passed on {report["avd"]} '
              f'(Android {report["android"]}, API {report["api"]}).', '',
              'The APK used Mobile Wallet Adapter with Solana Mobile Fake Wallet. Market responses replay the '
-             'recorded Coingecko fixtures through the local Bond server. The call uses a fixture blockhash on '
+             f'recorded Coingecko fixtures through the local Bond server. The call uses {blockhash} on '
              'the devnet signing path. Fake Wallet simulates submission. The notification uses two recorded '
              'prices and an expedited Android background job.', '',
              '| Step | Result | Observation | Device screenshot |', '| --- | --- | --- | --- |']
@@ -144,11 +145,11 @@ def write_report(report, out):
     (out / 'README.md').write_text('\n'.join(lines) + '\n')
 
 
-def drive(apk, wallet, avd, device, scratch, out):
+def drive(apk, wallet, avd, device, scratch, out, read_devnet=False):
     state = scratch / 'fixture'
     state.mkdir()
     env = {'PATH': os.environ['PATH'], 'HOME': str(scratch), 'DATA_DIR': str(state),
-           'TMPDIR': str(scratch), 'SYNC_ALLOW_MISSING_ORIGIN': '1'}
+           'TMPDIR': str(scratch), 'SYNC_ALLOW_MISSING_ORIGIN': '1', 'DEVICE_READ_DEVNET': '1' if read_devnet else '0'}
     node = ['node', '--import', (ROOT / 'server/node_modules/tsx/dist/loader.mjs').as_uri(),
             ROOT / 'tools/device-e2e/fixture-server.mts']
     with (state / 'server.log').open('w') as log, process(node, env=env, cwd=state, stdin=subprocess.PIPE,
@@ -176,7 +177,7 @@ def drive(apk, wallet, avd, device, scratch, out):
                 raise RuntimeError(f'Install failed: {pkg.name}')
         device.run('logcat', '-b', 'crash', '-c')
         flow = Flows(device, server, state, out)
-        report = {'ranAt': datetime.now(timezone.utc).isoformat(), 'avd': avd,
+        report = {'ranAt': datetime.now(timezone.utc).isoformat(), 'avd': avd, 'readDevnet': read_devnet,
                   'android': device.shell('getprop', 'ro.build.version.release'),
                   'api': device.shell('getprop', 'ro.build.version.sdk'), 'apkSha256': digest(apk),
                   'fakeWalletSha256': digest(wallet), 'steps': []}
@@ -208,6 +209,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--apk', type=Path, required=True)
     parser.add_argument('--wallet-apk', type=Path, help='Pinned upstream APK, downloaded if omitted')
+    parser.add_argument('--read-devnet', action='store_true', help='Sign against a current public devnet blockhash without broadcasting')
     parser.add_argument('--avd', default='bond-mafia-35', choices=['bond-mafia-35'])
     parser.add_argument('--out', type=Path, required=True, help='New or empty evidence directory')
     args = parser.parse_args()
@@ -222,7 +224,7 @@ def main():
         scratch = Path(temp)
         wallet = wallet_apk(args.wallet_apk, scratch)
         with emulator(args.avd, scratch) as device:
-            return 0 if drive(args.apk.resolve(), wallet.resolve(), args.avd, device, scratch, args.out) else 1
+            return 0 if drive(args.apk.resolve(), wallet.resolve(), args.avd, device, scratch, args.out, args.read_devnet) else 1
 
 
 if __name__ == '__main__':

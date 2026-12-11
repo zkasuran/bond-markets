@@ -12,6 +12,8 @@ The build generates a test signing certificate and embeds the loopback gateway i
 
 The runner boots the AVD hardware profile with empty storage and its own adb server. It checks `/health` from Android through `10.0.2.2`. An adb reverse tunnel carries the signed device session over loopback. The local Bond server serves the recorded Coingecko responses through its usual authenticated routes.
 
-The call uses a fresh fixture blockhash. Fake Wallet signs the transaction through Mobile Wallet Adapter on `solana:devnet`. Its **Simulate submitted** action returns the signature. The fixture server independently rebuilds the memo and checks the Ed25519 signature. The receipt remains pending. The test also creates a room alert, backgrounds Bond, crosses its threshold with two recorded prices and expedites the app's scheduled Android worker. The final widget check reads a JUP price from the Pixel home screen.
+The default run uses a fresh fixture blockhash. Add `--read-devnet` for a device run against a current public devnet blockhash. This mode checks the genesis hash at signing and checks the blockhash is still valid after signature verification. Only those public RPC reads leave the host.
+
+Fake Wallet signs the transaction through Mobile Wallet Adapter on `solana:devnet`. Its **Simulate submitted** action returns the signature. The fixture server independently rebuilds the memo and checks the Ed25519 signature. The receipt remains pending. The test also creates a room alert, backgrounds Bond, crosses its threshold with two recorded prices and expedites the app's scheduled Android worker. The final widget check reads a JUP price from the Pixel home screen.
 
 Open `evidence/README.md` for the steps and screenshots. `results.json` includes the APK hashes. `signed-call.json` contains the public call, serialized message, blockhash and signature. The runner exits nonzero on a failed check and stops its server, emulator and adb process.
