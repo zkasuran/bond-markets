@@ -145,7 +145,7 @@ export const MessageNode = memo(function MessageNode({
           <TokenCard payload={node.payload} quote={tokenQuote} roomId={node.roomId} nodeId={node.id} />
         ) : node?.type === "call" ? (
           isType(node, "call") && verify === "verified" && node.payload.call.did === author.did && node.payload.call.room === node.roomId
-            ? <CallReceipt payload={node.payload} />
+            ? <CallReceipt payload={node.payload} author={author} />
             : <Txt variant="caption" color={c.tampered}>Call rejected. The signed room receipt is invalid.</Txt>
         ) : node.type === "settle" ? (
           <SettleCard request={node} />

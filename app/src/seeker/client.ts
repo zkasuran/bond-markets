@@ -5,9 +5,11 @@ import { invalidateSession, sessionToken, type SessionSigner } from "../bridge/s
 import { streamBytes } from "../bridge/sse";
 import { solanaAddressToPublicKey } from "../identity/keys";
 import { isSolanaAddress } from "../market/reference";
-import { isUtcMillis, verifySeekerAttestation } from "./attestation";
+import { isUtcMillis, verifySeekerAttestation, type SeekerAttestation } from "./attestation";
 
 const MAX_BYTES = 4096;
+const MAX_LEADERBOARD_BYTES = 128 * 1024;
+const MAX_ROOM_CALLS = 100;
 const TIMEOUT_MS = 30_000;
 const INVALID = "Bond returned an invalid Seeker proof. Request a new sign-in.";
 export class SeekerOfflineError extends Error {
@@ -38,14 +40,14 @@ function readChallenge(value: unknown) {
   return { nonce, domain, uri: `https://${domain}`, statement, issuedAt, expirationTime };
 }
 
-async function readJson(response: Response, signal: AbortSignal): Promise<unknown> {
+async function readJson(response: Response, signal: AbortSignal, maxBytes: number): Promise<unknown> {
   if (!response.body) throw new Error(INVALID);
   const decoder = new TextDecoder();
   let size = 0;
   let text = "";
   for await (const chunk of streamBytes(response.body, { signal })) {
     size += chunk.byteLength;
-    if (size > MAX_BYTES) throw new Error(INVALID);
+    if (size > maxBytes) throw new Error(INVALID);
     text += decoder.decode(chunk, { stream: true });
   }
   if (signal.aborted) throw new SeekerOfflineError();
@@ -53,7 +55,7 @@ async function readJson(response: Response, signal: AbortSignal): Promise<unknow
 }
 
 export function createSeekerClient(signer: SessionSigner, baseUrl = bondGatewayBaseUrl()) {
-  async function request(path: "siws" | "verify" | "key", body?: object): Promise<unknown> {
+  async function request(path: string, body?: object, maxBytes = MAX_BYTES): Promise<unknown> {
     if (!/^https?:\/\/[^/\\@?#\s]+(?:\/[^\\@?#\s]*)?\/v1$/i.test(baseUrl) || !allowBearer(baseUrl)) {
       throw new Error("Set a secure Bond server address and try again.");
     }
@@ -62,13 +64,13 @@ export function createSeekerClient(signer: SessionSigner, baseUrl = bondGatewayB
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
     try {
-      const response = await getStreamingFetch()(joinUrl(baseUrl, `seeker/${path}`), {
+      const response = await getStreamingFetch()(joinUrl(baseUrl, path), {
         method: body ? "POST" : "GET", signal: controller.signal,
         headers: { authorization: `Bearer ${token}`, ...(body ? { "content-type": "application/json" } : {}) },
         body: body ? JSON.stringify(body) : undefined,
       }).catch(() => { throw new SeekerOfflineError(); });
       if (response.status === 401) invalidateSession(token);
-      const data = await readJson(response, controller.signal);
+      const data = await readJson(response, controller.signal, maxBytes);
       if (response.ok) return data;
       // Verification consumes the nonce. A retry must start with a fresh challenge.
       const { code } = record(data);
@@ -78,14 +80,14 @@ export function createSeekerClient(signer: SessionSigner, baseUrl = bondGatewayB
   }
 
   async function publicKey() {
-    const data = record(await request("key"));
+    const data = record(await request("seeker/key"));
     if (!isSolanaAddress(data.publicKey)) throw new Error(INVALID);
     return data.publicKey;
   }
 
   async function verify(wallet: string, signIn: (payload: ReturnType<typeof readChallenge>) => Promise<SignInResult>) {
     const expectedAddress = base64.encode(solanaAddressToPublicKey(wallet));
-    const payload = readChallenge(await request("siws"));
+    const payload = readChallenge(await request("seeker/siws"));
     const result = await signIn(payload);
     if (result.address !== expectedAddress && result.address !== expectedAddress.replace(/=+$/, "")) {
       throw new Error("The wallet changed during sign-in. Choose your bound wallet and try again.");
@@ -93,7 +95,7 @@ export function createSeekerClient(signer: SessionSigner, baseUrl = bondGatewayB
     const { address, signed_message, signature, signature_type } = result;
     if (!signed_message || signed_message.length > 1368 || !signature || signature.length > 88 ||
         (signature_type !== undefined && signature_type !== "ed25519")) throw new Error(INVALID);
-    const attestation = await request("verify", {
+    const attestation = await request("seeker/verify", {
       nonce: payload.nonce, did: signer.did, signInResult: { address, signed_message, signature, signature_type },
     });
     const key = await publicKey();
@@ -101,5 +103,20 @@ export function createSeekerClient(signer: SessionSigner, baseUrl = bondGatewayB
     return { publicKey: key, attestation };
   }
 
-  return { publicKey, verify };
+  async function standing(room: string, proof: SeekerAttestation): Promise<{ rank: number; calls: number } | null> {
+    const data = record(await request(`calls/leaderboard?room=${encodeURIComponent(room)}`, undefined, MAX_LEADERBOARD_BYTES));
+    if (data.room !== room || !Array.isArray(data.leaderboard) || data.leaderboard.length > MAX_ROOM_CALLS) {
+      throw new Error("Could not read this room's leaderboard. Try again.");
+    }
+    for (const row of data.leaderboard) {
+      if (row?.sgtMint === proof.sgtMint && row.caller === proof.sgtMint && row.wallet === proof.wallet && row.did === proof.did &&
+          Number.isSafeInteger(row.rank) && row.rank > 0 && row.rank <= data.leaderboard.length &&
+          Number.isSafeInteger(row.calls) && row.calls > 0 && row.calls <= MAX_ROOM_CALLS) {
+        return { rank: row.rank, calls: row.calls };
+      }
+    }
+    return null;
+  }
+
+  return { publicKey, verify, standing };
 }
