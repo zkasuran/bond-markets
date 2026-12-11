@@ -6,8 +6,9 @@ import { type MarketScreenPreset } from "./contracts";
 import { useMarketNewPools, useMarketScreen, useMarketTrending } from "./hooks";
 import { MarketTokenList } from "./MarketTokenList";
 import type { MarketRowToken } from "./MarketTokenRow";
+import { StocksOnSolana } from "./StocksOnSolana";
 
-const SECTIONS = { trending: "Trending", new: "New pools", screen: "Screener" } as const;
+const SECTIONS = { trending: "Trending", new: "New pools", screen: "Screener", stocks: "Stocks on Solana" } as const;
 const PRESETS = { liquid_movers: "Liquid movers", fresh_but_liquid: "Fresh with liquidity", big_volume: "High volume" } satisfies Record<MarketScreenPreset, string>;
 type DiscoverySection = keyof typeof SECTIONS;
 
@@ -33,7 +34,7 @@ export function MarketDiscovery({ renderRow }: { renderRow: (token: MarketRowTok
   const trending = useMarketTrending(section === "trending");
   const recent = useMarketNewPools(section === "new");
   const screen = useMarketScreen(preset, section === "screen");
-  const query = { trending, new: recent, screen }[section];
+  const query = { trending, new: recent, screen, stocks: null }[section];
 
   return (
     <View style={{ gap: space[3] }}>
@@ -50,11 +51,13 @@ export function MarketDiscovery({ renderRow }: { renderRow: (token: MarketRowTok
           ))}
         </View>
       ) : null}
-      <MarketTokenList pending={query.isPending} error={query.error} retry={() => void query.refetch()} empty="No pools to show. Try another list.">
-        {query.data?.pools.map((pool) => renderRow({
-          ...pool.baseToken, poolName: pool.name, priceUsd: pool.priceUsd, change24hPct: pool.change24hPct,
-        }, pool.address))}
-      </MarketTokenList>
+      {query ? (
+        <MarketTokenList pending={query.isPending} error={query.error} retry={() => void query.refetch()} empty="No pools to show. Try another list.">
+          {query.data?.pools.map((pool) => renderRow({
+            ...pool.baseToken, poolName: pool.name, priceUsd: pool.priceUsd, change24hPct: pool.change24hPct,
+          }, pool.address))}
+        </MarketTokenList>
+      ) : <StocksOnSolana />}
     </View>
   );
 }

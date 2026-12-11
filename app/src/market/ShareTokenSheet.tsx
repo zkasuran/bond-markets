@@ -3,6 +3,7 @@ import { Modal, Pressable, ScrollView, View } from "react-native";
 import { useRouter } from "expo-router";
 import { Button } from "@/components/ui/Button";
 import { Txt } from "@/components/ui/Text";
+import type { StockCardPayload } from "@/model/stock-card";
 import { tokenCardSnapshot } from "@/model/token-card";
 import { watchSymbol } from "@/model/watch";
 import { useBond } from "@/state/store";
@@ -10,7 +11,11 @@ import { useTokens } from "@/theme";
 import { useMarketSession } from "./hooks";
 import { marketTokenLabel, type MarketRowToken } from "./MarketTokenRow";
 
-export function ShareTokenSheet({ token, initialRoomId, onClose }: { token: MarketRowToken; initialRoomId?: string; onClose: () => void }) {
+type ShareTarget = { token: MarketRowToken; stock?: never } | { stock: StockCardPayload; token?: never };
+
+export function ShareTokenSheet(props: ShareTarget & { initialRoomId?: string; onClose: () => void }) {
+  const { stock, initialRoomId, onClose } = props;
+  const token = stock ? stock.market : props.token;
   const { c, radius, space } = useTokens();
   const router = useRouter();
   const { client } = useMarketSession();
@@ -33,16 +38,17 @@ export function ShareTokenSheet({ token, initialRoomId, onClose }: { token: Mark
     const bond = useBond.getState();
     let opened = false;
     try {
-      if (action === "share") {
-        const quote = await client.token(token.address).catch(() => null);
+      const quote = action === "share" && !stock ? await client.token(token.address).catch(() => null) : null;
+      opened = await bond.openRoomSync(roomId);
+      if (action === "watch") {
+        await bond.postWatch(roomId, { action: "add", address: token.address, symbol: watchSymbol(token.symbol) });
+      } else if (stock) {
+        await bond.postStockCard(roomId, stock);
+      } else {
         const snapshot = quote && tokenCardSnapshot(quote);
-        opened = await bond.openRoomSync(roomId);
         await bond.postText(roomId, null, snapshot ? "" : `Solana mint: \`${token.address}\``, undefined, {
           tokenCard: snapshot ?? undefined, waitForReplies: false,
         });
-      } else {
-        opened = await bond.openRoomSync(roomId);
-        await bond.postWatch(roomId, { action: "add", address: token.address, symbol: watchSymbol(token.symbol) });
       }
     } catch {
       if (opened) bond.closeRoomSync(roomId);
@@ -61,7 +67,7 @@ export function ShareTokenSheet({ token, initialRoomId, onClose }: { token: Mark
       <View style={{ flex: 1, justifyContent: "flex-end", backgroundColor: c.scrim }}>
         <Pressable accessible={false} onPress={dismiss} style={{ flex: 1 }} />
         <View accessibilityViewIsModal style={{ padding: space[5], paddingBottom: space[7], gap: space[3], backgroundColor: c.surface, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl }}>
-          <Txt variant="title" accessibilityRole="header" numberOfLines={1}>Share {marketTokenLabel(token)}</Txt>
+          <Txt variant="title" accessibilityRole="header" numberOfLines={1}>Share {stock ? `${stock.name} quote` : marketTokenLabel(token)}</Txt>
           <Txt variant="caption" muted>{rooms.length ? "Choose a room to post the token or add it to the room watchlist." : "Create a room first, then share this token from Market."}</Txt>
           <ScrollView style={{ maxHeight: 240 }}>
             {rooms.map((room) => (
