@@ -142,6 +142,8 @@ export interface SyncClientOptions {
   sinceLamport: () => number | Promise<number>;
   /** Watch edits can be concurrent with the watermark. Ask for retained watch nodes too. */
   replayWatch?: boolean;
+  /** Send signed watch edits only when the relay requests catch-up for an opted-in digest. */
+  digestWatchEdits?: () => readonly BondNode[];
   /** Builds a socket for a url. Defaults to the global WebSocket so a test can mock it. */
   socketFactory?: (url: string) => SocketLike;
   /** Jitter source for backoff, injectable so a test gets deterministic delays. */
@@ -307,6 +309,16 @@ export class SyncClient {
     const m = msg as Record<string, unknown>;
     if (m.type === "members" && m.roomId === this.opts.roomId && this.opts.onMembers) {
       if (!this.overInboundRate()) void Promise.resolve().then(() => this.opts.onMembers?.(m)).catch(() => {});
+      return;
+    }
+    if (m.type === "digest_watch" && m.roomId === this.opts.roomId && this.opts.digestWatchEdits) {
+      if (this.overInboundRate() || sock.readyState !== WS_OPEN) return;
+      try {
+        const frame = JSON.stringify({ type: "digest_watch", edits: this.opts.digestWatchEdits() });
+        if (!overByteCap(frame, MAX_INBOUND_BYTES)) sock.send(frame);
+      } catch {
+        // The relay can ask again if this socket disconnects during catch-up.
+      }
       return;
     }
     if (m.type !== "node") return; // hello replay then live fan-out both arrive as node frames

@@ -49,6 +49,7 @@ import { acceptInvite, createInvite, type IssuedInvite } from "../rooms/invite-a
 import type { RoomInviteLink } from "../rooms/invite-links";
 import { mergeInviteRoster } from "../rooms/invite-roster";
 import { isWatchPayload, type WatchedToken, type WatchPayload } from "../model/watch";
+import { digestWatchEdits } from "../market/room-watchlist";
 import { PERSONAL_WATCHLIST_KEY, readPersonalWatchlist, updatePersonalWatchlist } from "../market/personal-watchlist";
 import type { SettlePayload } from "../model/settle";
 import type { FiatPayment } from "../settle/payments";
@@ -922,6 +923,7 @@ export const useBond = create<BondState>((set, get) => ({
       getToken: cfg.getToken,
       roomId,
       replayWatch: true,
+      digestWatchEdits: () => digestWatchEdits(roomId, get().nodes[roomId] ?? []),
       sinceLamport: async () => {
         const storage = get().storage;
         return storage ? storage.maxLamport(roomId) : 0;

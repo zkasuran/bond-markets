@@ -5,6 +5,7 @@ import type { BondNode, MessageType } from "./node";
 import { isPnlCardPayload, type PnlCardPayload } from "./pnl-card";
 import { isTokenCardPayload, type TokenCardPayload } from "./token-card";
 import { isAlertPayload, type AlertPayload } from "./alert";
+import { isRoomDigestPayload, type RoomDigestPayload } from "./room-digest";
 import { isCallNodePayload, type CallNodePayload } from "./call";
 import { isWatchPayload, type WatchPayload } from "./watch";
 import { isSettlePayload, type SettlePayload } from "./settle";
@@ -150,6 +151,7 @@ export interface PayloadMap {
   token_card: TokenCardPayload;
   call: CallNodePayload;
   alert: AlertPayload;
+  room_digest: RoomDigestPayload;
   handoff: HandoffPayload;
   status: StatusPayload;
   payment: PaymentPayload;
@@ -204,6 +206,8 @@ export function isValidPayload(type: MessageType, payload: unknown): boolean {
       return isCallNodePayload(payload);
     case "alert":
       return isAlertPayload(payload);
+    case "room_digest":
+      return isRoomDigestPayload(payload);
     case "handoff":
       return typeof p.fromAgent === "string" && typeof p.toAgent === "string";
     case "status":
