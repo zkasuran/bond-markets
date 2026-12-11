@@ -12,7 +12,7 @@ import { seekerIssuerQuery } from "../use-seeker-key";
 
 jest.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
 jest.mock("expo-router", () => ({ useIsFocused: () => true, useRouter: () => ({}) }));
-jest.mock("../../market/hooks", () => ({ useVisibleMarketPrices: () => new Map() }));
+jest.mock("../../market/hooks", () => ({ useVisibleMarketPrices: () => ({}) }));
 
 it.each([true, false])("renders a badge only on signed messages belonging to the attested DID (trusted issuer: %s)", (trusted) => {
   const issuer = generateKeypair();
@@ -45,7 +45,7 @@ it.each([true, false])("renders a badge only on signed messages belonging to the
   const rendered = tree!.root.findAll((component) => !!component.props.row?.node && typeof component.props.onReply === "function");
   expect(rendered).toHaveLength(5);
   const badged = rendered.filter((row) => row.findAllByType(SeekerBadge).length);
-  expect(badged.map((row) => row.props.row.node.payload.body)).toEqual(trusted ? ["Before verification", "After verification"] : []);
+  expect(badged.map((row) => row.props.row.node.payload.body)).toEqual(trusted ? ["After verification", "Before verification"] : []);
   act(() => tree.unmount());
   cache.clear();
 });

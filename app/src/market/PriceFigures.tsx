@@ -1,9 +1,10 @@
+import { memo } from "react";
 import Svg, { Polyline } from "react-native-svg";
 import { Txt } from "@/components/ui/Text";
 import { useTokens } from "@/theme";
 import { formatSignedPercent } from "./format";
 
-export function Sparkline({ values }: { values: string[] }) {
+export const Sparkline = memo(function Sparkline({ values }: { values: readonly string[] }) {
   const { c } = useTokens();
   const series = values.map(Number);
   if (series.length < 2 || !series.every(Number.isFinite)) return <Txt variant="caption" muted>Price history unavailable</Txt>;
@@ -20,7 +21,7 @@ export function Sparkline({ values }: { values: string[] }) {
       <Polyline points={points} stroke={color} strokeWidth={2} fill="none" strokeLinejoin="round" />
     </Svg>
   );
-}
+});
 
 export function PercentChange({ label, value }: { label: string; value: string | null }) {
   const { c } = useTokens();

@@ -16,7 +16,6 @@ import { AlertReceiptCard } from "@/alerts/AlertReceiptCard";
 import { CallReceipt } from "@/calls/CallReceipt";
 import type { BondNode, Identity } from "@/model/node";
 import { isType } from "@/model/messages";
-import type { VisibleMarketQuote } from "@/market/hooks";
 import type { RenderRow } from "@/model/thread";
 import { isScoutAuthor } from "@/rooms/scout";
 import { verifyNode } from "@/identity/sign";
@@ -78,14 +77,12 @@ function Caret() {
 export const MessageNode = memo(function MessageNode({
   row,
   streaming,
-  tokenQuote,
   seekerMember,
   onReply,
   onToggleCollapse,
 }: {
   row: RenderRow;
   streaming: boolean;
-  tokenQuote?: VisibleMarketQuote;
   seekerMember?: boolean;
   onReply: (node: BondNode) => void;
   onToggleCollapse: (nodeId: string) => void;
@@ -154,7 +151,7 @@ export const MessageNode = memo(function MessageNode({
         ) : safety ? (
           <SafetyCard payload={safety} />
         ) : isType(node, "token_card") ? (
-          <TokenCard payload={node.payload} quote={tokenQuote} roomId={node.roomId} nodeId={node.id} />
+          <TokenCard payload={node.payload} roomId={node.roomId} nodeId={node.id} />
         ) : node?.type === "call" ? (
           isType(node, "call") && verify === "verified" && node.payload.call.did === author.did && node.payload.call.room === node.roomId
             ? <CallReceipt payload={node.payload} author={author} />

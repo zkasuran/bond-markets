@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
-import { Image, Linking, StyleSheet, Text } from "react-native";
+import { Linking, StyleSheet, Text } from "react-native";
+import { Image } from "expo-image";
 import { Polyline } from "react-native-svg";
 import TokenScreen from "@/app/token/[address]";
 import { bondGatewayBaseUrl, setFetchImpl } from "@/bridge/net";
@@ -133,7 +134,7 @@ it.each(["light", "dark"])("renders all six attributed sections from recorded co
     "Caution", ...safety.reasons.map((reason) => reason.text), "24.776%", "64.7052%", "Buy", "Sell", "$132.19", "$0.03",
     "2026-12-11 12:10:18 UTC",
   ]));
-  expect(tree!.root.findByType(Image).props.source).toEqual({ uri: token.token.imageUrl });
+  expect(tree!.root.findByType(Image).props).toMatchObject({ source: { uri: token.token.imageUrl }, cachePolicy: "memory-disk" });
   expect(tree!.root.findAllByType(Polyline)[0].props.points.split(" ")).toHaveLength(ohlcv.candles.length);
   expect(tree!.root.findAllByProps({ testID: "holder-bar-Top 10 holders" })[0].props.style.width).toBe("64.7052%");
   const change = tree!.root.findAllByType(Text).find((item) => item.props.children === "24h -4.67%")!;
