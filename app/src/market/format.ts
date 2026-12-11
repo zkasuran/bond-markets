@@ -27,14 +27,24 @@ function numberFormatter(locale: string, options: Intl.NumberFormatOptions): Int
   }
 }
 
-export function formatPriceUsd(value: MarketValue, locale = getLocales()[0].languageTag, maximumFractionDigits = 2): string {
+function formatUsd(
+  value: MarketValue, locale: string, signDisplay: "auto" | "exceptZero", maximumFractionDigits = 2,
+): string {
   const amount = amountForDisplay(value);
   if (amount === null) return UNAVAILABLE;
   const magnitude = Math.abs(Number(amount));
   const precision = magnitude > 0 && magnitude < 0.01
     ? { minimumSignificantDigits: 4, maximumSignificantDigits: 4 }
     : { maximumFractionDigits };
-  return numberFormatter(locale, { ...USD, ...precision }).format(amount);
+  return numberFormatter(locale, { ...USD, ...precision, signDisplay }).format(amount);
+}
+
+export function formatPriceUsd(value: MarketValue, locale = getLocales()[0].languageTag, maximumFractionDigits = 2): string {
+  return formatUsd(value, locale, "auto", maximumFractionDigits);
+}
+
+export function formatSignedUsd(value: MarketValue, locale = getLocales()[0].languageTag): string {
+  return formatUsd(value, locale, "exceptZero");
 }
 
 export function formatCompactUsd(value: MarketValue, locale = getLocales()[0].languageTag): string {
@@ -50,6 +60,23 @@ export function formatSignedPercent(value: MarketValue, locale = getLocales()[0]
   if (amount === null) return UNAVAILABLE;
   const fraction = Number(amount) / 100;
   return numberFormatter(locale, SIGNED_PERCENT).format(fraction === 0 ? 0 : fraction);
+}
+
+/** Subtract validated prices in common decimal units before rounding the return to basis points. */
+export function priceChangePercent(current: string | undefined, baseline: string): string | null {
+  if (!current) return null;
+  const [before, beforeFrac = ""] = baseline.split(".");
+  const [after, afterFrac = ""] = current.split(".");
+  const scale = Math.max(beforeFrac.length, afterFrac.length);
+  const entry = BigInt(before + beforeFrac.padEnd(scale, "0"));
+  if (entry <= 0n) return null;
+  const delta = BigInt(after + afterFrac.padEnd(scale, "0")) - entry;
+  const basisPoints = ((delta < 0n ? -delta : delta) * 10_000n + entry / 2n) / entry;
+  return `${delta < 0n ? "-" : ""}${basisPoints / 100n}.${(basisPoints % 100n).toString().padStart(2, "0")}`;
+}
+
+export function formatMarketTime(iso: string): string {
+  return iso.slice(0, 19).replace("T", " ") + " UTC";
 }
 
 /** Use the device's currency unless the caller specifies one. */

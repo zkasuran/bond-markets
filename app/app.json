@@ -84,6 +84,36 @@
       ["expo-notifications", { "enableRemoteNotifications": false }],
       "expo-sharing",
       "expo-localization",
+      [
+        "react-native-android-widget",
+        {
+          "fonts": ["./assets/fonts/Geist-Medium.ttf", "./assets/fonts/GeistMono-Regular.ttf"],
+          "widgets": [
+            {
+              "name": "BondWatchlist",
+              "label": "Bond Markets watchlist",
+              "description": "Personal token prices and 24 hour changes in a compact view.",
+              "minWidth": "110dp",
+              "minHeight": "110dp",
+              "targetCellWidth": 2,
+              "targetCellHeight": 2,
+              "resizeMode": "horizontal",
+              "updatePeriodMillis": 1800000
+            },
+            {
+              "name": "BondWatchlistWide",
+              "label": "Bond Markets watchlist",
+              "description": "A wide view of personal token prices and 24 hour changes.",
+              "minWidth": "250dp",
+              "minHeight": "110dp",
+              "targetCellWidth": 4,
+              "targetCellHeight": 2,
+              "resizeMode": "horizontal",
+              "updatePeriodMillis": 1800000
+            }
+          ]
+        }
+      ],
       "./plugins/withSolanaWalletQueries",
       "./plugins/withReleaseSigning"
     ],

@@ -4,6 +4,7 @@ import { Card } from "@/components/ui/Card";
 import { Txt } from "@/components/ui/Text";
 import { formatPriceUsd } from "@/market/format";
 import { useMarketWalletPnl } from "@/market/hooks";
+import { PnlMovers } from "@/market/pnl/PnlFigures";
 import { isSolanaAddress } from "@/market/reference";
 import { AddressReport } from "@/scan/AddressReport";
 import { tokenSafetyRoute } from "@/scan/TokenSafety";
@@ -25,9 +26,11 @@ export default function WalletPnl() {
               {label}: {value.startsWith("-") ? "" : "+"}{formatPriceUsd(value)}
             </Txt>
           ))}
+          <PnlMovers data={report} />
         </Card>
       ) : null}
       {address ? <Button title="Check this address as a token" variant="secondary" onPress={() => router.replace(tokenSafetyRoute(address))} /> : null}
+      <Button title="Look up another wallet" variant="ghost" onPress={() => router.push("/pnl")} />
     </AddressReport>
   );
 }

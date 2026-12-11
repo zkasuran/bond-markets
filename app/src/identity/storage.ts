@@ -46,6 +46,8 @@ export async function readStoredIdentityKeys() {
   return existing ? keypairFromStoredSecret(existing) : null;
 }
 
+export { readStoredIdentityKeys as loadStoredKeypair };
+
 export async function loadOrCreateIdentity(displayName = "You"): Promise<StoredIdentity> {
   const assurance: StoredIdentity["assurance"] = Platform.OS === "web" ? "web" : "device";
   const stored = await readStoredIdentityKeys();

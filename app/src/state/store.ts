@@ -14,8 +14,10 @@ import type {
   GatewayConfig,
 } from "../bridge/adapter";
 import type { Membership } from "../rooms/roles";
+import { SCOUT_PROFILE, withScoutProfile } from "../rooms/scout";
 import { makeAdapter } from "../bridge/registry";
 import { createStorage, type Storage } from "../store";
+import { presentableOnRead } from "../store/guard";
 import { loadOrCreateIdentity } from "../identity/storage";
 import { makeNode } from "../model/factory";
 import { nextLamport } from "../model/thread";
@@ -43,6 +45,7 @@ import { approveSigning } from "../protection/signing";
 import { invalidateSession, sessionToken } from "../bridge/session";
 import { useWallet } from "../solana/store";
 import type { WalletBinding } from "../solana/binding";
+import { readPnlToShare } from "../market/pnl/share";
 import { acceptInvite, createInvite, type IssuedInvite } from "../rooms/invite-api";
 import type { RoomInviteLink } from "../rooms/invite-links";
 import { mergeInviteRoster } from "../rooms/invite-roster";
@@ -257,6 +260,7 @@ export interface BondState {
     mentions?: string[],
     options?: { tokenCard?: TokenCardSnapshot; waitForReplies?: boolean; connectRoom?: boolean },
   ) => Promise<BondNode>;
+  sharePnl: (roomId: string, parentId: string | null, signal?: AbortSignal) => Promise<BondNode>;
   postCall: (payload: CallNodePayload, parentId?: string) => Promise<BondNode<CallNodePayload>>;
   setCallCluster: (cluster: CallCluster) => Promise<void>;
   connectBridge: (
@@ -311,16 +315,8 @@ function selfMembership(id: Identity): Membership {
   };
 }
 
-function bondAgentMembership(bridgeId: string): Membership {
-  return {
-    did: BOND_AGENT_DID,
-    displayName: "Bond",
-    kind: "agent",
-    role: "agent",
-    joinedAt: new Date().toISOString(),
-    bridgeId,
-    handle: BOND_AGENT_HANDLE,
-  };
+function defaultAgentMemberships(): Membership[] {
+  return [bondAgentProfile(), SCOUT_PROFILE].map((profile) => membershipFor(profile, profile.displayName));
 }
 
 function bondAgentProfile(): AgentProfile {
@@ -385,10 +381,10 @@ export const useBond = create<BondState>((set, get) => ({
     const members = withBondHandle(
       (await storage.getItem<Record<string, Membership[]>>(KEY_MEMBERS)) ?? {},
     );
-    const agents = {
+    const agents = withScoutProfile({
       [BOND_AGENT_DID]: bondAgentProfile(),
       ...((await storage.getItem<Record<string, AgentProfile>>(KEY_AGENTS)) ?? {}),
-    };
+    });
     const monthlyRuns = (await storage.getItem<number>(KEY_RUNS)) ?? 0;
     const onboarded = (await storage.getItem<boolean>("bond.onboarded")) ?? false;
     const callCluster = await storage.getItem(KEY_CALL_CLUSTER);
@@ -451,7 +447,7 @@ export const useBond = create<BondState>((set, get) => ({
       title: title.trim() || "New room",
       createdAt: new Date().toISOString(),
     };
-    const mem = [selfMembership(identity), bondAgentMembership("bond")];
+    const mem = [selfMembership(identity), ...defaultAgentMemberships()];
     set((s) => ({
       rooms: [room, ...s.rooms],
       members: { ...s.members, [room.id]: mem },
@@ -476,7 +472,7 @@ export const useBond = create<BondState>((set, get) => ({
     if (!identity || !storage) throw new Error("Wait for your device identity and try again.");
     const { room, ownerDid } = await acceptInvite(defaultBondConfig(), link);
     const self = selfMembership(identity);
-    const roster: Membership[] = [self, bondAgentMembership("bond")];
+    const roster: Membership[] = [self, ...defaultAgentMemberships()];
     if (ownerDid !== self.did) {
       self.role = "member";
       roster.unshift({ did: ownerDid, displayName: "Room owner", kind: "human", role: "owner", joinedAt: room.createdAt });
@@ -550,6 +546,35 @@ export const useBond = create<BondState>((set, get) => ({
     if (!storage || !isCallCluster(cluster)) throw new Error("Could not save the call network. Try again.");
     await storage.setItem(KEY_CALL_CLUSTER, cluster);
     set({ callCluster: cluster });
+  },
+
+  sharePnl: async (roomId, parentId, signal) => {
+    const { identity, secretKey, storage } = get();
+    if (!identity || !secretKey || !storage) throw new Error("Wait for Bond to finish opening.");
+    const isMember = () => get().members[roomId]?.some((member) => member.did === identity.did && member.kind === "human");
+    if (!isMember()) throw new Error("Join the room to share your PnL.");
+
+    await approveSigning("share your wallet PnL with this room");
+    if (signal?.aborted) throw new Error("PnL sharing was cancelled.");
+    const payload = await readPnlToShare({ did: identity.did, secretKey }, signal);
+    const state = get();
+    if (signal?.aborted || state.identity?.did !== identity.did || state.storage !== storage || !isMember()) {
+      throw new Error("Reopen the room to share your PnL.");
+    }
+    const node = createSignedNode({
+      roomId, parentId, author: identity, type: "pnl_card", payload,
+      lamport: nextLamport(maxLamport(state.nodes[roomId] ?? [])),
+    }, secretKey);
+    if (!presentableOnRead(node)) throw new Error("Could not verify your wallet binding. Open Wallet and try again.");
+    await storage.append(node);
+    set((s) => {
+      const roomNodes = s.nodes[roomId] ?? [];
+      // A sync read may already have picked up the persisted node.
+      if (roomNodes.some(({ id }) => id === node.id)) return s;
+      return { nodes: { ...s.nodes, [roomId]: [...roomNodes, node] } };
+    });
+    broadcastNode(roomId, node);
+    return node;
   },
 
   connectBridge: async (kind, config, displayName) => {
@@ -626,7 +651,7 @@ export const useBond = create<BondState>((set, get) => ({
     const profile = Object.values(get().agents).find((a) => a.handle === handle);
     if (!profile) throw new Error(`You have no agent called @${handle || "?"}.`);
     const current = get().members[roomId] ?? [];
-    if (current.some((m) => m.did === profile.did)) {
+    if (current.some((m) => m.did === profile.did || m.handle === handle)) {
       throw new Error(`@${handle} is already in this room.`);
     }
     const mem = membershipFor(profile, uniqueAgentName(profile.displayName, current), job);

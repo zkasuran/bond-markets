@@ -18,6 +18,7 @@ export type MessageType =
   | "handoff"
   | "status"
   | "payment"
+  | "pnl_card"
   | "watch"
   | "settle";
 

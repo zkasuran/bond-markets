@@ -1,4 +1,4 @@
-import { memo, useEffect, useState } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
 import { Linking, Pressable, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import Animated, {
@@ -18,6 +18,7 @@ import type { BondNode, Identity } from "@/model/node";
 import { isType } from "@/model/messages";
 import type { VisibleMarketQuote } from "@/market/hooks";
 import type { RenderRow } from "@/model/thread";
+import { isScoutAuthor } from "@/rooms/scout";
 import { verifyNode } from "@/identity/sign";
 import { useTokens } from "@/theme";
 import { spring } from "@/theme/motion";
@@ -25,9 +26,12 @@ import { Avatar } from "@/components/ui/Avatar";
 import { VerifiedBadge } from "@/components/ui/Badge";
 import { Txt } from "@/components/ui/Text";
 import { TypingDots } from "@/components/motion/Ambient";
+import { isVerifiedPnlCard } from "@/model/pnl-card";
+import { PnlReceipt } from "@/market/pnl/PnlReceipt";
 import { ellipsify } from "@/utils/ellipsify";
 import { parseMarkdownLite } from "./markdown";
 import { TokenCard } from "./TokenCard";
+import { ScoutResultCard } from "./ScoutResultCard";
 import { SettleCard } from "@/settle/SettleCard";
 import { RateNote } from "@/settle/fields";
 import { isFiatAmount } from "@/settle/fiat";
@@ -88,7 +92,9 @@ export const MessageNode = memo(function MessageNode({
   const isAgent = author.kind === "agent";
   const verify = verifyNode(node);
   const watch = verify === "verified" && author.kind === "human" && isType(node, "watch") ? node.payload : null;
-  const railDepth = node?.type === "token_card" || node?.type === "call" ? Math.min(row.depth, 3) : row.depth;
+  const scoutResult = node?.type === "tool_result" && isScoutAuthor(author);
+  const compactCard = node?.type === "token_card" || node?.type === "pnl_card" || node?.type === "call" || scoutResult;
+  const railDepth = compactCard ? Math.min(row.depth, 3) : row.depth;
   const indent = railDepth * 16;
 
   const isPayment = node?.type === "payment";
@@ -151,7 +157,9 @@ export const MessageNode = memo(function MessageNode({
         ) : isPayment ? (
           <PaymentReceipt node={node} />
         ) : isTool ? (
-          <ToolCard node={node} />
+          <ToolCard node={node} scoutResult={scoutResult} />
+        ) : node?.type === "pnl_card" ? (
+          isVerifiedPnlCard(node, verify) ? <PnlReceipt payload={node.payload} /> : <Txt variant="body" muted>Invalid PnL receipt</Txt>
         ) : streaming && bodyText(node).length === 0 ? (
           <View style={{ paddingVertical: 4 }}>
             <TypingDots />
@@ -356,16 +364,19 @@ function StatusPill({ label, fg, bg, pop }: { label: string; fg: string; bg: str
  *  signed on-chain receipt. The payment card is only the sender's claim too until its
  *  signature is re-checked on-chain (see paymentView). Neither card implies settlement on
  *  its own. */
-function ToolCard({ node }: { node: BondNode }) {
+function ToolCard({ node, scoutResult }: { node: BondNode; scoutResult: boolean }) {
   const { c, space, radius } = useTokens();
   const [open, setOpen] = useState(false);
   const turn = useSharedValue(0);
-  const call = isType(node, "tool_call") && node.payload ? toolCallView(node.payload) : null;
-  const result = isType(node, "tool_result") && node.payload ? toolResultView(node.payload) : null;
+  const call = node.type === "tool_call";
+  const view = useMemo(() => {
+    if (isType(node, "tool_call")) return toolCallView(node.payload);
+    if (isType(node, "tool_result")) return toolResultView(node.payload, scoutResult);
+    return null;
+  }, [node, scoutResult]);
   const chevron = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.get() * 180}deg` }] }));
-  const view = call ?? result;
   if (!view) return <Txt variant="body" muted>[{node.type}]</Txt>;
-  const accent = view.isError ? c.tampered : call ? c.agent : c.verified;
+  const accent = view.isError ? c.tampered : call || view.marketCard ? c.agent : c.verified;
   const body = view.argsText ?? view.resultText ?? "";
   const toggle = () => {
     if (!body) return;
@@ -374,11 +385,13 @@ function ToolCard({ node }: { node: BondNode }) {
   };
   // Collapsed by default: a tool step is supporting evidence for the reply, so it shows
   // one line and expands to the full JSON on demand instead of crowding the thread.
-  return (
+  const disclosure = (
     <Pressable
       onPress={toggle}
       accessibilityRole="button"
-      accessibilityLabel={`${call ? "Tool call" : "Tool result"} ${view.name}, ${open ? "hide" : "show"} details`}
+      accessibilityLabel={view.marketCard ? `${open ? "Hide" : "Show"} ${view.marketCard.kind} tool details`
+        : `${call ? "Tool call" : "Tool result"} ${view.name}, ${open ? "hide" : "show"} details`}
+      accessibilityState={{ expanded: open }}
       style={({ pressed }) => ({
         backgroundColor: c.surfaceAlt,
         borderWidth: 1,
@@ -395,12 +408,12 @@ function ToolCard({ node }: { node: BondNode }) {
     >
       <View style={{ flexDirection: "row", alignItems: "center", gap: space[1] + 2 }}>
         <Ionicons
-          name={call ? "flash-outline" : view.isError ? "alert-circle-outline" : "checkmark-circle-outline"}
+          name={call ? "flash-outline" : view.marketCard ? "code-slash-outline" : view.isError ? "alert-circle-outline" : "checkmark-circle-outline"}
           size={14}
           color={accent}
         />
         <Txt variant="caption" color={accent} style={{ fontWeight: "600" }}>
-          {call ? "called" : view.isError ? "tool error" : "returned"}
+          {call ? "called" : view.marketCard ? "Tool details" : view.isError ? "tool error" : "returned"}
         </Txt>
         {call ? (
           <Txt variant="mono" color={c.text} numberOfLines={1} style={{ flexShrink: 1, fontSize: 12 }}>
@@ -422,4 +435,5 @@ function ToolCard({ node }: { node: BondNode }) {
       <Txt variant="caption" faint style={{ fontSize: 11, lineHeight: 14 }}>{view.disclaimer}</Txt>
     </Pressable>
   );
+  return view.marketCard ? <ScoutResultCard card={view.marketCard}>{disclosure}</ScoutResultCard> : disclosure;
 }

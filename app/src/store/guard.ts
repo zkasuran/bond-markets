@@ -4,6 +4,7 @@
 // turns that into a store/drop decision. See DESIGN.md sec 9.
 import type { BondNode } from "../model/node";
 import { canonicalNodeDigest, verifyNode, type VerifyResult } from "../identity/sign";
+import { isVerifiedPnlCard } from "../model/pnl-card";
 
 /** What an adapter does with an incoming node at the append boundary. */
 export type IngestOutcome = "store" | "ignore" | "reject";
@@ -26,6 +27,7 @@ const legacyKinds = new Set<BondNode["type"]>([
 ]);
 
 function acceptsSignature(node: BondNode, status: VerifyResult): boolean {
+  if (node?.type === "pnl_card") return isVerifiedPnlCard(node, status);
   return status === "verified" || (status === "unsigned" && legacyKinds.has(node?.type) &&
     typeof node.author?.did === "string" && !node.author.did.startsWith("did:key:"));
 }

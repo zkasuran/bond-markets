@@ -4,88 +4,30 @@
 // signing messages per node; the wallet is the displayed identity and the USDC payer. We do
 // this once rather than per message because MWA prompts the user on every wallet signature.
 //
-// This module has no native or web3.js imports at load, so it runs under jest. The wallet is
-// loaded only inside bindWalletToIdentity on Android.
+// The wallet adapter is loaded only inside bindWalletToIdentity on Android.
 import * as SecureStore from "expo-secure-store";
 import { approveSigning } from "../protection/signing";
 import { base64urlnopad } from "@scure/base";
+import { keypairFromSecret, signBytes } from "../identity/keys";
 import {
-  didToPublicKey,
-  keypairFromSecret,
-  signBytes,
-  solanaAddressToPublicKey,
-  verifyBytes,
-} from "../identity/keys";
+  BINDING_CONTEXT, BINDING_TTL_MS, bindingMessageBytes, verifyBinding,
+  type BindingChallenge, type WalletBinding,
+} from "./binding-proof";
 import type { WalletConnection } from "./wallet";
 
-const utf8 = new TextEncoder();
+export {
+  BINDING_CONTEXT, BINDING_TTL_MS, bindingMessageBytes, buildBindingMessage, verifyBinding,
+  type BindingChallenge, type WalletBinding,
+} from "./binding-proof";
+
 const BINDING_KEY_PREFIX = "bond.walletBinding.";
 const BINDING_VERSION_KEY_PREFIX = "bond.walletBindingVer.";
-
-/** Domain tag mixed into every binding message, so a signature produced for a Bond binding
- *  cannot be lifted into another app's binding or an unrelated signing prompt. Bump the
- *  suffix on any message-format change. */
-export const BINDING_CONTEXT = "bond:wallet-did-binding:v1";
-
-/** How long a binding stays valid. A binding is long lived by design, but not forever: a
- *  captured binding stops verifying after this window so it cannot be replayed indefinitely. */
-export const BINDING_TTL_MS = 365 * 24 * 60 * 60 * 1000;
-
-/** Tolerance for an issuedAt that reads a little ahead of the verifier's clock. */
-const CLOCK_SKEW_MS = 5 * 60 * 1000;
-
-export interface BindingChallenge {
-  /** The device did:key being bound. */
-  did: string;
-  /** base58 Solana address of the wallet being bound. */
-  walletAddress: string;
-  /** Random per-binding value, fresh for every challenge. */
-  nonce: string;
-  /** Domain/context tag, always BINDING_CONTEXT for a Bond binding. */
-  context: string;
-  /** Monotonic epoch per did. A rebind must strictly supersede the stored version. */
-  version: number;
-  /** ISO 8601 timestamp the challenge was issued. */
-  issuedAt: string;
-  /** ISO 8601 timestamp after which the binding no longer verifies. */
-  expiresAt: string;
-}
-
-export interface WalletBinding extends BindingChallenge {
-  /** base64url Ed25519 signature by the WALLET over the challenge message. */
-  walletSignature: string;
-  /** base64url Ed25519 signature by the device DID:KEY over the same message. */
-  didSignature: string;
-  boundAt: string;
-}
 
 /** What a successful bind returns: the stored binding and the live wallet session it signed
  *  with, so the caller can persist a usable token rather than only the address. */
 export interface BindResult {
   binding: WalletBinding;
   connection: WalletConnection;
-}
-
-/** The exact human-readable text both parties sign. Deterministic from the challenge so a
- *  verifier rebuilds the same bytes. Binds the did, the wallet, a fresh nonce, the context
- *  tag, the version and the validity window, so no field can change without breaking both
- *  signatures. The wallet shows this to the user at signing time. */
-export function buildBindingMessage(challenge: BindingChallenge): string {
-  return [
-    "Bond wallet binding v1",
-    `context: ${challenge.context}`,
-    `did: ${challenge.did}`,
-    `wallet: ${challenge.walletAddress}`,
-    `nonce: ${challenge.nonce}`,
-    `version: ${challenge.version}`,
-    `issued: ${challenge.issuedAt}`,
-    `expires: ${challenge.expiresAt}`,
-  ].join("\n");
-}
-
-/** UTF-8 bytes of the binding message, the payload passed to the wallet to sign. */
-export function bindingMessageBytes(challenge: BindingChallenge): Uint8Array {
-  return utf8.encode(buildBindingMessage(challenge));
 }
 
 /** MWA returns the message with a 64-byte Ed25519 signature. Take the trailing 64 bytes;
@@ -95,43 +37,6 @@ export function extractSignature(signedPayload: Uint8Array): Uint8Array {
     throw new Error("Signed payload is too short to contain a signature");
   }
   return signedPayload.slice(signedPayload.length - 64);
-}
-
-/** Verify a two-sided binding: the wallet signature against the claimed wallet address AND
- *  the did signature against the claimed did, over the same message, within the validity
- *  window and at or above `expectedVersion` (the monotonic version floor for this did).
- *  Returns false rather than throwing on any malformed input. Both sides must sign, so
- *  neither a wallet alone nor a did alone can mint a binding for the other. A genuinely
- *  signed but superseded binding below the floor is refused as a replay or downgrade. */
-export function verifyBinding(
-  binding: WalletBinding,
-  expectedVersion: number,
-  opts: { now?: number; context?: string } = {},
-): boolean {
-  try {
-    if (!binding || typeof binding !== "object") return false;
-    if (typeof binding.version !== "number" || binding.version < 1) return false;
-    // Monotonic version floor: a genuinely signed but superseded binding (a version below
-    // the one last saved for this did) is a replay or downgrade and is refused at the point
-    // trust is granted, not only at write time.
-    if (!Number.isFinite(expectedVersion) || binding.version < expectedVersion) return false;
-    if (opts.context && binding.context !== opts.context) return false;
-
-    const now = opts.now ?? Date.now();
-    const expiresAt = Date.parse(binding.expiresAt);
-    const issuedAt = Date.parse(binding.issuedAt);
-    if (!Number.isFinite(expiresAt) || now > expiresAt) return false;
-    if (!Number.isFinite(issuedAt) || issuedAt - now > CLOCK_SKEW_MS) return false;
-
-    const message = bindingMessageBytes(binding);
-    const walletKey = solanaAddressToPublicKey(binding.walletAddress);
-    const didKey = didToPublicKey(binding.did);
-    const walletSig = base64urlnopad.decode(binding.walletSignature);
-    const didSig = base64urlnopad.decode(binding.didSignature);
-    return verifyBytes(walletSig, message, walletKey) && verifyBytes(didSig, message, didKey);
-  } catch {
-    return false;
-  }
 }
 
 function randomNonce(): string {

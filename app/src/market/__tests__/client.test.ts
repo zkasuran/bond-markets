@@ -94,6 +94,16 @@ it("rejects PnL for a different wallet", async () => {
   await expect(client.walletPnl(mint)).rejects.toMatchObject({ code: "bad_response" });
 });
 
+it.each([
+  { ...walletPnl, totalRealizedPnlUsd: 22 },
+  { ...walletPnl, totalTokens: walletPnl.tokensRanked - 1 },
+  { ...walletPnl, topTokens: walletPnl.topTokens.slice(0, 5) },
+  { ...walletPnl, topTokens: walletPnl.topTokens.map(() => walletPnl.topTokens[0]) },
+])("rejects malformed wallet PnL", async (response) => {
+  const { client } = fakeGateway(() => Response.json(response));
+  await expect(client.walletPnl(walletPnl.address)).rejects.toMatchObject({ code: "bad_response" });
+});
+
 it("rejects a history response outside the requested candle or chart window", async () => {
   const { client } = fakeGateway((path) => Response.json(path.startsWith("market/price-at") ? priceAt : ohlcv));
   await expect(client.priceAt(mint, quoteTime + 60)).rejects.toMatchObject({ code: "bad_response" });
@@ -227,6 +237,7 @@ it("does not send a proof or a market request for invalid input or without a dev
   const client = createMarketClient({ baseUrl: BASE, signer });
   await expect(client.prices([])).rejects.toMatchObject({ code: "bad_request" });
   await expect(client.token("../../new")).rejects.toMatchObject({ code: "bad_request" });
+  await expect(client.walletPnl("../../new")).rejects.toMatchObject({ code: "bad_request" });
   await expect(client.search("$")).rejects.toMatchObject({ code: "bad_request" });
   expect(fetch).not.toHaveBeenCalled();
 });

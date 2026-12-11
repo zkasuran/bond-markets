@@ -1,7 +1,7 @@
 // Device session for the Bond gateway. No secret ships in the app bundle: the app proves
 // control of its on-device did:key by signing a fresh server challenge and gets back a
-// short-lived token (see server/src/session.ts). The token is cached in memory only, refreshed
-// shortly before it expires and dropped on a 401 so the next call re-authenticates.
+// short-lived token (see server/src/session.ts). Foreground sessions live in memory. A headless
+// widget can restore its session from secure storage between Android worker runs.
 import { base64urlnopad } from "@scure/base";
 import { signBytes } from "../identity/keys";
 import { allowBearer, getStreamingFetch, joinUrl } from "./net";
@@ -20,22 +20,14 @@ export function sessionMessage(did: string, challenge: string): Uint8Array {
   return new TextEncoder().encode(["Bond session v1", `did: ${did}`, `challenge: ${challenge}`].join("\n"));
 }
 
-interface Cached {
+export interface DeviceSession {
   baseUrl: string;
   did: string;
   token: string;
   expiresAt: number;
 }
 
-let cached: Cached | null = null;
-const inflight = new Map<string, Promise<string | undefined>>();
-
-/** A delayed 401 can reject an old token after another caller has refreshed it. */
-export function invalidateSession(rejectedToken?: string): void {
-  if (rejectedToken === undefined || cached?.token === rejectedToken) cached = null;
-}
-
-async function mint(baseUrl: string, signer: SessionSigner): Promise<string | undefined> {
+async function mint(baseUrl: string, signer: SessionSigner): Promise<DeviceSession | undefined> {
   const f = getStreamingFetch();
   const controller = new AbortController();
   const { signal } = controller;
@@ -56,39 +48,51 @@ async function mint(baseUrl: string, signer: SessionSigner): Promise<string | un
     const body = (await res.json()) as { token?: unknown; expiresAt?: unknown };
     if (signal.aborted || typeof body.token !== "string" || !body.token || body.token.length > 512 ||
         /\s/.test(body.token) || typeof body.expiresAt !== "number" || !Number.isSafeInteger(body.expiresAt)) return undefined;
-    cached = { baseUrl, did: signer.did, token: body.token, expiresAt: body.expiresAt };
-    return body.token;
+    return { baseUrl, did: signer.did, token: body.token, expiresAt: body.expiresAt };
   } finally {
     clearTimeout(timer);
   }
 }
 
-/**
- * A valid session token for this gateway and identity, minting one when needed. Undefined
- * when there is no identity yet or the gateway is unreachable, so the caller sends no
- * credential and the server answers 401, which fails closed.
- */
-export async function sessionToken(
-  baseUrl: string,
-  signer: SessionSigner | null,
-  now: number = Date.now(),
-): Promise<string | undefined> {
-  if (!signer || !allowBearer(baseUrl)) return undefined;
-  if (
-    cached &&
-    cached.baseUrl === baseUrl &&
-    cached.did === signer.did &&
-    cached.expiresAt - REFRESH_MARGIN_MS > now
-  ) {
-    return cached.token;
+export function createDeviceSessions(
+  initial: DeviceSession | null = null,
+  persist?: (session: DeviceSession | null) => Promise<void>,
+) {
+  let cached = initial;
+  const inflight = new Map<string, Promise<string | undefined>>();
+
+  /** A delayed 401 can reject an old token after another caller has refreshed it. */
+  function invalidateSession(rejectedToken?: string) {
+    if (rejectedToken === undefined || cached?.token === rejectedToken) {
+      cached = null;
+      return persist?.(null);
+    }
   }
-  // Only callers for the same gateway and device can share a session mint.
-  const key = JSON.stringify([baseUrl, signer.did]);
-  const pending = inflight.get(key);
-  if (pending) return pending;
-  const next = mint(baseUrl, signer)
-    .catch(() => undefined)
-    .finally(() => { inflight.delete(key); });
-  inflight.set(key, next);
-  return next;
+
+  async function sessionToken(baseUrl: string, signer: SessionSigner | null, now = Date.now()) {
+    if (!signer || !allowBearer(baseUrl)) return undefined;
+    if (cached?.baseUrl === baseUrl && cached.did === signer.did && cached.expiresAt - REFRESH_MARGIN_MS > now) {
+      return cached.token;
+    }
+    const key = JSON.stringify([baseUrl, signer.did]);
+    const pending = inflight.get(key);
+    if (pending) return pending;
+    const next = mint(baseUrl, signer)
+      .then(async (session) => {
+        if (session) {
+          cached = session;
+          await persist?.(session);
+        }
+        return session?.token;
+      })
+      .catch(() => undefined)
+      .finally(() => { inflight.delete(key); });
+    inflight.set(key, next);
+    return next;
+  }
+
+  return { sessionToken, invalidateSession };
 }
+
+export const deviceSessions = createDeviceSessions();
+export const { sessionToken, invalidateSession } = deviceSessions;

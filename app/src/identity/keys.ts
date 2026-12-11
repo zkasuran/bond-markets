@@ -116,8 +116,10 @@ export function verifyBytes(
   sig: Uint8Array,
   message: Uint8Array,
   publicKey: Uint8Array,
+  options?: { requirePrimeOrder?: boolean },
 ): boolean {
   try {
+    if (options?.requirePrimeOrder && !ed.Point.fromBytes(publicKey).isTorsionFree()) return false;
     // A device identity proves possession of a key. Use strict Ed25519 verification.
     return ed.verify(sig, message, publicKey, { zip215: false });
   } catch {

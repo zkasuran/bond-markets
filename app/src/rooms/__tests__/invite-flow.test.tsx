@@ -104,10 +104,12 @@ it("confirmation admits the device as a member, persists the room and opens the 
   expect((await storage.getItem<Record<string, unknown[]>>("bond.members"))![link.roomId]).toEqual(expect.arrayContaining([
     expect.objectContaining({ role: "owner", did: accepted.ownerDid }),
     expect.objectContaining({ role: "member", did: useBond.getState().identity!.did }),
+    expect.objectContaining({ role: "agent", handle: "scout", bridgeId: "bond" }),
   ]));
   expect(mockReplace).toHaveBeenCalledWith({ pathname: "/room/[roomId]", params: { roomId: link.roomId } });
   await useBond.getState().joinRoom(link);
   expect(useBond.getState().rooms).toEqual([accepted.room]);
+  expect(useBond.getState().members[link.roomId].filter((m) => m.handle === "scout")).toHaveLength(1);
   await expect(useBond.getState().inviteToRoom(link.roomId, 5)).rejects.toThrow(/Only the room owner/);
 });
 

@@ -113,7 +113,7 @@ export default function RoomSettingsScreen() {
   const importable = useMemo(
     () =>
       Object.values(agentDirectory)
-        .filter((a) => !members.some((m) => m.did === a.did))
+        .filter((a) => !members.some((m) => m.did === a.did || m.handle === a.handle))
         .sort((a, b) => a.handle.localeCompare(b.handle)),
     [agentDirectory, members],
   );
