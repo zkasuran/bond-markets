@@ -105,4 +105,4 @@ Android home screen.
 
 25
 00:02:55,000 --> 00:03:00,000
-One tap takes me back to the token.
+I can check prices without opening chat.
