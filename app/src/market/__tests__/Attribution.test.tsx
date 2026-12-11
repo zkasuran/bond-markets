@@ -50,7 +50,7 @@ const cases: [string, ReactElement, string, string][] = [
     formatPriceUsd(tick.payload.priceUsd, "en-US"), formatMarketTime(tick.payload.asOf)],
 ];
 
-it.each(cases)("shows one clickable credit and the price time for %s", async (_name, element, value, time) => {
+it.each(cases)("shows one clickable credit and the source time for %s", async (_name, element, value, time) => {
   const queries = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity } } });
   let tree: ReactTestRenderer | undefined;
   try {

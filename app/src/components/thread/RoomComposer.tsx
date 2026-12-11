@@ -17,13 +17,13 @@ type TokenCommand = Extract<ComposerCommand, { token: TokenReference }>;
 function ResolveToken({ reference, onResolved, onClose }: {
   reference: TokenReference; onResolved: (address: string) => void; onClose: () => void;
 }) {
-  const { mint, matches, hint, retry } = useTokenLookup(reference);
+  const { mint, matches, matchAsOf, hint, retry } = useTokenLookup(reference);
   useEffect(() => { if (mint) onResolved(mint); }, [mint, onResolved]);
   return (
     <CommandPanel title="Find token" onClose={onClose}>
       {hint ? <Txt muted accessibilityLiveRegion="polite">{hint}</Txt> : <TokenSkeleton label="Finding token mint" height={48} />}
       {matches.length > 1 ? (
-        <TokenChoices tokens={matches} onPick={(token) => onResolved(token.address)} />
+        <TokenChoices tokens={matches} onPick={(token) => onResolved(token.address)} status={{ asOf: matchAsOf }} />
       ) : hint ? <Button title="Retry lookup" variant="secondary" onPress={retry} /> : null}
     </CommandPanel>
   );

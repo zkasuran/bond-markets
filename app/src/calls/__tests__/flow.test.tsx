@@ -193,15 +193,16 @@ it("signs the selected call from a room token card and shows the verified entry 
   expect(Buffer.from(ix.data).toString("utf8")).toBe(callMemo(anchor.call));
   expect(anchor.signature).toBe(base58.encode(signBytes(walletTransaction!.message.serialize(), walletKey.secretKey)));
 
-  const blockTime = Math.floor(Date.parse(asOf) / 1_000);
-  const candleAt = new Date((blockTime - blockTime % 60) * 1_000).toISOString();
+  const candleStart = Math.floor(Date.parse(asOf) / 60_000) * 60 - 60;
+  const blockTime = candleStart + 17;
+  const candleAt = new Date(candleStart * 1_000).toISOString();
   await act(async () => api.resolve(Response.json({ ...verified, ...anchor, blockTime, hash: callHash(anchor.call),
     entry: { ...verified.entry, at: candleAt },
   })));
   await settle(() => text("Call verified"));
   expect(text(`Entry price ${formatPriceUsd(verified.entry.priceUsd)}`)).toBe(true);
   expect(text(`1m candle at ${formatMarketTime(candleAt)}`)).toBe(true);
-  expect(text(`Solana block time ${formatMarketTime(asOf)}`)).toBe(true);
+  expect(text(`Solana block time ${formatMarketTime(new Date(blockTime * 1_000).toISOString())}`)).toBe(true);
   expectSingleMarketCredit(tree!.root.findByType(CallReceipt));
   expect(text("Watch liquidity")).toBe(true);
   expect(await storage.nodesForRoom(crew)).toEqual([original, node]);
