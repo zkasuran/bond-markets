@@ -37,7 +37,8 @@ it("stores only display settings in a browser", async () => {
   Platform.OS = "web";
   const storage = new MemoryStorage();
   const saved = bridge();
-  await saveBridges(storage, [saved]);
+  const old = { ...saved, id: "old", config: { baseUrl: "https://bond.example/bridge?key=fixture" } };
+  await saveBridges(storage, [saved, old]);
   expect(await storage.getItem("bond.bridges")).toEqual([{ ...saved, config: { baseUrl: saved.config.baseUrl, model: "local" } }]);
   expect(vault.size).toBe(0);
 });

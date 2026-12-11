@@ -2,6 +2,7 @@ import * as SecureStore from "expo-secure-store";
 import { Platform } from "react-native";
 import type { Storage } from "../store/types";
 import type { AdapterKind, GatewayConfig } from "./adapter";
+import { httpGateway } from "./net";
 
 export interface StoredBridge {
   id: string;
@@ -27,8 +28,8 @@ export function saveBridges(storage: Storage, bridges: StoredBridge[]): Promise<
   const save = pending.then(async () => {
     if (Platform.OS === "web") {
       // Only native devices have a keystore. Browser credentials last for the session.
-      await storage.setItem(LEGACY, bridges.map(({ config, ...bridge }) => ({
-        ...bridge, config: { baseUrl: config.baseUrl, model: config.model },
+      await storage.setItem(LEGACY, bridges.filter(({ config }) => httpGateway(config.baseUrl)).map(({ id, kind, displayName, config }) => ({
+        id, kind, displayName, config: { baseUrl: config.baseUrl, model: config.model },
       })));
     } else {
       await SecureStore.setItemAsync(VAULT, JSON.stringify(bridges));

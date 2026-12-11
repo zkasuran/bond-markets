@@ -14,8 +14,10 @@ jest.mock("@solana/spl-token", () => ({
 
 import { Buffer } from "buffer";
 import { bondGatewayBaseUrl, setFetchImpl } from "../../bridge/net";
+import { readStoredIdentityKeys } from "../../identity/storage";
 jest.mock("../../identity/storage", () => ({ readStoredIdentityKeys: jest.fn(async () => ({})) }));
 jest.mock("../../bridge/session", () => ({ sessionToken: jest.fn(async () => "local-session"), invalidateSession: jest.fn() }));
+
 import { explorerTxUrl } from "../explorer";
 import {
   assertSwapTransactionMatchesQuote,
@@ -52,6 +54,18 @@ const sampleQuote: JupiterQuote = {
   ],
   contextSlot: 449763900,
 };
+
+it("cancels the quote while secure storage is still opening", async () => {
+  const fetch = jest.fn();
+  setFetchImpl(fetch);
+  jest.mocked(readStoredIdentityKeys).mockImplementationOnce(() => new Promise(() => {}));
+  const controller = new AbortController();
+  const { inputMint, outputMint } = sampleQuote;
+  const quote = getQuote({ inputMint, outputMint, amount: 1n, signal: controller.signal });
+  controller.abort();
+  await expect(quote).rejects.toThrow("aborted");
+  expect(fetch).not.toHaveBeenCalled();
+});
 
 // The Jupiter fetch runs through the app streaming fetch (getStreamingFetch), the same path the
 // device uses, so tests inject with setFetchImpl rather than mocking the global fetch. expo/fetch

@@ -12,7 +12,7 @@ module.exports = function withSolanaWalletQueries(config) {
   // start at configured origins. Keep a redirect from moving their traffic elsewhere.
   config = withMainApplication(config, (cfg) => {
     const src = cfg.modResults.contents;
-    const anchor = /^(\s*)super\.onCreate\(\)\s*$/m;
+    const anchor = /^([ \t]*)super\.onCreate\(\)[ \t]*$/m;
     const marker = "// Bond native transport origins";
     if (src.includes(marker)) return cfg;
     if (cfg.modResults.language !== "kt" || !anchor.test(src)) {
