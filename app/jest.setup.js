@@ -16,4 +16,7 @@ if (typeof globalThis.ReadableStream === "undefined") {
 // node both packages swap to their official mocks so rendering tests exercise the real
 // components with animations resolved to their final values.
 jest.mock("react-native-worklets", () => require("react-native-worklets/src/mock"));
+// The mock uses JSReanimated. Its JS initializer leaves native CSS events to devices.
+jest.mock("react-native-reanimated/src/initializers.native", () =>
+  jest.requireActual("react-native-reanimated/src/initializers.ts"));
 jest.mock("react-native-reanimated", () => require("react-native-reanimated/mock"));

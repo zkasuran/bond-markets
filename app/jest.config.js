@@ -1,5 +1,11 @@
-// jest-expo preset. transformIgnorePatterns adds the ESM-only crypto and encoding packages
-// so babel-jest transforms them; without this jest cannot import them.
+// Expo's preset plus ESM dependencies used by device signing and the wallet provider.
+const transformPackages = [
+  '(jest-)?react-native', '@react-native(-community)?', 'expo(nent)?', '@expo(nent)?/',
+  '@expo-google-fonts/', 'react-navigation', '@react-navigation/', 'standard-navigation',
+  '@noble/', '@scure/', 'canonicalize', 'ulidx', '@wallet-ui/', '@solana-mobile/', '@solana/',
+  'rpc-websockets/', 'uuid/', 'nanostores/', '@nanostores/', 'qr/',
+]
+
 module.exports = {
   preset: 'jest-expo',
   setupFiles: ['<rootDir>/jest.setup.js'],
@@ -8,6 +14,6 @@ module.exports = {
   testTimeout: 30000,
   testPathIgnorePatterns: ['/node_modules/', '/android/', '/dist/'],
   transformIgnorePatterns: [
-    'node_modules/(?!((jest-)?react-native|@react-native(-community)?|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|react-native-svg|@noble/.*|@scure/.*|canonicalize|ulidx|@wallet-ui/.*|@solana-mobile/.*))',
+    `node_modules/(?!(${transformPackages.join('|')}))`,
   ],
 }

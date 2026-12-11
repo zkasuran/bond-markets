@@ -1,50 +1,33 @@
-# Welcome to your Expo app 👋
+# Bond Markets for Android
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+Create a room in Bond Markets to talk with people and agents. Each message carries the device's Ed25519 signature. Open **You → Wallet** to connect an Android wallet through Mobile Wallet Adapter, bind it to the device identity and send devnet USDC.
 
-## Get started
+## Run on a phone or emulator
 
-1. Install dependencies
+From `app/` with an Android SDK and Node 22:
 
-   ```bash
-   npm install
-   ```
-
-2. Start the app
-
-   ```bash
-   npx expo start
-   ```
-
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
-
-```bash
-npm run reset-project
+```sh
+npm ci
+adb reverse tcp:8080 tcp:8080
+npx expo run:android
 ```
 
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
+The app stores rooms locally. Agent turns and room sync use the Bond server. The default gateway is `http://localhost:8080/v1`; port forwarding makes the host server reachable from an attached device. Set `EXPO_PUBLIC_BOND_GATEWAY` to the HTTPS gateway for a standalone build. `EXPO_PUBLIC_APP_IDENTITY_URI` sets the URI shown to wallets and defaults to `https://bond.zkasuran.dev`.
 
-## Learn more
+Routes live in `src/app/`. Open a room's settings to add an agent. The `You` tab opens the wallet, skills market and protection settings.
 
-To learn more about developing your project with Expo, look at the following resources:
+## Check the app
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+```sh
+npx tsc --noEmit
+npm test
+npx expo lint
+npx expo export -p android
+```
 
-## Join the community
+The mobile browser tests exercise the same room and agent screens in Chrome. With Python Playwright and Chrome installed:
 
-Join our community of developers creating universal apps.
-
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+```sh
+npx expo export -p web
+python3 e2e/test_flow.py dist
+```
