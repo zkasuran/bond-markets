@@ -22,6 +22,6 @@ test("request logs keep route names and status without device or request data", 
 
   assert.ok(!logs.includes(marker), "request data appeared in the access or error log");
   const entries = logs.trim().split("\n").map((line) => JSON.parse(line));
-  assert.ok(entries.some((e) => e.route === "/v1/market/wallet/:address/pnl" && e.statusCode === 401));
-  assert.ok(entries.some((e) => e.route === "/v1/chat/completions" && e.statusCode === 502));
+  assert.ok(entries.some((e) => e.req?.url === "/v1/market/wallet/:address/pnl" && e.res?.statusCode === 401));
+  assert.ok(entries.some((e) => e.req?.url === "/v1/chat/completions" && e.res?.statusCode === 502));
 });

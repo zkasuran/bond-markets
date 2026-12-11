@@ -37,6 +37,8 @@ test("wallet quotes and unsigned builds use only fixed upstream routes without d
   });
   assert.equal((await app.inject(path)).statusCode, 401);
   assert.equal((await app.inject({ url: path.replace(inputMint, "invalid"), headers })).statusCode, 400);
+  assert.equal((await app.inject({ method: "POST", url: "/v1/market/jupiter/swap", headers,
+    payload: { note: "x".repeat(64 * 1024) } })).statusCode, 413);
   assert.equal(upstream.mock.callCount(), 0);
   for (let i = 0; i < 2; i++) assert.deepEqual((await app.inject({ url: path, headers })).json(), quote);
   assert.equal(upstream.mock.callCount(), 1);

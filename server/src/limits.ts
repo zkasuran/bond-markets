@@ -132,11 +132,11 @@ export class TokenBucket {
 }
 
 // A token bucket per key (an IP, usually), with the map of keys itself bounded.
-// When the map is full the idle (refilled) buckets are pruned first. If every
-// bucket is still active the map is cleared, which only resets limiter state and
-// never grants more than one burst.
+// At capacity, only fully refilled buckets can be reclaimed. Refuse new keys
+// while all slots are active without resetting an existing caller's budget.
 export class KeyedRateLimiter {
   private readonly buckets = new Map<string, TokenBucket>();
+  private nextPrune = 0;
 
   constructor(
     private readonly capacity: number,
@@ -147,7 +147,10 @@ export class KeyedRateLimiter {
   allow(key: string, n = 1): boolean {
     let bucket = this.buckets.get(key);
     if (!bucket) {
-      if (this.buckets.size >= this.maxKeys) this.prune();
+      if (this.buckets.size >= this.maxKeys) {
+        this.prune();
+        if (this.buckets.size >= this.maxKeys) return false;
+      }
       bucket = new TokenBucket(this.capacity, this.refillPerSec);
       this.buckets.set(key, bucket);
     }
@@ -155,9 +158,11 @@ export class KeyedRateLimiter {
   }
 
   private prune(): void {
+    const now = Date.now();
+    if (now < this.nextPrune) return;
+    this.nextPrune = now + 1_000; // At most one full scan per second under admission pressure.
     for (const [key, bucket] of this.buckets) {
       if (bucket.isFull()) this.buckets.delete(key);
     }
-    if (this.buckets.size >= this.maxKeys) this.buckets.clear();
   }
 }

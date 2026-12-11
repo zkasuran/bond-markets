@@ -1,6 +1,8 @@
 import { fileURLToPath } from "node:url";
+import { STATUS_CODES } from "node:http";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { Principal } from "../session.js";
+import { sendBodyError } from "../market/http-errors.js";
 import { loadSeekerSigner } from "./attestation.js";
 import { SeekerError } from "./errors.js";
 import { mainnetSgtReader } from "./mainnet.js";
@@ -31,6 +33,14 @@ export async function seekerRoutes(app: FastifyInstance): Promise<void> {
   const readMints = mainnetSgtReader(process.env.SOLANA_MAINNET_RPC || "https://api.mainnet-beta.solana.com");
   let key: ReturnType<typeof loadSeekerSigner> | undefined;
   const signer = () => key ??= loadSeekerSigner(dataDir, process.env.SERVER_SIGNING_SECRET);
+
+  app.setErrorHandler((error, _request, reply) => {
+    const bodyError = sendBodyError(reply, error);
+    if (bodyError) return bodyError;
+    const failure = error instanceof SeekerError ? error : new SeekerError(503, "verification_unavailable", "Seeker verification is unavailable. Try again shortly.");
+    const { statusCode, code, message } = failure;
+    return reply.code(statusCode).send({ statusCode, code, error: STATUS_CODES[statusCode], message });
+  });
 
   app.get("/v1/seeker/key", async () => withStorage(() => ({ publicKey: signer().publicKey })));
   app.get("/v1/seeker/siws", async (request) => challenges.issue(deviceDid(request)));

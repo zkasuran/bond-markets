@@ -1,7 +1,8 @@
 import { fileURLToPath } from "node:url";
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { MarketError } from "../market/client.js";
+import { sendBodyError, sendMarketError } from "../market/http-errors.js";
 import type { PriceAt } from "../market/history.js";
 import { getMarketService, MAX_PRICE_ADDRESSES, type MarketService } from "../market/service.js";
 import { MARKET_ATTRIBUTION } from "../market/types.js";
@@ -17,13 +18,13 @@ const MAX_VERIFY_BODY = 8 * 1024;
 const submission = z.object({
   call: callSchema, signature: signatureSchema, cluster: clusterSchema, attestation: z.unknown().optional(),
 }).strict();
-const marketStatus = { bad_request: 400, no_candle: 404, not_found: 404, upstream: 502, timeout: 504, rate_limited: 429 };
 
 interface CallsOptions {
   dataDir?: string;
   now?: () => number;
   market?: Pick<MarketService, "priceAt" | "prices">;
   send?: typeof fetch;
+  canAccessRoom?: (room: string, did: string) => boolean;
 }
 
 function receipt(row: StoredCall) {
@@ -49,8 +50,18 @@ export async function callsRoutes(app: FastifyInstance, options: CallsOptions): 
   };
   const pending = new Map<string, Promise<StoredCall>>();
 
-  async function verify(input: z.infer<typeof submission>, sgtMint: string | null): Promise<StoredCall> {
+  function checkRoom(request: FastifyRequest, room: string) {
+    const principal = request.principal;
+    if (principal?.kind === "device" && options.canAccessRoom && !options.canAccessRoom(room, principal.did)) {
+      throw new CallError("room_forbidden");
+    }
+  }
+
+  async function verify(input: z.infer<typeof submission>, deviceDid?: string): Promise<StoredCall> {
     let row = store.find(input);
+    // Any member can recheck a signed receipt. Only its named device may introduce a new call.
+    if (!row && deviceDid && deviceDid !== input.call.did) throw new CallError("wrong_device");
+    const sgtMint = input.attestation === undefined ? null : attestedMint(input.attestation, input.call);
     if (!row) {
       const { call, signature, cluster } = input;
       const key = `${cluster}:${signature}:${callHash(call)}`;
@@ -106,23 +117,23 @@ export async function callsRoutes(app: FastifyInstance, options: CallsOptions): 
 
   app.setErrorHandler((err, _request, reply) => {
     if (err instanceof CallError) return reply.code(err.statusCode).send({ error: err.code, message: err.message });
-    if (err instanceof MarketError) return reply.code(marketStatus[err.code]).send({ error: err.code, message: err.message });
-    // Preserve Fastify's client errors. Filesystem paths and provider diagnostics stay on the server.
-    if (err instanceof Error && "statusCode" in err && typeof err.statusCode === "number" && err.statusCode < 500) return reply.send(err);
+    if (err instanceof MarketError) return sendMarketError(reply, err);
+    const bodyError = sendBodyError(reply, err);
+    if (bodyError) return bodyError;
     return reply.code(503).send({ error: "storage_unavailable", message: "Call history is unavailable. Try again shortly." });
   });
 
   app.post("/v1/calls/verify", { bodyLimit: MAX_VERIFY_BODY }, async (request) => {
     const parsed = submission.safeParse(request.body);
     if (!parsed.success) throw new CallError("bad_request");
-    const { attestation, call } = parsed.data;
-    const sgtMint = attestation === undefined ? null : attestedMint(attestation, call);
-    const row = await verify(parsed.data, sgtMint);
+    checkRoom(request, parsed.data.call.room);
+    const row = await verify(parsed.data, request.principal?.kind === "device" ? request.principal.did : undefined);
     return { ...receipt(row), attribution: MARKET_ATTRIBUTION };
   });
 
   app.get("/v1/calls", async (request) => {
     const room = requestedRoom(request.query);
+    checkRoom(request, room);
     const at = Math.floor(now() / 1000);
     const rows = await settleRoom(room, at);
     const prices = await livePrices(rows, at);
@@ -140,6 +151,7 @@ export async function callsRoutes(app: FastifyInstance, options: CallsOptions): 
 
   app.get("/v1/calls/leaderboard", async (request) => {
     const room = requestedRoom(request.query);
+    checkRoom(request, room);
     const rows = await settleRoom(room, Math.floor(now() / 1000));
     return { room, leaderboard: rankCallers(rows), attribution: MARKET_ATTRIBUTION };
   });

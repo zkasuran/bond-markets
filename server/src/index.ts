@@ -8,11 +8,11 @@ import { config, assertStartupConfig } from "./config.js";
 import { authenticate, bearerFrom, issueSession, issueSessionChallenge } from "./session.js";
 import { gatewayRoutes } from "./gateway.js";
 import { agentRoutes } from "./agent/route.js";
-import { callsRoutes } from "./calls/routes.js";
-import { marketRoutes, type MarketRoutesOptions } from "./market/routes.js";
-import { seekerRoutes } from "./seeker/route.js";
+import { marketApiRoutes } from "./market/http.js";
+import type { MarketRoutesOptions } from "./market/routes.js";
+import { httpLogger, logFault } from "./logging.js";
 import { AlertEngine } from "./alerts/engine.js";
-import { alertRoutes, attachAlertDelivery } from "./alerts/routes.js";
+import { attachAlertDelivery } from "./alerts/routes.js";
 import { refreshRoomMembers } from "./sync.js";
 import { RoomInvites } from "./rooms/invites.js";
 import { inviteLinkRoute, inviteRoutes } from "./rooms/routes.js";
@@ -35,7 +35,7 @@ import {
 // fails loud and a supervisor restarts it rather than serving corrupt state. The
 // exit is injected so the behaviour is testable without killing the test process.
 export function onFatal(label: string, err: unknown, exit: (code: number) => void): void {
-  console.error(`${label}:`, err instanceof Error ? err.stack ?? err.message : err);
+  logFault(label, err);
   exit(1);
 }
 
@@ -79,22 +79,23 @@ function setStaticHeaders(reply: FastifyReply): void {
 const here = path.dirname(fileURLToPath(import.meta.url));
 const webDist = path.resolve(here, "../../app/dist");
 
-// Per-IP request limiter for the /v1 surface.
-const httpLimiter = new KeyedRateLimiter(HTTP_RATE_BURST, HTTP_RATE_PER_SEC, MAX_RATE_LIMIT_KEYS);
-
-// Per-device-session limiter for the authenticated /v1 surface, keyed on the did.
-const deviceLimiter = new KeyedRateLimiter(DEVICE_RATE_BURST, DEVICE_RATE_PER_SEC, MAX_RATE_LIMIT_KEYS);
-
 // Build the configured Fastify app without listening, so a test can drive it with
 // inject and the process entry can listen on it.
 export async function buildApp(
   options: { market?: MarketRoutesOptions; alerts?: AlertEngine; invites?: RoomInvites; logStream?: FastifyLoggerOptions["stream"] } = {},
 ): Promise<FastifyInstance> {
+  const httpLimiter = new KeyedRateLimiter(HTTP_RATE_BURST, HTTP_RATE_PER_SEC, MAX_RATE_LIMIT_KEYS);
+  const deviceLimiter = new KeyedRateLimiter(DEVICE_RATE_BURST, DEVICE_RATE_PER_SEC, MAX_RATE_LIMIT_KEYS);
   const alerts = options.alerts ?? new AlertEngine();
   const invites = options.invites ?? new RoomInvites();
   const app = Fastify({
-    logger: { stream: options.logStream },
+    logger: httpLogger(options.logStream),
     logController: new Fastify.LogController({ disableRequestLogging: true }),
+    // Router errors precede onSend. Keep the same headers without reflecting the raw URL.
+    frameworkErrors(error, _request, reply) {
+      reply.raw.writeHead(error.statusCode ?? 500, { ...API_HEADERS, "Content-Type": "application/json; charset=utf-8" });
+      reply.raw.end(JSON.stringify({ error: error.code }));
+    },
     // Chat context can be large, so lift the body limit well above the 1 MB
     // default.
     bodyLimit: 16 * 1024 * 1024,
@@ -107,8 +108,7 @@ export async function buildApp(
   // A route template is useful for diagnostics. The incoming path and query can contain
   // an invite, a wallet address or a search. Never give those bytes to the access logger.
   app.addHook("onResponse", async (request, reply) => {
-    request.log.info({ method: request.method, route: request.routeOptions.url ?? "unmatched",
-      statusCode: reply.statusCode, responseTime: reply.elapsedTime }, "request completed");
+    request.log.info({ req: request, res: reply, responseTime: reply.elapsedTime }, "request completed");
   });
   app.addHook("onClose", async () => { invites.close(); });
 
@@ -165,10 +165,7 @@ export async function buildApp(
     });
     await secured.register(gatewayRoutes);
     await secured.register(agentRoutes, { alerts });
-    await secured.register(callsRoutes);
-    await secured.register(marketRoutes, options.market ?? {});
-    await secured.register(seekerRoutes);
-    await secured.register(alertRoutes, { engine: alerts });
+    await secured.register(marketApiRoutes, { market: options.market, alerts, invites });
     await secured.register(inviteRoutes, { invites, refreshMembers: (id) => refreshRoomMembers(id, invites) });
   });
   attachAlertDelivery(app, alerts, invites);
@@ -247,7 +244,7 @@ const invokedDirectly =
   process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href;
 if (invokedDirectly) {
   main().catch((err) => {
-    console.error(err);
+    logFault("Server startup failed", err);
     process.exit(1);
   });
 }

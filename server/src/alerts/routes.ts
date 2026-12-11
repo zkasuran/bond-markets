@@ -1,4 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
+import { sendBodyError } from "../market/http-errors.js";
 import type { RoomInvites } from "../rooms/invites.js";
 import type { Principal } from "../session.js";
 import { mountSync } from "../sync.js";
@@ -21,10 +22,10 @@ function cursor(since: unknown): number {
 }
 
 export async function alertRoutes(app: FastifyInstance, { engine }: { engine: AlertEngine }): Promise<void> {
-  app.setErrorHandler((error: Error & { statusCode?: number }, req, reply) => {
-    if (error instanceof AlertError || (error.statusCode && error.statusCode < 500)) {
-      return reply.code(error.statusCode ?? 400).send({ error: error.message });
-    }
+  app.setErrorHandler((error, req, reply) => {
+    if (error instanceof AlertError) return reply.code(error.statusCode).send({ error: error.message });
+    const bodyError = sendBodyError(reply, error);
+    if (bodyError) return bodyError;
     req.log.error({ err: error }, "Alert storage failed");
     return reply.code(503).send({ error: "Alert storage is unavailable. Try again shortly." });
   });
@@ -34,7 +35,11 @@ export async function alertRoutes(app: FastifyInstance, { engine }: { engine: Al
   });
   app.get<{ Querystring: { room?: unknown } }>("/v1/alerts", async (req) => ({ rules: engine.list(device(req), req.query.room) }));
   app.delete<{ Params: { id: string } }>("/v1/alerts/:id", async (req) => {
-    await engine.remove(device(req), req.params.id);
+    const did = device(req);
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(req.params.id)) {
+      throw new AlertError(400, "Supply the ID of an alert rule.");
+    }
+    await engine.remove(did, req.params.id);
     return { deleted: true };
   });
   app.get<{ Querystring: { since?: unknown } }>("/v1/alerts/inbox", async (req) => engine.inbox(device(req), cursor(req.query.since)));

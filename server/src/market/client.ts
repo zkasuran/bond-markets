@@ -11,7 +11,7 @@ const MAX_RETRY_WAIT_MS = 5_000;
 const UPSTREAM_BURST = 12;
 const UPSTREAM_REQUESTS_PER_SECOND = 5;
 
-const errorMessages = {
+export const marketErrorMessages = {
   rate_limited: "Market data is rate limited. Try again shortly.",
   not_found: "Market data was not found.",
   no_candle: "No closed trading candle covers this time.",
@@ -20,10 +20,10 @@ const errorMessages = {
   timeout: "Market data took too long. Try again shortly.",
 };
 
-export type MarketErrorCode = keyof typeof errorMessages;
+export type MarketErrorCode = keyof typeof marketErrorMessages;
 
 export class MarketError extends Error {
-  constructor(readonly code: MarketErrorCode, message = errorMessages[code]) {
+  constructor(readonly code: MarketErrorCode, message = marketErrorMessages[code]) {
     super(message);
     this.name = "MarketError";
   }
