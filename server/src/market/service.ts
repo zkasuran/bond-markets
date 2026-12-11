@@ -23,7 +23,7 @@ export interface MarketServiceOptions {
   now?: () => number;
 }
 
-async function optionalResource(load: Promise<unknown>): Promise<unknown> {
+async function optionalResource<T>(load: Promise<T>): Promise<T | null> {
   try {
     return await load;
   } catch (error) {
@@ -33,32 +33,34 @@ async function optionalResource(load: Promise<unknown>): Promise<unknown> {
 }
 
 export function createMarketService({ client = getCoingeckoClient(), now = Date.now }: MarketServiceOptions = {}) {
-  const pricesCache = new MarketCache<MarketPrice[]>({ now });
-  const tokenCache = new MarketCache<MarketToken>({ now });
-  const searchCache = new MarketCache<MarketSearchResult[]>({ now });
+  const pricesCache = new MarketCache<{ prices: MarketPrice[] }>({ now });
+  const tokenCache = new MarketCache<{ token: MarketToken }>({ now });
+  const searchCache = new MarketCache<{ results: MarketSearchResult[] }>({ now });
 
   function tokenData(address: string): Promise<unknown> {
     return client.get(`${SOLANA_PATH}/tokens/${address}`, { include: "top_pools" });
   }
 
-  return {
-    async prices(input: readonly string[]): Promise<MarketPricesResponse> {
-      if (!input.length || input.length > MAX_PRICE_ADDRESSES || !input.every(isSolanaMint)) {
-        throw new MarketError("bad_request");
-      }
-      const addresses = [...new Set(input)].sort();
-      const key = addresses.join(",");
-      const snapshot = await pricesCache.get(key, PRICES_TTL_MS, async () => {
-        const raw = await client.get(`${SIMPLE_PRICE_PATH}/${key}`, {
-          include_24hr_price_change: true,
-          include_24hr_vol: true,
-          include_total_reserve_in_usd: true,
-          include_market_cap: true,
-        });
-        return mapPrices(raw, addresses);
+  async function prices(input: readonly string[]): Promise<MarketPricesResponse> {
+    if (!input.length || input.length > MAX_PRICE_ADDRESSES || !input.every(isSolanaMint)) {
+      throw new MarketError("bad_request");
+    }
+    const addresses = [...new Set(input)].sort();
+    const key = addresses.join(",");
+    const snapshot = await pricesCache.get(key, PRICES_TTL_MS, async () => {
+      const raw = await client.get(`${SIMPLE_PRICE_PATH}/${key}`, {
+        include_24hr_price_change: true,
+        include_24hr_vol: true,
+        include_total_reserve_in_usd: true,
+        include_market_cap: true,
       });
-      return marketResponse({ ...snapshot, value: { prices: snapshot.value } });
-    },
+      return { prices: mapPrices(raw, addresses) };
+    });
+    return marketResponse(snapshot);
+  }
+
+  return {
+    prices,
 
     async token(address: unknown): Promise<MarketTokenResponse> {
       if (!isSolanaMint(address)) throw new MarketError("bad_request");
@@ -67,9 +69,15 @@ export function createMarketService({ client = getCoingeckoClient(), now = Date.
           tokenData(address),
           optionalResource(client.get(`${SOLANA_PATH}/tokens/${address}/info`)),
         ]);
-        return mapToken(raw, info, address, now());
+        const token = mapToken(raw, info, address, now());
+        // A pool's change describes its base token. Use a mint quote when that change is unavailable.
+        if (token.change24hPct === null) {
+          const quote = await optionalResource(prices([address]));
+          if (quote && !quote.stale) token.change24hPct = quote.prices[0]?.change24hPct ?? null;
+        }
+        return { token };
       });
-      return marketResponse({ ...snapshot, value: { token: snapshot.value } });
+      return marketResponse(snapshot);
     },
 
     async search(input: unknown): Promise<MarketSearchResponse> {
@@ -87,10 +95,10 @@ export function createMarketService({ client = getCoingeckoClient(), now = Date.
           mint ? optionalResource(tokenData(mint)) : null,
         ]);
         const results = mapSearch(raw);
-        if (!mint || exact === null) return results;
-        return [mapExactToken(exact, mint), ...results.filter((result) => result.address !== mint)];
+        const match = mint && exact !== null ? mapExactToken(exact, mint) : null;
+        return { results: match ? [match, ...results.filter((result) => result.address !== mint)] : results };
       });
-      return marketResponse({ ...snapshot, value: { results: snapshot.value } });
+      return marketResponse(snapshot);
     },
   };
 }

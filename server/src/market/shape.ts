@@ -127,7 +127,7 @@ function mapPool(pool: JsonObject | undefined, now: number): MarketPool | null {
 
 export function mapToken(raw: unknown, info: unknown, address: string, now: number): MarketToken {
   const { token, attrs } = tokenResource(raw, address);
-  const meta = info === null ? undefined : tokenResource(info, address).attrs;
+  const meta = info === null || object(info)?.data === null ? undefined : tokenResource(info, address).attrs;
   const pool = topPool(raw, token);
   const mappedPool = mapPool(pool, now);
   const isBase = pool && solanaResourceAddress(object(relationship(pool, "base_token")), "token") === address;
@@ -209,7 +209,8 @@ export function mapSearch(raw: unknown): MarketSearchResult[] {
   return [...byMint.values()].sort((a, b) => compareReserves(b.liquidityUsd, a.liquidityUsd));
 }
 
-export function mapExactToken(raw: unknown, address: string): MarketSearchResult {
+export function mapExactToken(raw: unknown, address: string): MarketSearchResult | null {
+  if (object(raw)?.data === null) return null;
   const { token, attrs } = tokenResource(raw, address);
   const pool = topPool(raw, token);
   const poolAddress = solanaResourceAddress(pool, "pool");
