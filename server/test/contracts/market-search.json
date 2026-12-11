@@ -1,0 +1,41 @@
+{
+  "results": [
+    {
+      "address": "JuprjznTrTSp2UFa3ZBUFgwdAmtZCq4MQCwysN55USD",
+      "name": null,
+      "symbol": "JupUSD",
+      "imageUrl": null,
+      "coingeckoId": null,
+      "priceUsd": "1.00026859539106",
+      "liquidityUsd": "6974325.1764",
+      "poolAddress": "DQfkVMGvZzqdq5jwoCRAyD26rJEioPM6kRGjC7BYts5P"
+    },
+    {
+      "address": "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN",
+      "name": null,
+      "symbol": "JUP",
+      "imageUrl": null,
+      "coingeckoId": null,
+      "priceUsd": "0.191515074834895271671819160279504771631202714265793984641899812",
+      "liquidityUsd": "1329113.7163",
+      "poolAddress": "C8Gr6AUuq9hEdSYJzoEpNcdjpojPZwqG5MtQbeouNNwg"
+    },
+    {
+      "address": "jupSoLaHXQiZZTSfEWMTRRgpnyFm8f6sZdosWBjx93v",
+      "name": null,
+      "symbol": "JupSOL",
+      "imageUrl": null,
+      "coingeckoId": null,
+      "priceUsd": "70.28913570396743077374585830576378595155949734472884932147144",
+      "liquidityUsd": "172010.9847",
+      "poolAddress": "H1tk6dsTZniLopJPnHnNQ4L2PDSp7he1vS7sTLeNLZMo"
+    }
+  ],
+  "attribution": {
+    "text": "Powered by Coingecko API",
+    "url": "https://www.coingecko.com/en/api/?utm_source=bond-markets&utm_medium=referral"
+  },
+  "fetchedAt": "2026-12-11T12:30:00.000Z",
+  "asOf": "2026-12-11T12:30:00.000Z",
+  "stale": false
+}

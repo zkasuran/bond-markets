@@ -8,6 +8,8 @@ import { config, assertStartupConfig } from "./config.js";
 import { authenticate, issueSession, issueSessionChallenge } from "./session.js";
 import { gatewayRoutes } from "./gateway.js";
 import { agentRoutes } from "./agent/route.js";
+import { marketRoutes } from "./market/routes.js";
+import type { MarketServiceOptions } from "./market/service.js";
 import { mountSync } from "./sync.js";
 import { buildCsp, hashesForDist } from "./csp.js";
 import { androidAssetLinks } from "./assetlinks.js";
@@ -85,7 +87,7 @@ const deviceLimiter = new KeyedRateLimiter(DEVICE_RATE_BURST, DEVICE_RATE_PER_SE
 
 // Build the configured Fastify app without listening, so a test can drive it with
 // inject and the process entry can listen on it.
-export async function buildApp(): Promise<FastifyInstance> {
+export async function buildApp({ market }: { market?: MarketServiceOptions } = {}): Promise<FastifyInstance> {
   const app = Fastify({
     logger: true,
     // Chat context can be large, so lift the body limit well above the 1 MB
@@ -149,6 +151,7 @@ export async function buildApp(): Promise<FastifyInstance> {
     });
     await secured.register(gatewayRoutes);
     await secured.register(agentRoutes);
+    await secured.register(marketRoutes, market ?? {});
   });
 
   app.get("/health", async () => ({ ok: true }));

@@ -1,0 +1,190 @@
+import { setTimeout as sleep } from "node:timers/promises";
+import { TokenBucket } from "../limits.js";
+
+const PRO_BASE_URL = "https://pro-api.coingecko.com/api/v3";
+const REQUEST_TIMEOUT_MS = 4_000;
+const MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
+const MAX_RETRIES = 2;
+const INITIAL_BACKOFF_MS = 250;
+const MAX_RETRY_WAIT_MS = 5_000;
+// Leave room in the Analyst plan's 500 requests per minute for other service traffic.
+const UPSTREAM_BURST = 12;
+const UPSTREAM_REQUESTS_PER_SECOND = 5;
+
+const errorMessages = {
+  rate_limited: "Market data is rate limited. Try again shortly.",
+  not_found: "Market data was not found.",
+  bad_request: "Check the market request and try again.",
+  upstream: "Market data is temporarily unavailable.",
+  timeout: "Market data took too long. Try again shortly.",
+};
+
+export type MarketErrorCode = keyof typeof errorMessages;
+
+export class MarketError extends Error {
+  constructor(readonly code: MarketErrorCode) {
+    super(errorMessages[code]);
+    this.name = "MarketError";
+  }
+}
+
+export type CoingeckoQuery = Readonly<Record<string, string | number | boolean | undefined>>;
+
+export interface CoingeckoClientOptions {
+  apiKey?: string;
+  baseUrl?: string;
+  fetch?: typeof fetch;
+  timeoutMs?: number;
+  sleep?: (ms: number) => Promise<void>;
+  now?: () => number;
+}
+
+function parseBaseUrl(value: string): URL | null {
+  try {
+    const url = new URL(value.trim() || PRO_BASE_URL);
+    const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+    if (url.protocol !== "https:" && !(url.protocol === "http:" && loopback)) return null;
+    if (url.username || url.password || url.search || url.hash) return null;
+    url.pathname = `${url.pathname.replace(/\/+$/, "")}/`;
+    return url;
+  } catch {
+    return null;
+  }
+}
+
+function retryDelay(value: string | null, now: number): number {
+  if (value === null) return 0;
+  if (/^\d+$/.test(value)) return Number(value) * 1_000;
+  // RFC 9110 section 10.2.3 also allows an HTTP date. Numeric fragments are not dates.
+  if (!/^[A-Za-z]{3}/.test(value)) return 0;
+  const timestamp = Date.parse(value);
+  return Number.isFinite(timestamp) ? Math.max(0, timestamp - now) : 0;
+}
+
+function statusError(status: number): MarketError {
+  if (status === 429) return new MarketError("rate_limited");
+  if (status === 404) return new MarketError("not_found");
+  if (status === 400 || status === 422) return new MarketError("bad_request");
+  return new MarketError("upstream");
+}
+
+type Attempt = { ok: true; data: unknown } | { ok: false; status: number; retryAfter: string | null };
+
+async function readBody(response: Response, signal: AbortSignal): Promise<string> {
+  if (!response.body) throw new MarketError("upstream");
+  const reader = response.body.getReader();
+  const cancel = () => { void reader.cancel().catch(() => undefined); };
+  signal.addEventListener("abort", cancel, { once: true });
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  let size = 0;
+  let text = "";
+  try {
+    for (;;) {
+      const chunk = await reader.read();
+      if (chunk.done) return text + decoder.decode();
+      size += chunk.value.byteLength;
+      if (size > MAX_RESPONSE_BYTES) throw new MarketError("upstream");
+      text += decoder.decode(chunk.value, { stream: true });
+    }
+  } finally {
+    signal.removeEventListener("abort", cancel);
+    cancel();
+  }
+}
+
+export class CoingeckoClient {
+  readonly #apiKey: string;
+  readonly #baseUrl: URL | null;
+  readonly #fetch: typeof fetch;
+  readonly #timeoutMs: number;
+  readonly #sleep: (ms: number) => Promise<void>;
+  readonly #now: () => number;
+  readonly #budget = new TokenBucket(UPSTREAM_BURST, UPSTREAM_REQUESTS_PER_SECOND);
+
+  constructor(options: CoingeckoClientOptions = {}) {
+    this.#apiKey = (options.apiKey ?? process.env.COINGECKO_API_KEY ?? "").trim();
+    this.#baseUrl = parseBaseUrl(options.baseUrl ?? process.env.COINGECKO_BASE_URL ?? "");
+    this.#fetch = options.fetch ?? globalThis.fetch;
+    this.#timeoutMs = options.timeoutMs ?? REQUEST_TIMEOUT_MS;
+    this.#sleep = options.sleep ?? sleep;
+    this.#now = options.now ?? Date.now;
+  }
+
+  async get(path: string, query: CoingeckoQuery = {}): Promise<unknown> {
+    if (!this.#apiKey || !this.#baseUrl) throw new MarketError("upstream");
+    if (!path.startsWith("/") || path.startsWith("//") || /[\\?#]/.test(path)) {
+      throw new MarketError("bad_request");
+    }
+    const url = new URL(`.${path}`, this.#baseUrl);
+    if (!url.pathname.startsWith(this.#baseUrl.pathname)) throw new MarketError("bad_request");
+    for (const [name, value] of Object.entries(query)) {
+      if (value !== undefined) url.searchParams.set(name, String(value));
+    }
+
+    for (let attempt = 0; ; attempt += 1) {
+      if (!this.#budget.take()) throw new MarketError("rate_limited");
+      const response = await this.request(url);
+      if (response.ok) return response.data;
+
+      const { status, retryAfter } = response;
+      const error = statusError(status);
+      const retryable = status === 429 || (status >= 500 && status <= 599);
+      if (!retryable || attempt >= MAX_RETRIES) throw error;
+      const delay = Math.max(INITIAL_BACKOFF_MS * 2 ** attempt, retryDelay(retryAfter, this.#now()));
+      // A long Retry-After ends this read rather than retrying before the requested time.
+      if (delay > MAX_RETRY_WAIT_MS) throw error;
+      await this.#sleep(delay);
+    }
+  }
+
+  private async request(url: URL): Promise<Attempt> {
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<never>((_resolve, reject) => {
+      timer = setTimeout(() => {
+        reject(new MarketError("timeout"));
+        controller.abort();
+      }, this.#timeoutMs);
+    });
+
+    try {
+      return await Promise.race([timeout, this.fetchJson(url, controller.signal)]);
+    } catch {
+      // Fetch and JSON errors may contain upstream text. Never keep their message or cause.
+      throw new MarketError(controller.signal.aborted ? "timeout" : "upstream");
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  private async fetchJson(url: URL, signal: AbortSignal): Promise<Attempt> {
+    const response = await this.#fetch(url, {
+      method: "GET",
+      headers: { accept: "application/json", "x-cg-pro-api-key": this.#apiKey },
+      redirect: "manual",
+      signal,
+    });
+    if (!response.ok || signal.aborted) {
+      void response.body?.cancel().catch(() => undefined);
+      return { ok: false, status: response.status, retryAfter: response.headers.get("retry-after") };
+    }
+
+    const text = await readBody(response, signal);
+    if (text.includes(this.#apiKey)) throw new MarketError("upstream");
+    const data: unknown = JSON.parse(text, (name, value: unknown) => {
+      // A provider can echo the key even in a successful response with JSON escapes.
+      if (name.includes(this.#apiKey) || (typeof value === "string" && value.includes(this.#apiKey))) {
+        throw new MarketError("upstream");
+      }
+      return value;
+    });
+    return { ok: true, data };
+  }
+}
+
+let sharedClient: CoingeckoClient | undefined;
+
+/** Share the upstream rate budget across server features. */
+export function getCoingeckoClient(): CoingeckoClient {
+  return (sharedClient ??= new CoingeckoClient());
+}
