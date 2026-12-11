@@ -4,11 +4,16 @@ import { base58Encode, verifyEd25519 } from "../agent/skills.js";
 import { MAX_UNIX_SECONDS } from "../market/candles.js";
 import { object } from "../market/shape.js";
 import { CallError } from "./errors.js";
-import { callMemo, MEMO_PROGRAM, type CallPayload } from "./spec.js";
+import { callMemo, MEMO_PROGRAM, type CallCluster, type CallPayload } from "./spec.js";
 
 const MAX_CLOCK_DIFFERENCE_MS = 10 * 60_000;
 const RPC_TIMEOUT_MS = 6_000;
 const MAX_RPC_BYTES = 256 * 1024;
+// Anza's published genesis hashes identify the ledger even when an operator changes RPC hosts.
+const GENESIS = {
+  devnet: "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG",
+  "mainnet-beta": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+};
 
 async function rpc(url: string, method: string, params: unknown[], send: typeof fetch): Promise<unknown> {
   const id = randomUUID();
@@ -50,7 +55,9 @@ function readTransaction(value: unknown): VersionedTransaction {
 }
 
 /** A finalized status and transaction from the same cluster and slot, bound to the requested signature. */
-export async function verifyAnchor(call: CallPayload, signature: string, url: string, send = globalThis.fetch): Promise<number> {
+export async function verifyAnchor(call: CallPayload, signature: string, endpoint: { url: string; cluster: CallCluster }, send = globalThis.fetch): Promise<number> {
+  const { url, cluster } = endpoint;
+  if (await rpc(url, "getGenesisHash", [], send) !== GENESIS[cluster]) throw new CallError("wrong_cluster");
   const statuses = object(await rpc(url, "getSignatureStatuses", [[signature], { searchTransactionHistory: true }], send));
   const status = Array.isArray(statuses?.value) ? object(statuses.value[0]) : undefined;
   if (status?.confirmationStatus !== "finalized") throw new CallError("not_finalized");

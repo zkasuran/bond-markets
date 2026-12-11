@@ -1,6 +1,8 @@
 const errors = {
   bad_request: [400, "Check the call fields and try again."],
   not_finalized: [409, "Wait for the transaction to finalize and try again."],
+  price_pending: [409, "The entry candle is still open. Retry this signature after it closes."],
+  wrong_cluster: [503, "The configured RPC serves a different Solana cluster."],
   failed_transaction: [422, "The transaction did not succeed."],
   wrong_signer: [422, "The caller must sign as the transaction fee payer."],
   wrong_memo: [422, "The transaction must carry the memo for this call."],

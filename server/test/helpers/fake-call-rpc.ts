@@ -27,7 +27,10 @@ export function fakeCallRpc() {
     const slot = 378914321;
     const confirmationStatus = record?.confirmation ?? "finalized";
     let result;
-    if (statusRead) {
+    if (method === "getGenesisHash") {
+      result = String(input) === (process.env.SOLANA_MAINNET_RPC || "https://api.mainnet-beta.solana.com")
+        ? "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d" : "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG";
+    } else if (statusRead) {
       result = { context: { slot }, value: [record ? {
         slot, err, confirmations: confirmationStatus === "finalized" ? null : 1,
         status: err ? { Err: err } : { Ok: null }, confirmationStatus,

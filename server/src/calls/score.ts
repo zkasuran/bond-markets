@@ -24,12 +24,12 @@ function compare(a: Fraction, b: Fraction): number {
 }
 
 function sum(a: Fraction, b: Fraction): Fraction {
-  const n = a.n * b.d + b.n * a.d;
-  const d = a.d * b.d;
-  let x = n < 0n ? -n : n;
-  let y = d;
+  // Add over the least common denominator. Repeated entries at the same price don't enlarge it.
+  let x = a.d;
+  let y = b.d;
   while (y !== 0n) [x, y] = [y, x % y];
-  return { n: n / x, d: d / x };
+  const scaleA = b.d / x;
+  return { n: a.n * scaleA + b.n * (a.d / x), d: a.d * scaleA };
 }
 
 /** Percentages are decimal strings rounded half away from zero to eight fractional places. */

@@ -58,8 +58,12 @@ export async function callsRoutes(app: FastifyInstance, options: CallsOptions): 
       if (!task) {
         if (pending.size >= MAX_PENDING_ANCHORS) throw new CallError("busy");
         task = (async () => {
-          const blockTime = await verifyAnchor(call, signature, rpcUrls[cluster], options.send);
-          const entry = await market.priceAt(call.token, blockTime);
+          const blockTime = await verifyAnchor(call, signature, { cluster, url: rpcUrls[cluster] }, options.send);
+          const entry = await market.priceAt(call.token, blockTime).catch((err: unknown) => {
+            const lastBucketEnd = blockTime - blockTime % 900 + 900;
+            if (err instanceof MarketError && err.code === "no_candle" && now() < lastBucketEnd * 1000) throw new CallError("price_pending");
+            throw err;
+          });
           return store.put({ call, signature, cluster, blockTime, entry, sgtMint, exit: null });
         })().finally(() => pending.delete(key));
         pending.set(key, task);

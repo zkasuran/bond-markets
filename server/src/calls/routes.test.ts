@@ -76,7 +76,7 @@ test("duplicate submissions share a single verification and survive restart with
   assert.equal(a.json().cluster, "mainnet-beta");
   assert.equal(a.json().entry.priceUsd, "0.1899278283964653");
   assert.equal(a.json().resolvesAt, "2026-12-12T06:22:00.000Z");
-  assert.equal(first.rpc.reads.length, 2);
+  assert.equal(first.rpc.reads.length, 3);
   assert.equal(first.rpc.reads[0].url, process.env.SOLANA_MAINNET_RPC || "https://api.mainnet-beta.solana.com");
   assert.equal(first.fake.calls.length, 2);
 
@@ -132,6 +132,24 @@ test("missing horizon candles stay unscored and retry at the same instant rather
   assert.deepEqual(await list(), resolved);
   assert.equal((await board()).bestReturnPct, "25");
   assert.equal(reads.length, 4, "a settled call never re-prices");
+});
+
+test("a fresh finalized call can retry the same signature when its entry candle closes", async (t) => {
+  let now = blockTime * 1000;
+  const { app, rpc, post } = await callsHarness(tempDir(t), { now: () => now });
+  t.after(() => app.close());
+  const payer = Keypair.generate();
+  const call = { ...vector.payload, caller: payer.publicKey.toBase58() };
+  const anchor = signedAnchor(call, payer);
+  rpc.records.set(anchor.signature, { ...anchor, blockTime });
+  const input = { call, signature: anchor.signature, cluster: "devnet" };
+  const pending = await post(input);
+  assert.equal(pending.statusCode, 409);
+  assert.equal(pending.json().error, "price_pending");
+  now += 60_000;
+  const verified = await post(input);
+  assert.equal(verified.statusCode, 200);
+  assert.equal(verified.json().entry.priceUsd, "0.1899278283964653");
 });
 
 test("reject malformed submissions and missing or repeated room queries without upstream traffic", async (t) => {
