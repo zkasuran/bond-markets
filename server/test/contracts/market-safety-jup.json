@@ -1,0 +1,107 @@
+{
+  "address": "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN",
+  "symbol": "JUP",
+  "verdict": "caution",
+  "reasons": [
+    {
+      "code": "top_ten_holders",
+      "level": "caution",
+      "text": "The top 10 wallets hold 64.7052% of the supply.",
+      "value": "64.7052"
+    },
+    {
+      "code": "honeypot",
+      "level": "unknown",
+      "text": "CoinGecko has not determined whether this token can block selling.",
+      "value": null
+    },
+    {
+      "code": "freeze_authority",
+      "level": "ok",
+      "text": "Freeze authority is off.",
+      "value": false
+    },
+    {
+      "code": "mint_authority",
+      "level": "ok",
+      "text": "Mint authority is off.",
+      "value": false
+    },
+    {
+      "code": "top_holder",
+      "level": "ok",
+      "text": "The largest wallet holds 24.776% of the supply.",
+      "value": "24.776"
+    },
+    {
+      "code": "developer_holding",
+      "level": "ok",
+      "text": "CoinGecko reports the developer holds 0% of the supply.",
+      "value": "0.0"
+    },
+    {
+      "code": "liquidity",
+      "level": "ok",
+      "text": "The top pool has $1,329,113.71 in liquidity.",
+      "value": "1329113.7163"
+    },
+    {
+      "code": "pool_age",
+      "level": "ok",
+      "text": "The top pool is 997 days old.",
+      "value": 86174297
+    },
+    {
+      "code": "sell_pressure_1h",
+      "level": "ok",
+      "text": "The top pool had 38 buys and 30 sells in the past hour.",
+      "value": {
+        "buys": 38,
+        "sells": 30
+      }
+    }
+  ],
+  "facts": {
+    "honeypot": null,
+    "freezeAuthority": false,
+    "mintAuthority": false,
+    "gtScore": 89.6103896103896,
+    "gtScoreDetails": {
+      "pool": 85.714,
+      "transaction": 100,
+      "creation": 100,
+      "info": 100,
+      "holders": 87.5
+    },
+    "holderCount": 824519,
+    "topHolderPct": "24.776",
+    "topTenHoldersPct": "64.7052",
+    "developerHoldingPct": "0.0",
+    "marketCapUsd": "635709241.579567",
+    "fdvUsd": "1314077875.86362",
+    "topPool": {
+      "address": "C8Gr6AUuq9hEdSYJzoEpNcdjpojPZwqG5MtQbeouNNwg",
+      "name": "JUP / SOL",
+      "dex": "meteora",
+      "createdAt": "2024-03-19T03:11:43.000Z",
+      "ageSeconds": 86174297,
+      "liquidityUsd": "1329113.7163",
+      "trades1h": {
+        "buys": 38,
+        "sells": 30
+      },
+      "trades24h": {
+        "buys": 442,
+        "sells": 516
+      }
+    },
+    "launchpad": null
+  },
+  "attribution": {
+    "text": "Powered by Coingecko API",
+    "url": "https://www.coingecko.com/en/api/?utm_source=bond-markets&utm_medium=referral"
+  },
+  "fetchedAt": "2026-12-11T12:30:00.000Z",
+  "asOf": "2026-12-11T12:30:00.000Z",
+  "stale": false
+}

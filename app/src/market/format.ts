@@ -27,13 +27,13 @@ function numberFormatter(locale: string, options: Intl.NumberFormatOptions): Int
   }
 }
 
-export function formatPriceUsd(value: MarketValue, locale = getLocales()[0].languageTag): string {
+export function formatPriceUsd(value: MarketValue, locale = getLocales()[0].languageTag, maximumFractionDigits = 2): string {
   const amount = amountForDisplay(value);
   if (amount === null) return UNAVAILABLE;
   const magnitude = Math.abs(Number(amount));
   const precision = magnitude > 0 && magnitude < 0.01
     ? { minimumSignificantDigits: 4, maximumSignificantDigits: 4 }
-    : undefined;
+    : { maximumFractionDigits };
   return numberFormatter(locale, { ...USD, ...precision }).format(amount);
 }
 

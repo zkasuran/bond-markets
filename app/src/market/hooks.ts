@@ -81,6 +81,10 @@ export function useVisibleMarketPrices(addresses: readonly string[]) {
   return quotes;
 }
 
+export function useMarketFiat(currency: string, enabled = true) {
+  return useMarketQuery(["fiat", currency], 20_000, (client, signal) => client.fiat(currency, signal), enabled);
+}
+
 export function useMarketToken(address?: string | null, poll = false) {
   const mint = address ?? "";
   return useMarketQuery(["token", mint], TOKEN_FRESH_MS, (client, signal) => client.token(mint, signal), isSolanaAddress(mint), poll);
@@ -90,6 +94,10 @@ export function useMarketOhlcv(address: string | null, timeframe: MarketChartTim
   const mint = address ?? "";
   return useMarketQuery(["ohlcv", mint, timeframe, limit], TOKEN_FRESH_MS,
     (client, signal) => client.ohlcv(mint, timeframe, limit, signal), isSolanaAddress(mint));
+}
+
+export function useMarketTrades(address: string) {
+  return useMarketQuery(["trades", address], PRICE_FRESH_MS, (client, signal) => client.trades(address, signal), isSolanaAddress(address));
 }
 
 export function useMarketPriceAt(address: string | null, timestamp: number | string) {

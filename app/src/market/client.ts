@@ -10,6 +10,7 @@ import {
   MAX_MARKET_CANDLES,
   MAX_PRICE_ADDRESSES,
   MAX_UNIX_SECONDS,
+  readMarketFiat,
   readMarketOhlcv,
   readMarketPools,
   readMarketPriceAt,
@@ -20,6 +21,7 @@ import {
   readMarketSearch,
   readMarketStocks,
   readMarketToken,
+  readMarketTrades,
   readMarketWalletPnl,
   type MarketChartTimeframe,
   type MarketPriceEvent,
@@ -242,6 +244,11 @@ export function createMarketClient({ signer, baseUrl = bondGatewayBaseUrl() }: M
   }
 
   return {
+    async fiat(currency: string, signal?: AbortSignal) {
+      if (currency.length !== 3 || !/^[a-z]{3}$/i.test(currency)) throw new MarketClientError("bad_request");
+      return get(`fiat?currencies=${currency.toLowerCase()}`, (value) => readMarketFiat(currency, value), signal);
+    },
+
     async prices(addresses: readonly string[], signal?: AbortSignal) {
       const sorted = checkedPriceAddresses(addresses);
       const result = await get(`prices?addresses=${sorted.join(",")}`, readMarketPrices, signal);
@@ -268,6 +275,13 @@ export function createMarketClient({ signer, baseUrl = bondGatewayBaseUrl() }: M
       if (result.address !== address || result.tf !== timeframe || result.candles.length > limit) {
         throw new MarketClientError("bad_response");
       }
+      return result;
+    },
+
+    async trades(address: string, signal?: AbortSignal) {
+      const result = await get(`token/${checkedAddress(address)}/trades`, readMarketTrades, signal);
+      const ids = new Set(result.trades.map((trade) => trade.id));
+      if (result.address !== address || ids.size !== result.trades.length) throw new MarketClientError("bad_response");
       return result;
     },
 
