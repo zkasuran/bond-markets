@@ -343,6 +343,7 @@ export function mountSync(server: Server, hooks?: SyncHooks, invites?: RoomInvit
   wss.on(
     "connection",
     (ws: WebSocket, _req: IncomingMessage, room: string) => {
+      let digestCatchUp: "idle" | "requested" | "done" = "idle";
       liveSockets += 1;
       roomMembers(room).add(ws);
       const roster = invites?.roster(room);
@@ -387,15 +388,21 @@ export function mountSync(server: Server, hooks?: SyncHooks, invites?: RoomInvit
           // buffer the whole room: replaySince caps outbound buffering and drops
           // a reader that never drains.
           void replaySince(ws, toReplay);
-          if (principal?.kind === "device" && hooks?.watchEnabled?.(room) &&
+          if (digestCatchUp === "idle" && principal?.kind === "device" && hooks?.watchEnabled?.(room) &&
               ws.readyState === WebSocket.OPEN && ws.bufferedAmount <= MAX_SOCKET_BUFFER_BYTES) {
-            try { ws.send(JSON.stringify({ type: "digest_watch", roomId: room })); } catch { /* already closed */ }
+            try {
+              ws.send(JSON.stringify({ type: "digest_watch", roomId: room }));
+              digestCatchUp = "requested";
+            } catch { /* already closed */ }
           }
           return;
         }
 
-        if (m.type === "digest_watch" && principal?.kind === "device" && Array.isArray(m.edits)) {
-          hooks?.receiveWatch?.(room, principal.did, m.edits);
+        if (m.type === "digest_watch") {
+          if (digestCatchUp === "requested" && principal?.kind === "device" && Array.isArray(m.edits)) {
+            digestCatchUp = "done";
+            hooks?.receiveWatch?.(room, principal.did, m.edits);
+          }
           return;
         }
 
