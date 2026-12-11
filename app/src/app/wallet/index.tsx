@@ -112,6 +112,7 @@ export default function WalletScreen() {
   const identity = useBond((s) => s.identity);
   const address = useWallet((s) => s.connectedAddress);
   const authToken = useWallet((s) => s.authToken);
+  const walletUriBase = useWallet((s) => s.walletUriBase);
   const binding = useWallet((s) => s.binding);
   const bindIdentity = useWallet((s) => s.bindIdentity);
   const loadStoredBinding = useWallet((s) => s.loadStoredBinding);
@@ -209,7 +210,7 @@ export default function WalletScreen() {
       }
       const connection = getConnection();
       const built = await buildUsdcTransfer(connection, new PublicKey(address), to, sendAmount.trim());
-      const signature = await signAndSendTransaction(built.transaction, { authToken });
+      const signature = await signAndSendTransaction(built.transaction, { authToken, walletUriBase });
       setSendResult(signature);
       setSendAmount("");
       void refreshBalance();
@@ -218,7 +219,7 @@ export default function WalletScreen() {
     } finally {
       setSending(false);
     }
-  }, [address, authToken, recipient, sendAmount, refreshBalance]);
+  }, [address, authToken, walletUriBase, recipient, sendAmount, refreshBalance]);
 
   const onQuote = useCallback(async () => {
     setSwapError(null);

@@ -85,6 +85,7 @@ export default function MarketDetailScreen() {
   const available = useWallet((s) => s.available);
   const address = useWallet((s) => s.connectedAddress);
   const authToken = useWallet((s) => s.authToken);
+  const walletUriBase = useWallet((s) => s.walletUriBase);
   const skr = useBond((s) => s.skr);
   const refreshSkr = useBond((s) => s.refreshSkr);
 
@@ -139,6 +140,7 @@ export default function MarketDetailScreen() {
       const result = await executeSkillPurchase(connection, purchaseSkill, {
         buyer: new PublicKey(address),
         authToken,
+        walletUriBase,
       });
       await install(result.entitlement);
     } catch (e) {
@@ -146,7 +148,7 @@ export default function MarketDetailScreen() {
     } finally {
       setBuying(false);
     }
-  }, [purchaseSkill, address, authToken, install]);
+  }, [purchaseSkill, address, authToken, walletUriBase, install]);
 
   if (!skill) {
     return (

@@ -26,8 +26,12 @@ jest.mock("expo-secure-store", () => ({
   deleteItemAsync: async (key: string) => { mockStore.delete(key); },
 }));
 const mockWallet = { authorize: jest.fn(), signMessages: jest.fn() };
+const mockAssociation = jest.fn();
 jest.mock("@solana-mobile/mobile-wallet-adapter-protocol", () => ({
-  transact: (run: (wallet: typeof mockWallet) => unknown) => run(mockWallet),
+  transact: (run: (wallet: typeof mockWallet) => unknown, association?: { baseUri: string }) => {
+    mockAssociation(association);
+    return run(mockWallet);
+  },
 }));
 
 const sdk = jest.requireMock("@solana-mobile/seeker-connect-react-native").SeekerConnect;
@@ -89,6 +93,7 @@ it("binds the account from Seeker Connect then signs the server's challenge on m
   expect(useWallet.getState().connectedAddress).toBe(address);
   await act(async () => { await useWallet.getState().bindIdentity(did); });
   expect(mockWallet.authorize).toHaveBeenCalledWith({ identity: APP_IDENTITY, chain: "solana:devnet", auth_token: "seeker-session" });
+  expect(mockAssociation).toHaveBeenLastCalledWith({ baseUri: walletUri });
   expect(useWallet.getState().binding).toMatchObject({ walletAddress: address, did });
 
   const issuer = generateKeypair();
@@ -119,6 +124,7 @@ it("binds the account from Seeker Connect then signs the server's challenge on m
   act(() => { tree.update(<QueryClientProvider client={queryClient}><Profile /></QueryClientProvider>); });
   await act(async () => { await tree.root.findByType(Button).props.onPress(); });
   expect(mockWallet.authorize).toHaveBeenLastCalledWith({ chain: "solana:mainnet", identity: APP_IDENTITY, sign_in_payload: challenge });
+  expect(mockAssociation).toHaveBeenLastCalledWith({ baseUri: walletUri });
   expect(routes).toEqual(["seeker/siws", "seeker/verify", "seeker/key"]);
   expect(useWallet.getState().authToken).toBe("devnet-session");
   expect(useBond.getState().identity?.seekerAttestation).toEqual(attestation);

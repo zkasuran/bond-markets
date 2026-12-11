@@ -131,7 +131,7 @@ export const useWallet = create<WalletStoreState>((set, get) => ({
     const token = get().authToken;
     if (token) {
       try {
-        await disconnectWallet(token);
+        await disconnectWallet(token, get().walletUriBase);
       } catch {
         // Deauthorize is best-effort. Clear local state regardless.
       }
@@ -152,7 +152,7 @@ export const useWallet = create<WalletStoreState>((set, get) => ({
     if (!token || !isWalletAvailable()) return;
     set({ connecting: true, error: null });
     try {
-      const conn = await reauthorize(token);
+      const conn = await reauthorize(token, get().walletUriBase);
       await saveSession({ ...conn, label: conn.label ?? null });
       set({
         connectedAddress: conn.address,

@@ -106,7 +106,7 @@ async function submitPayment(connection: Connection, get: GetState, identity: Id
     }));
   }
   if (details?.settleId) validate(); // A receipt may have arrived while the gate was open.
-  const signature = await signAndSendTransaction(built.transaction, { authToken: wallet.authToken });
+  const signature = await signAndSendTransaction(built.transaction, { authToken: wallet.authToken, walletUriBase: wallet.walletUriBase });
   const payload: Submission["payload"] = {
     cluster: "devnet", mint: USDC_DEVNET_MINT, decimals: USDC_DECIMALS, asset: "USDC",
     amount: built.amountBaseUnits.toString(), from: wallet.connectedAddress, to, signature, status: "pending", memo,
