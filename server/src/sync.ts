@@ -2,7 +2,7 @@ import type { IncomingMessage, Server } from "node:http";
 import type { Duplex } from "node:stream";
 import { WebSocketServer, WebSocket } from "ws";
 import { config } from "./config.js";
-import { authenticate } from "./session.js";
+import { authenticate, type Principal } from "./session.js";
 import {
   MAX_NODE_BYTES,
   MAX_ROOMS,
@@ -38,6 +38,16 @@ export interface SyncNode {
 // room holds no memory.
 const store = new Map<string, Map<string, SyncNode>>();
 const members = new Map<string, Set<WebSocket>>();
+const identities = new WeakMap<WebSocket, Principal>();
+type RoomAccess = (room: string, principal: Principal) => boolean;
+
+/** Apply a newly shared room's member list to sockets opened before the first invite. */
+export function restrictRoomSync(room: string, permits: RoomAccess): void {
+  for (const socket of members.get(room) ?? []) {
+    const principal = identities.get(socket);
+    if (!principal || !permits(room, principal)) socket.terminate();
+  }
+}
 
 // Total bytes retained across every room's store, plus the count of live
 // sockets. Both are tracked so a global ceiling can be enforced that the
@@ -207,7 +217,7 @@ function originAllowed(req: IncomingMessage): boolean {
 // Mount the sync WebSocket server on an existing HTTP server. Auth, the origin,
 // a rate limit and the room parameter are all checked during the upgrade so a
 // bad client never gets an open socket.
-export function mountSync(server: Server): WebSocketServer {
+export function mountSync(server: Server, permits?: RoomAccess): WebSocketServer {
   // maxPayload closes an oversized frame at the library boundary rather than
   // buffering it, so one hostile frame cannot exhaust memory.
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_NODE_BYTES });
@@ -251,7 +261,8 @@ export function mountSync(server: Server): WebSocketServer {
       // A session token is short-lived, so one leaked from an access log expires.
       const token =
         bearerFrom(req.headers.authorization) ?? url.searchParams.get("token");
-      if (!authenticate(token)) {
+      const principal = authenticate(token);
+      if (!principal) {
         reject(socket, 401, "Unauthorized");
         return;
       }
@@ -259,6 +270,10 @@ export function mountSync(server: Server): WebSocketServer {
       const room = url.searchParams.get("room");
       if (!room) {
         reject(socket, 400, "Bad Request");
+        return;
+      }
+      if (permits && !permits(room, principal)) {
+        reject(socket, 403, "Forbidden");
         return;
       }
 
@@ -279,6 +294,7 @@ export function mountSync(server: Server): WebSocketServer {
       }
 
       wss.handleUpgrade(req, socket, head, (ws) => {
+        identities.set(ws, principal);
         wss.emit("connection", ws, req, room);
       });
     },

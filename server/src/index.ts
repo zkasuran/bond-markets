@@ -1,15 +1,17 @@
-import { existsSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import Fastify from "fastify";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import fastifyStatic from "@fastify/static";
 import { config, assertStartupConfig } from "./config.js";
-import { authenticate, issueSession, issueSessionChallenge } from "./session.js";
+import { authenticate, issueSession, issueSessionChallenge, type Principal } from "./session.js";
 import { gatewayRoutes } from "./gateway.js";
 import { agentRoutes } from "./agent/route.js";
 import { marketRoutes } from "./market/routes.js";
-import { mountSync } from "./sync.js";
+import { mountSync, restrictRoomSync } from "./sync.js";
+import { RoomInvites } from "./rooms/invites.js";
+import { inviteLinkRoute, inviteRoutes } from "./rooms/routes.js";
 import { buildCsp, hashesForDist } from "./csp.js";
 import { androidAssetLinks } from "./assetlinks.js";
 import { spaFileFor, spaRoutes } from "./spa.js";
@@ -87,7 +89,7 @@ const deviceLimiter = new KeyedRateLimiter(DEVICE_RATE_BURST, DEVICE_RATE_PER_SE
 
 // Build the configured Fastify app without listening, so a test can drive it with
 // inject and the process entry can listen on it.
-export async function buildApp(): Promise<FastifyInstance> {
+export async function buildApp(invites = new RoomInvites()): Promise<FastifyInstance> {
   const app = Fastify({
     logger: true,
     // Chat context can be large, so lift the body limit well above the 1 MB
@@ -99,6 +101,10 @@ export async function buildApp(): Promise<FastifyInstance> {
     // TRUST_PROXY is set, because the forwarded header is otherwise spoofable.
     trustProxy: config.trustProxy,
   });
+  const permits = (room: string, principal: Principal) => principal.kind === "operator" || invites.canSync(room, principal.did);
+  const relay = mountSync(app.server, permits);
+  app.addHook("preClose", async () => { for (const peer of relay.clients) peer.terminate(); });
+  app.addHook("onClose", async () => { relay.close(); invites.close(); });
 
   // API and health responses are JSON, never a page, but they still carry the baseline headers
   // so a sniffing or framing client cannot treat them as one. Web-build responses get the full
@@ -133,6 +139,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   });
 
   await app.register(async (secured) => {
+    secured.decorateRequest("principal", null);
     secured.addHook("onRequest", async (request, reply) => {
       if (!httpLimiter.allow(request.ip)) {
         return reply.code(429).send({ error: "rate limit exceeded" });
@@ -143,6 +150,7 @@ export async function buildApp(): Promise<FastifyInstance> {
       if (!principal) {
         return reply.code(401).send({ error: "unauthorized" });
       }
+      request.principal = principal;
       // A second budget per device identity, so one did cannot spend the whole per-IP
       // allowance of a shared network, and abuse is attributable to a key.
       if (principal.kind === "device" && !deviceLimiter.allow(principal.did)) {
@@ -152,8 +160,10 @@ export async function buildApp(): Promise<FastifyInstance> {
     await secured.register(gatewayRoutes);
     await secured.register(agentRoutes);
     await secured.register(marketRoutes);
+    await secured.register(inviteRoutes, { invites, restrictSync: (id) => restrictRoomSync(id, permits) });
   });
 
+  await app.register(inviteLinkRoute);
   app.get("/health", async () => ({ ok: true }));
   await app.register(healthRoutes);
 
@@ -211,10 +221,9 @@ async function main(): Promise<void> {
   assertStartupConfig();
   installCrashHandlers();
 
-  const app = await buildApp();
-
-  // The sync WebSocket server shares the same HTTP server.
-  mountSync(app.server);
+  const stateDir = process.env.DATA_DIR || process.env.STATE_DIRECTORY || path.resolve(".bond-state");
+  mkdirSync(stateDir, { recursive: true, mode: 0o700 });
+  const app = await buildApp(new RoomInvites(path.join(stateDir, "room-invites.sqlite")));
 
   // HOST defaults to 127.0.0.1, which keeps the plaintext port private behind a
   // TLS reverse proxy. An operator opens it on every interface deliberately with
