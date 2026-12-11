@@ -5,6 +5,7 @@ jest.mock("../../solana/store", () => ({ useWallet: { getState: () => ({ loadSto
 
 import { useBond, type Bridge } from "../store";
 import { requireAuth } from "../../protection/gate";
+import { bondGatewayBaseUrl, setFetchImpl } from "../../bridge/net";
 jest.mock("../../protection/gate", () => ({ requireAuth: jest.fn(async () => ({ ok: true })) }));
 import { generateKeypair } from "../../identity/keys";
 import type { BondNode } from "../../model/node";
@@ -73,6 +74,22 @@ it("keeps declined room signatures out of the log and sends no agent turn", asyn
   await expect(postWatch(room, { action: "add", address: "So11111111111111111111111111111111111111112" })).rejects.toThrow("Signing was not approved");
   expect(log).toHaveLength(prior);
   expect(turns).toEqual([]);
+});
+
+it("restores only Bond-hosted runtimes and keeps the id used by room members", async () => {
+  const fetch = jest.fn(async () => Response.json({ data: [] }));
+  setFetchImpl(fetch);
+  try {
+    const { connectBridge } = useBond.getState();
+    const denied = await connectBridge("generic", { baseUrl: "https://other.example/v1", apiKey: "fixture" }, "Old runtime", "saved-id");
+    expect(denied.status).toBe("error");
+    expect(fetch).not.toHaveBeenCalled();
+    const saved = await connectBridge("generic", { baseUrl: bondGatewayBaseUrl() }, "My runtime", "saved-id");
+    expect(saved).toMatchObject({ id: "saved-id", status: "connected" });
+    expect(fetch).toHaveBeenCalledTimes(1);
+  } finally {
+    setFetchImpl(null);
+  }
 });
 
 it("creates an agent with a handle and persona and saves the directory", async () => {

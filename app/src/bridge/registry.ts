@@ -1,7 +1,7 @@
 // The adapter registry. The connect UI lists these and mints one on demand. A new
 // runtime that speaks OpenAI-HTTP or MCP is supported by the generic adapter with no
 // Bond release; Hermes and OpenClaw are two concrete adapters over the same interface.
-import type { AdapterKind, GatewayAdapter, GatewayConfig } from "./adapter";
+import type { AdapterKind, GatewayAdapter } from "./adapter";
 import { BondOwnGatewayAdapter } from "./adapters/own";
 import { GenericOpenAIAdapter } from "./adapters/generic";
 import { HermesAdapter } from "./adapters/hermes";
@@ -12,7 +12,6 @@ export interface AdapterInfo {
   displayName: string;
   blurb: string;
   make: () => GatewayAdapter;
-  defaults?: Partial<GatewayConfig>;
   /** true when it needs a base URL and key from the user (not the built-in Bond agent). */
   requiresConfig: boolean;
 }

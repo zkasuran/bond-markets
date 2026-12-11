@@ -2,7 +2,7 @@ import { existsSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import Fastify from "fastify";
-import type { FastifyInstance, FastifyReply } from "fastify";
+import type { FastifyInstance, FastifyLoggerOptions, FastifyReply } from "fastify";
 import fastifyStatic from "@fastify/static";
 import { config, assertStartupConfig } from "./config.js";
 import { authenticate, bearerFrom, issueSession, issueSessionChallenge } from "./session.js";
@@ -88,12 +88,13 @@ const deviceLimiter = new KeyedRateLimiter(DEVICE_RATE_BURST, DEVICE_RATE_PER_SE
 // Build the configured Fastify app without listening, so a test can drive it with
 // inject and the process entry can listen on it.
 export async function buildApp(
-  options: { market?: MarketRoutesOptions; alerts?: AlertEngine; invites?: RoomInvites } = {},
+  options: { market?: MarketRoutesOptions; alerts?: AlertEngine; invites?: RoomInvites; logStream?: FastifyLoggerOptions["stream"] } = {},
 ): Promise<FastifyInstance> {
   const alerts = options.alerts ?? new AlertEngine();
   const invites = options.invites ?? new RoomInvites();
   const app = Fastify({
-    logger: true,
+    logger: { stream: options.logStream },
+    logController: new Fastify.LogController({ disableRequestLogging: true }),
     // Chat context can be large, so lift the body limit well above the 1 MB
     // default.
     bodyLimit: 16 * 1024 * 1024,
@@ -102,6 +103,12 @@ export async function buildApp(
     // on the caller rather than collapsing to the proxy's single IP. Off unless
     // TRUST_PROXY is set, because the forwarded header is otherwise spoofable.
     trustProxy: config.trustProxy,
+  });
+  // A route template is useful for diagnostics. The incoming path and query can contain
+  // an invite, a wallet address or a search. Never give those bytes to the access logger.
+  app.addHook("onResponse", async (request, reply) => {
+    request.log.info({ method: request.method, route: request.routeOptions.url ?? "unmatched",
+      statusCode: reply.statusCode, responseTime: reply.elapsedTime }, "request completed");
   });
   app.addHook("onClose", async () => { invites.close(); });
 

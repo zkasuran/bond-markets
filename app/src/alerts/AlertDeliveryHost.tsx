@@ -25,10 +25,10 @@ function NotificationRoute() {
 
   useEffect(() => {
     if (!navigationReady || response?.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) return;
-    const request = response.notification.request;
-    if (!isAlertNotification(request.identifier) || handled.current === request.identifier) return;
+    const request = response.notification?.request;
+    if (!isAlertNotification(request?.identifier) || handled.current === request.identifier) return;
     handled.current = request.identifier;
-    const route = readAlertTokenLink(request.content.data?.url);
+    const route = readAlertTokenLink(request.content?.data?.url);
     if (route) router.push(route);
     Notifications.clearLastNotificationResponse();
   }, [navigationReady, response, router]);

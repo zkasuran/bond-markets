@@ -41,6 +41,7 @@ import { useSkills } from "../skills/registry";
 import { signBytes } from "../identity/keys";
 import { base64urlnopad } from "@scure/base";
 import { bondGatewayBaseUrl, getStreamingFetch, isBondBridge } from "../bridge/net";
+import { loadBridges, saveBridges, type StoredBridge } from "../bridge/storage";
 import { approveSigning } from "../protection/signing";
 import { invalidateSession, sessionToken } from "../bridge/session";
 import { useWallet } from "../solana/store";
@@ -61,7 +62,6 @@ const SYSTEM_PROMPT =
 const KEY_ROOMS = "bond.rooms";
 const KEY_MEMBERS = "bond.members";
 const KEY_AGENTS = "bond.agents";
-const KEY_BRIDGES = "bond.bridges";
 const KEY_RUNS = "bond.monthlyRuns";
 const KEY_CALL_CLUSTER = "bond.callCluster";
 
@@ -209,13 +209,6 @@ export interface Bridge {
   adapter: GatewayAdapter;
 }
 
-interface StoredBridge {
-  id: string;
-  kind: AdapterKind;
-  displayName: string;
-  config: GatewayConfig;
-}
-
 // A live, read-only view of SKR on Solana mainnet: the connected wallet's SKR balance and
 // the price of one SKR in USDC. SKR never moves and nothing is signed against it; this only
 // reads mainnet, the same class as the Jupiter quote the Wallet screen shows. The market uses
@@ -268,6 +261,7 @@ export interface BondState {
     kind: AdapterKind,
     config: GatewayConfig,
     displayName?: string,
+    restoredId?: string,
   ) => Promise<Bridge>;
   /** Create a new agent on a bridge, with a unique @handle and an optional persona, and add it
    *  to a room with an optional job there. Throws with a readable reason on a bad handle. */
@@ -393,6 +387,7 @@ export const useBond = create<BondState>((set, get) => ({
     const nodes: Record<string, BondNode[]> = {};
     for (const r of rooms) nodes[r.id] = await storage.nodesForRoom(r.id);
 
+    const saved = await loadBridges(storage);
     const bond = makeAdapter("bond");
     const config = defaultBondConfig();
     const bondBridge: Bridge = {
@@ -419,6 +414,7 @@ export const useBond = create<BondState>((set, get) => ({
       bridges: [bondBridge],
       ready: true,
     });
+    for (const sb of saved) void get().connectBridge(sb.kind, sb.config, sb.displayName, sb.id);
     try {
       const caps = await bond.connect(config);
       set((s) => ({
@@ -434,10 +430,6 @@ export const useBond = create<BondState>((set, get) => ({
             : b,
         ),
       }));
-    }
-    const saved = (await storage.getItem<StoredBridge[]>(KEY_BRIDGES)) ?? [];
-    for (const sb of saved) {
-      void get().connectBridge(sb.kind, sb.config, sb.displayName);
     }
   },
   createRoom: async (title, { skrOnly = false } = {}) => {
@@ -582,9 +574,9 @@ export const useBond = create<BondState>((set, get) => ({
     return node;
   },
 
-  connectBridge: async (kind, config, displayName) => {
+  connectBridge: async (kind, config, displayName, restoredId) => {
     const adapter = makeAdapter(kind);
-    const id = kind === "bond" ? "bond" : `${kind}-${ulid()}`;
+    const id = kind === "bond" ? "bond" : restoredId ?? `${kind}-${ulid()}`;
     const bridge: Bridge = {
       id,
       kind,
@@ -612,11 +604,11 @@ export const useBond = create<BondState>((set, get) => ({
       }));
     }
     const storage = get().storage;
-    if (storage) {
+    if (storage && !restoredId && kind !== "bond") {
       const persistable: StoredBridge[] = get()
         .bridges.filter((b) => b.kind !== "bond")
         .map((b) => ({ id: b.id, kind: b.kind, displayName: b.displayName, config: b.config }));
-      await storage.setItem(KEY_BRIDGES, persistable);
+      await saveBridges(storage, persistable);
     }
     return get().bridges.find((b) => b.id === id) as Bridge;
   },
@@ -780,7 +772,7 @@ export const useBond = create<BondState>((set, get) => ({
       // Build each installed skill's claim with a fresh wallet-ownership proof. The server
       // verifies the proof against the on-chain payer before unlocking, so a claim that only
       // names the payer (the explorer-read bypass) unlocks nothing. Fails closed to no skills.
-      const skillClaims = await buildSkillClaims(get().identity, get().secretKey);
+      const skillClaims = bridge.kind === "bond" ? await buildSkillClaims(get().identity, get().secretKey) : [];
       try {
         armInactivity();
         for await (const ev of bridge.adapter.sendTurn({

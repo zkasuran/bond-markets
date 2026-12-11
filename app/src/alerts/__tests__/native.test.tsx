@@ -179,3 +179,15 @@ it("routes a notification tap when the app's navigator becomes ready", async () 
   expect(Notifications.clearLastNotificationResponse).toHaveBeenCalledTimes(1);
   await act(async () => tree.unmount());
 });
+
+it.each([null, {}, { identifier: "bond-alert:unknown" }, { identifier: `bond-alert:${entry.node.id}`, content: { data: { url: "/wallet" } } }])(
+  "ignores an incomplete or unrelated notification tap %#", async (request) => {
+    jest.mocked(Notifications.useLastNotificationResponse).mockReturnValue({
+      actionIdentifier: Notifications.DEFAULT_ACTION_IDENTIFIER, notification: { request },
+    } as unknown as ReturnType<typeof Notifications.useLastNotificationResponse>);
+    let tree: ReactTestRenderer;
+    await act(async () => { tree = create(<AlertDeliveryHost />); });
+    expect(mockPush).not.toHaveBeenCalled();
+    await act(async () => tree.unmount());
+  },
+);

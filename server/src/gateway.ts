@@ -236,9 +236,9 @@ export async function gatewayRoutes(app: FastifyInstance): Promise<void> {
         },
         body: JSON.stringify(body),
       });
-    } catch (err) {
+    } catch {
       release();
-      request.log.error(err, "upstream chat/completions request failed");
+      request.log.error("upstream chat/completions request failed");
       return reply.code(502).send({ error: "upstream request failed" });
     }
     return relayOrError(reply, upstream, streaming, release);
@@ -256,9 +256,9 @@ export async function gatewayRoutes(app: FastifyInstance): Promise<void> {
       upstream = await fetchUpstream(`${base()}/models`, {
         headers: { authorization: `Bearer ${config.openaiApiKey}` },
       });
-    } catch (err) {
+    } catch {
       release();
-      request.log.error(err, "upstream models request failed");
+      request.log.error("upstream models request failed");
       return reply.code(502).send({ error: "upstream request failed" });
     }
     return relayOrError(reply, upstream, false, release);
