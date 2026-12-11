@@ -1,5 +1,6 @@
 import { MarketCache } from "./cache.js";
 import { getCoingeckoClient, MarketError, type CoingeckoClient } from "./client.js";
+import { createDiscoverService } from "./discover.js";
 import { mapSafety, SAFETY_HOLDER_LIMIT } from "./safety-data.js";
 import type { MarketSafety, MarketSafetyResponse } from "./safety.js";
 import { isSolanaMint, mapExactToken, mapPrices, mapSearch, mapToken, marketResponse } from "./shape.js";
@@ -64,6 +65,7 @@ export function createMarketService({ client = getCoingeckoClient(), now = Date.
   }
 
   return {
+    ...createDiscoverService({ client, now }),
     prices,
 
     async token(address: unknown): Promise<MarketTokenResponse> {

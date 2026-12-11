@@ -1,6 +1,7 @@
 import { isAddress } from "@solana/kit";
 import type { CachedValue } from "./cache.js";
 import { MarketError } from "./client.js";
+import type { MarketDiscoverPool } from "./discover-types.js";
 import {
   MARKET_ATTRIBUTION,
   type MarketPool,
@@ -15,6 +16,9 @@ const MAX_DECIMAL_LENGTH = 256;
 const MAX_LABEL_LENGTH = 256;
 const MAX_IMAGE_URL_LENGTH = 2_048;
 const MAX_SEARCH_POOLS = 20;
+const MAX_DISCOVER_POOLS = 20;
+const LOW_LIQUIDITY_USD = "10000";
+const FRESH_POOL_SECONDS = 24 * 60 * 60;
 
 export type JsonObject = Record<string, unknown>;
 
@@ -28,7 +32,7 @@ export function label(value: unknown): string | null {
   return value.trim() || null;
 }
 
-function imageUrl(value: unknown): string | null {
+export function imageUrl(value: unknown): string | null {
   if (typeof value !== "string" || value.length > MAX_IMAGE_URL_LENGTH) return null;
   try {
     const url = new URL(value);
@@ -42,6 +46,12 @@ export function decimal(value: unknown, signed = false): string | null {
   if (typeof value !== "string" || value.length > MAX_DECIMAL_LENGTH) return null;
   const pattern = signed ? /^-?\d+(?:\.\d+)?$/ : /^\d+(?:\.\d+)?$/;
   return pattern.test(value) && value === value.trim() ? value : null;
+}
+
+export function isoTimestamp(value: unknown): string | null {
+  const time = label(value);
+  const ms = time && /^\d{4}-\d{2}-\d{2}T/.test(time) ? Date.parse(time) : NaN;
+  return Number.isFinite(ms) ? new Date(ms).toISOString() : null;
 }
 
 export function isSolanaMint(value: unknown): value is string {
@@ -112,15 +122,13 @@ export function mapPool(pool: JsonObject | undefined, now: number): MarketPool |
   const address = solanaResourceAddress(pool, "pool");
   const attrs = object(pool?.attributes);
   if (!pool || !address || attrs?.address !== address) return null;
-  const rawDate = label(attrs.pool_created_at);
-  const createdMs = rawDate && /^\d{4}-\d{2}-\d{2}T/.test(rawDate) ? Date.parse(rawDate) : NaN;
-  const createdAt = Number.isFinite(createdMs) ? new Date(createdMs).toISOString() : null;
+  const createdAt = isoTimestamp(attrs.pool_created_at);
   return {
     address,
     name: label(attrs.name),
     dex: label(object(relationship(pool, "dex"))?.id),
     createdAt,
-    ageSeconds: createdAt === null ? null : Math.max(0, Math.floor((now - createdMs) / 1_000)),
+    ageSeconds: createdAt === null ? null : Math.max(0, Math.floor((now - Date.parse(createdAt)) / 1_000)),
     liquidityUsd: decimal(attrs.reserve_in_usd),
   };
 }
@@ -165,18 +173,65 @@ export function compareDecimals(a: string | null, b: string | null): number {
   return left === right ? 0 : left < right ? -1 : 1;
 }
 
+function includedSolanaTokens(included: unknown): Map<string, JsonObject> {
+  const metadata = new Map<string, JsonObject>();
+  if (!Array.isArray(included)) return metadata;
+  for (const item of included) {
+    const resource = object(item);
+    const address = solanaResourceAddress(resource, "token");
+    const attrs = object(resource?.attributes);
+    if (address && attrs?.address === address) metadata.set(address, attrs);
+  }
+  return metadata;
+}
+
+function poolSafetyHint(pool: MarketPool): string | null {
+  if (pool.liquidityUsd !== null && compareDecimals(pool.liquidityUsd, LOW_LIQUIDITY_USD) < 0) {
+    return "Liquidity is below $10,000";
+  }
+  if (pool.ageSeconds !== null && pool.ageSeconds < FRESH_POOL_SECONDS) return "Pool is less than 24 hours old";
+  return null;
+}
+
+export function mapDiscoverPools(raw: unknown, now: number): MarketDiscoverPool[] {
+  const response = object(raw);
+  if (!Array.isArray(response?.data)) throw new MarketError("upstream");
+  const metadata = includedSolanaTokens(response.included);
+  const pools = new Map<string, MarketDiscoverPool>();
+
+  for (const item of response.data.slice(0, MAX_DISCOVER_POOLS)) {
+    const pool = object(item);
+    const attrs = object(pool?.attributes);
+    const summary = mapPool(pool, now);
+    if (!pool || !attrs || !summary || pools.has(summary.address)) continue;
+    const network = object(relationship(pool, "network"))?.id;
+    if (network !== undefined && network !== "solana") continue;
+    const address = solanaResourceAddress(object(relationship(pool, "base_token")), "token");
+    if (!address) continue;
+
+    const meta = metadata.get(address);
+    pools.set(summary.address, {
+      ...summary,
+      baseToken: {
+        address,
+        name: label(meta?.name),
+        symbol: label(meta?.symbol) ?? summary.name?.split(" / ")[0] ?? null,
+        imageUrl: imageUrl(meta?.image_url),
+        coingeckoId: label(meta?.coingecko_coin_id),
+      },
+      priceUsd: decimal(attrs.base_token_price_usd),
+      change24hPct: decimal(object(attrs.price_change_percentage)?.h24, true),
+      volume24hUsd: decimal(object(attrs.volume_usd)?.h24),
+      safetyHint: poolSafetyHint(summary),
+    });
+  }
+  return [...pools.values()];
+}
+
 export function mapSearch(raw: unknown): MarketSearchResult[] {
   const response = object(raw);
   if (!Array.isArray(response?.data)) throw new MarketError("upstream");
-  const metadata = new Map<string, JsonObject>();
-  if (Array.isArray(response.included)) {
-    for (const item of response.included) {
-      const resource = object(item);
-      const address = solanaResourceAddress(resource, "token");
-      const attrs = object(resource?.attributes);
-      if (address && attrs?.address === address) metadata.set(address, attrs);
-    }
-  }
+  const metadata = includedSolanaTokens(response.included);
 
   const byMint = new Map<string, MarketSearchResult>();
   for (const item of response.data.slice(0, MAX_SEARCH_POOLS)) {
