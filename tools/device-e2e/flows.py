@@ -19,6 +19,7 @@ class Flows:
         self.state = state
         self.out = out
         self.pin = ''.join(secrets.choice('0123456789') for _ in range(4))
+        self.binding_retried = False
 
     def identity(self):
         self.d.shell('am', 'start', '-W', '-n', APP + '/.MainActivity')
@@ -35,14 +36,36 @@ class Flows:
 
     def binding_prompt(self):
         self.d.tap('^Authorize$', package=WALLET)
-        self.d.expect(r'^Sign message\(s\)$', package=WALLET, timeout=120)
+        self.wait_for_binding(r'^Sign message\(s\)$', WALLET)
         return 'A separate wallet approval requests the device binding message.'
 
     def bound(self):
         self.d.tap('^Authorize$', package=WALLET)
-        self.d.expect('^Wallet bound to your identity$', package=APP)
+        self.wait_for_binding('^Wallet bound to your identity$', APP)
         self.address = self.d.expect(r'^[1-9A-HJ-NP-Za-km-z]{32,44}$', package=APP)['text']
-        return 'The APK verified the binding signature and shows the linked wallet.'
+        retry = ' Used the Sign wallet binding retry once.' if self.binding_retried else ''
+        return 'The APK verified the binding signature and shows the linked wallet.' + retry
+
+    def wait_for_binding(self, pattern, package):
+        # Allow the native MWA client's 90 second deadline before acting on a stalled wallet.
+        result = pattern + r'|Wallet binding did not finish\.'
+        try:
+            screen = self.d.expect(result, timeout=120)
+        except RuntimeError:
+            if not self.d.find('Session active, awaiting requests', package=WALLET):
+                raise
+            self.d.key('BACK')
+            screen = self.d.expect(result)
+        if screen['package'] == package and any(re.search(pattern, screen[field], re.I) for field in ('text', 'content-desc')):
+            return
+        if self.binding_retried:
+            raise RuntimeError('The wallet binding failed again after retry')
+        self.binding_retried = True
+        self.d.tap('^Sign wallet binding$', package=APP)
+        self.d.expect(r'^Sign message\(s\)$', package=WALLET, timeout=120)
+        if package == APP:
+            self.d.tap('^Authorize$', package=WALLET)
+            self.d.expect(pattern, package=APP, timeout=120)
 
     def enter_pin(self, button):
         # Read each shuffled layout once. Its positions stay fixed until submit.
