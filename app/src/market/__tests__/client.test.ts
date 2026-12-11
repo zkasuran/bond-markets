@@ -1,0 +1,182 @@
+import prices from "../../../../server/test/contracts/market-prices.json";
+import token from "../../../../server/test/contracts/market-token.json";
+import search from "../../../../server/test/contracts/market-search.json";
+import safety from "../../../../server/test/contracts/market-safety.json";
+import trending from "../../../../server/test/contracts/market-trending.json";
+import newPools from "../../../../server/test/contracts/market-new.json";
+import screen from "../../../../server/test/contracts/market-screen.json";
+import stocks from "../../../../server/test/contracts/market-stocks.json";
+import { setFetchImpl } from "../../bridge/net";
+import { invalidateSession } from "../../bridge/session";
+import { generateKeypair } from "../../identity/keys";
+import { createMarketClient } from "../client";
+
+const BASE = "https://bond.example/v1";
+const mint = token.token.address;
+const pool = token.token.topPool.address;
+const otherMint = safety.address;
+const priceMints = prices.prices.map(({ address }) => address);
+
+function fakeGateway(serveMarket: (path: string, init: RequestInit) => Response | Promise<Response>) {
+  const calls: { path: string; auth: string | null }[] = [];
+  let minted = 0;
+  setFetchImpl(async (url, init) => {
+    expect(url.startsWith(`${BASE}/`)).toBe(true);
+    const path = url.slice(BASE.length + 1);
+    if (path === "session/challenge") return Response.json({ challenge: "market-test" });
+    if (path === "session") {
+      minted += 1;
+      return Response.json({ token: `test-session-${minted}`, expiresAt: Date.now() + 3_600_000 });
+    }
+    calls.push({ path, auth: new Headers(init?.headers).get("authorization") });
+    return serveMarket(path, init ?? {});
+  });
+  return { client: createMarketClient({ baseUrl: BASE, signer: generateKeypair() }), calls, minted: () => minted };
+}
+
+beforeEach(() => invalidateSession());
+afterEach(() => {
+  setFetchImpl(null);
+  jest.useRealTimers();
+});
+
+it("requests every market route with a shared device session and preserves every contract field", async () => {
+  const responses = {
+    [`market/prices?addresses=${priceMints.join(",")}`]: prices,
+    [`market/token/${mint}`]: token,
+    "market/search?q=JUP": search,
+    [`market/token/${otherMint}/safety`]: safety,
+    "market/trending": trending,
+    "market/new": newPools,
+    "market/screen?preset=big_volume": screen,
+    "market/stocks": stocks,
+  };
+  const { client, calls, minted } = fakeGateway((path, init) => {
+    expect(init.method).toBe("GET");
+    expect(new Headers(init.headers).get("accept")).toBe("application/json");
+    expect(path in responses).toBe(true);
+    return Response.json(responses[path]);
+  });
+  const received = await Promise.all([
+    client.prices([mint, ...[...priceMints].reverse()]), client.token(mint), client.search(" $JUP "),
+    client.safety(otherMint), client.trending(), client.newPools(), client.screen("big_volume"), client.stocks(),
+  ]);
+  expect(received).toStrictEqual(Object.values(responses));
+  expect(calls.map(({ path }) => path).sort()).toEqual(Object.keys(responses).sort());
+  expect(new Set(calls.map(({ auth }) => auth))).toEqual(new Set(["Bearer test-session-1"]));
+  expect(minted()).toBe(1);
+});
+
+it("resolves a pool by its address without accepting an unrelated search result", async () => {
+  const { client, calls } = fakeGateway(() => Response.json(search));
+  expect(await client.resolvePool(pool)).toEqual(search.results.find(({ poolAddress }) => poolAddress === pool));
+  expect(await client.resolvePool(otherMint)).toBeNull();
+  expect(calls.map(({ path }) => path)).toEqual([`market/search?q=${pool}`, `market/search?q=${otherMint}`]);
+});
+
+it("encodes search input so a token name cannot add URL parameters", async () => {
+  const { client, calls } = fakeGateway(() => Response.json(search));
+  await client.search("Some Token & #name");
+  expect(calls[0].path).toBe("market/search?q=Some%20Token%20%26%20%23name");
+});
+
+it("only refreshes once when an older 401 arrives after another request has refreshed", async () => {
+  const release = Promise.withResolvers<void>();
+  const { client, calls, minted } = fakeGateway(async (path, init) => {
+    const isSafety = path.endsWith("/safety");
+    if (new Headers(init.headers).get("authorization") === "Bearer test-session-1") {
+      if (isSafety) await release.promise;
+      return Response.json({}, { status: 401 });
+    }
+    return Response.json(isSafety ? safety : token);
+  });
+  const pending = client.safety(otherMint);
+  try {
+    expect(await client.token(mint)).toEqual(token);
+  } finally {
+    release.resolve();
+  }
+  expect(await pending).toEqual(safety);
+  expect(minted()).toBe(2);
+  expect(calls).toHaveLength(4);
+});
+
+it("stops after a repeated 401 and does not retry rate limiting", async () => {
+  const denied = fakeGateway(() => Response.json({}, { status: 401 }));
+  await expect(denied.client.token(mint)).rejects.toMatchObject({ code: "session", retryable: false });
+  expect(denied.calls).toHaveLength(2);
+  const limited = fakeGateway(() => Response.json({}, { status: 429 }));
+  await expect(limited.client.token(mint)).rejects.toMatchObject({ code: "rate_limited", retryable: false });
+  expect(limited.calls).toHaveLength(1);
+});
+
+it.each([
+  { ...token, stale: "false" },
+  { ...token, token: { ...token.token, priceUsd: Number(token.token.priceUsd) } },
+  { ...token, token: { ...token.token, topPool: { ...token.token.topPool, address: "not-a-pool" } } },
+  { ...token, token: { ...token.token, address: otherMint } },
+  { ...token, attribution: { ...token.attribution, url: "https://elsewhere.example/" } },
+])("rejects malformed or mismatched token data", async (response) => {
+  const { client } = fakeGateway(() => Response.json(response));
+  await expect(client.token(mint)).rejects.toMatchObject({ code: "bad_response" });
+});
+
+it("rejects a non-JSON response and caps JSON streamed without a length header", async () => {
+  const nonJson = fakeGateway(() => new Response("<html>Bad gateway</html>"));
+  await expect(nonJson.client.token(mint)).rejects.toMatchObject({ code: "bad_response" });
+  const cancel = jest.fn();
+  const large = fakeGateway(() => new Response(new ReadableStream<Uint8Array>({
+    start: (controller) => controller.enqueue(new Uint8Array((1 << 20) + 1)),
+    cancel,
+  }), { headers: { "content-type": "application/json" } }));
+  await expect(large.client.token(mint)).rejects.toMatchObject({ code: "bad_response" });
+  expect(cancel).toHaveBeenCalledTimes(1);
+});
+
+it("does not send a proof or a market request for invalid input or without a device signer", async () => {
+  const fetch = jest.fn();
+  setFetchImpl(fetch);
+  const signer = generateKeypair();
+  await expect(createMarketClient({ baseUrl: "http://bond.example/v1", signer }).trending())
+    .rejects.toMatchObject({ code: "configuration" });
+  await expect(createMarketClient({ baseUrl: BASE, signer: null }).trending())
+    .rejects.toMatchObject({ code: "session" });
+  const client = createMarketClient({ baseUrl: BASE, signer });
+  await expect(client.prices([])).rejects.toMatchObject({ code: "bad_request" });
+  await expect(client.token("../../new")).rejects.toMatchObject({ code: "bad_request" });
+  await expect(client.search("$")).rejects.toMatchObject({ code: "bad_request" });
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it("cancels the running fetch when the caller abandons it", async () => {
+  const started = Promise.withResolvers<void>();
+  const { client } = fakeGateway((_path, init) => new Promise((_, reject) => {
+    init.signal?.addEventListener("abort", () => reject(new Error("aborted")), { once: true });
+    started.resolve();
+  }));
+  const controller = new AbortController();
+  const pending = client.token(mint, controller.signal);
+  const result = expect(pending).rejects.toMatchObject({ code: "cancelled" });
+  await started.promise;
+  controller.abort();
+  await result;
+});
+
+it("times out a market response that stalls after the headers", async () => {
+  jest.useFakeTimers();
+  const reading = Promise.withResolvers<void>();
+  const cancel = jest.fn();
+  const body = new ReadableStream<Uint8Array>({
+    pull: () => { reading.resolve(); },
+    cancel,
+  }, { highWaterMark: 0 });
+  const response = Response.json({});
+  Object.defineProperty(response, "body", { value: body });
+  const { client } = fakeGateway(() => response);
+  const pending = client.token(mint);
+  const result = expect(pending).rejects.toMatchObject({ code: "timeout", retryable: true });
+  await reading.promise;
+  await jest.advanceTimersByTimeAsync(25_000);
+  await result;
+  expect(cancel).toHaveBeenCalledTimes(1);
+});

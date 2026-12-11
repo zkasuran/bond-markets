@@ -14,8 +14,8 @@ const CANDIDATE = /[a-z][a-z\d+.-]*:\/\/[^\s<>"'`()\[\]{}]+|(?:[a-z\d-]{1,63}\.)
 const LINK = /^(?:https?:\/\/)?(?:www\.)?([a-z.-]+)(\/[^?#\\]*)(?:\?([^#\\]*))?(?:#[^\\]*)?$/i;
 
 /** An address is 32 decoded bytes. Only a market lookup can confirm it is a mint. */
-export function isSolanaAddress(value: string): boolean {
-  if (value.length > 44 || !ADDRESS.test(value) || value !== value.trim()) return false;
+export function isSolanaAddress(value: unknown): value is string {
+  if (typeof value !== "string" || !ADDRESS.test(value) || value !== value.trim()) return false;
   try {
     solanaAddressToPublicKey(value);
     return true;

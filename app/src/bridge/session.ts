@@ -8,6 +8,7 @@ import { getStreamingFetch, joinUrl } from "./net";
 
 /** Refresh this long before the server's expiry so a token never lapses mid-request. */
 const REFRESH_MARGIN_MS = 5 * 60 * 1000;
+const MINT_TIMEOUT_MS = 10_000;
 
 export interface SessionSigner {
   did: string;
@@ -27,30 +28,38 @@ interface Cached {
 }
 
 let cached: Cached | null = null;
-let inflight: Promise<string | undefined> | null = null;
+const inflight = new Map<string, Promise<string | undefined>>();
 
-/** Forget the cached token, e.g. after the server answered 401. */
-export function invalidateSession(): void {
-  cached = null;
+/** A delayed 401 can reject an old token after another caller has refreshed it. */
+export function invalidateSession(rejectedToken?: string): void {
+  if (rejectedToken === undefined || cached?.token === rejectedToken) cached = null;
 }
 
 async function mint(baseUrl: string, signer: SessionSigner): Promise<string | undefined> {
   const f = getStreamingFetch();
-  const ch = await f(joinUrl(baseUrl, "session/challenge"), { method: "GET" });
-  if (!ch.ok) return undefined;
-  const { challenge } = (await ch.json()) as { challenge?: unknown };
-  if (typeof challenge !== "string") return undefined;
-  const signature = base64urlnopad.encode(signBytes(sessionMessage(signer.did, challenge), signer.secretKey));
-  const res = await f(joinUrl(baseUrl, "session"), {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ did: signer.did, challenge, signature }),
-  });
-  if (!res.ok) return undefined;
-  const body = (await res.json()) as { token?: unknown; expiresAt?: unknown };
-  if (typeof body.token !== "string" || typeof body.expiresAt !== "number") return undefined;
-  cached = { baseUrl, did: signer.did, token: body.token, expiresAt: body.expiresAt };
-  return body.token;
+  const controller = new AbortController();
+  const { signal } = controller;
+  const timer = setTimeout(() => controller.abort(), MINT_TIMEOUT_MS);
+  try {
+    const ch = await f(joinUrl(baseUrl, "session/challenge"), { method: "GET", signal });
+    if (!ch.ok) return undefined;
+    const { challenge } = (await ch.json()) as { challenge?: unknown };
+    if (signal.aborted || typeof challenge !== "string") return undefined;
+    const signature = base64urlnopad.encode(signBytes(sessionMessage(signer.did, challenge), signer.secretKey));
+    const res = await f(joinUrl(baseUrl, "session"), {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ did: signer.did, challenge, signature }),
+      signal,
+    });
+    if (!res.ok) return undefined;
+    const body = (await res.json()) as { token?: unknown; expiresAt?: unknown };
+    if (signal.aborted || typeof body.token !== "string" || typeof body.expiresAt !== "number") return undefined;
+    cached = { baseUrl, did: signer.did, token: body.token, expiresAt: body.expiresAt };
+    return body.token;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /**
@@ -72,13 +81,13 @@ export async function sessionToken(
   ) {
     return cached.token;
   }
-  // One mint at a time, so a burst of callers on launch shares a single round trip.
-  if (!inflight) {
-    inflight = mint(baseUrl, signer)
-      .catch(() => undefined)
-      .finally(() => {
-        inflight = null;
-      });
-  }
-  return inflight;
+  // Only callers for the same gateway and device can share a session mint.
+  const key = JSON.stringify([baseUrl, signer.did]);
+  const pending = inflight.get(key);
+  if (pending) return pending;
+  const next = mint(baseUrl, signer)
+    .catch(() => undefined)
+    .finally(() => { inflight.delete(key); });
+  inflight.set(key, next);
+  return next;
 }
