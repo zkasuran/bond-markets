@@ -1,4 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
+import type { RoomInvites } from "../rooms/invites.js";
 import type { Principal } from "../session.js";
 import { mountSync } from "../sync.js";
 import type { AlertEngine } from "./engine.js";
@@ -39,8 +40,12 @@ export async function alertRoutes(app: FastifyInstance, { engine }: { engine: Al
   app.get<{ Querystring: { since?: unknown } }>("/v1/alerts/inbox", async (req) => engine.inbox(device(req), cursor(req.query.since)));
 }
 
-export function attachAlertDelivery(app: FastifyInstance, engine: AlertEngine): void {
-  const hub = mountSync(app.server, { deviceJoined: (room, did) => engine.join(room, did), roomNodes: (room, since) => engine.roomNodes(room, since) });
+export function attachAlertDelivery(app: FastifyInstance, engine: AlertEngine, invites?: RoomInvites): void {
+  if (invites) engine.setRoomAccess((room, did) => invites.canSync(room, did));
+  const hub = mountSync(app.server, {
+    deviceJoined: (room, did) => engine.join(room, did),
+    roomNodes: (room, since) => engine.roomNodes(room, since),
+  }, invites);
   app.addHook("onReady", async () => { engine.start(); });
   app.addHook("preClose", async () => {
     for (const socket of hub.clients) socket.terminate();

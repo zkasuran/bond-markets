@@ -40,6 +40,9 @@ import { bondGatewayBaseUrl } from "../bridge/net";
 import { invalidateSession, sessionToken } from "../bridge/session";
 import { useWallet } from "../solana/store";
 import type { WalletBinding } from "../solana/binding";
+import { acceptInvite, createInvite, type IssuedInvite } from "../rooms/invite-api";
+import type { RoomInviteLink } from "../rooms/invite-links";
+import { mergeInviteRoster } from "../rooms/invite-roster";
 import { isWatchPayload, type WatchedToken, type WatchPayload } from "../model/watch";
 import { PERSONAL_WATCHLIST_KEY, readPersonalWatchlist, updatePersonalWatchlist } from "../market/personal-watchlist";
 
@@ -223,6 +226,8 @@ export interface BondState {
   init: () => Promise<void>;
   completeOnboarding: () => Promise<void>;
   createRoom: (title: string) => Promise<Room>;
+  inviteToRoom: (roomId: string, maxUses: number) => Promise<IssuedInvite>;
+  joinRoom: (link: RoomInviteLink) => Promise<Room>;
   postText: (
     roomId: string,
     parentId: string | null,
@@ -424,6 +429,36 @@ export const useBond = create<BondState>((set, get) => ({
     }));
     await storage.setItem(KEY_ROOMS, get().rooms);
     await storage.setItem(KEY_MEMBERS, get().members);
+    return room;
+  },
+
+  inviteToRoom: async (roomId, maxUses) => {
+    const { rooms, members, identity } = get();
+    const room = rooms.find((r) => r.id === roomId);
+    if (!room || !identity || !members[roomId]?.some((m) => m.did === identity.did && m.role === "owner")) {
+      throw new Error("Only the room owner can share an invite.");
+    }
+    return createInvite(defaultBondConfig(), room, maxUses);
+  },
+
+  joinRoom: async (link) => {
+    const { identity, storage } = get();
+    if (!identity || !storage) throw new Error("Wait for your device identity and try again.");
+    const { room, ownerDid } = await acceptInvite(defaultBondConfig(), link);
+    const self = selfMembership(identity);
+    const roster: Membership[] = [self, bondAgentMembership("bond")];
+    if (ownerDid !== self.did) {
+      self.role = "member";
+      roster.unshift({ did: ownerDid, displayName: "Room owner", kind: "human", role: "owner", joinedAt: room.createdAt });
+    }
+    set((s) => ({
+      rooms: s.rooms.some((r) => r.id === room.id) ? s.rooms : [room, ...s.rooms],
+      members: { ...s.members, [room.id]: s.members[room.id] ?? roster },
+    }));
+    // Persist membership before making the room visible at next launch. Repeat both writes
+    // on retry in case local storage failed after the server admitted this device.
+    await storage.setItem(KEY_MEMBERS, get().members);
+    await storage.setItem(KEY_ROOMS, get().rooms);
     return room;
   },
 
@@ -882,10 +917,9 @@ export const useBond = create<BondState>((set, get) => ({
 
   openRoomSync: async (roomId) => {
     if (!roomId) return false;
-    // Lazy-load the sync module so jest then the web export never pay for it unless a room is
-    // actually opened. The client is created only where a WebSocket exists, so the app stays
-    // local-first with sync off (jest has no WebSocket, so this returns early there).
-    const { isSyncAvailable, createSyncClient } = await import("../sync/client");
+    // Load on room open and register before returning so an immediate unmount can close it.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { isSyncAvailable, createSyncClient }: typeof import("../sync/client") = require("../sync/client");
     if (!isSyncAvailable() || syncClients.has(roomId)) return false;
     const cfg = defaultBondConfig();
     const client = createSyncClient({
@@ -897,6 +931,15 @@ export const useBond = create<BondState>((set, get) => ({
       sinceLamport: async () => {
         const storage = get().storage;
         return storage ? storage.maxLamport(roomId) : 0;
+      },
+      onMembers: async (frame) => {
+        const { members, identity, storage } = get();
+        const current = members[roomId];
+        if (!identity || !storage || !current) return;
+        const next = mergeInviteRoster(current, identity.did, frame);
+        if (current === next) return;
+        set({ members: { ...members, [roomId]: next } });
+        await storage.setItem(KEY_MEMBERS, get().members);
       },
       onRemoteNode: async (node) => {
         const storage = get().storage;

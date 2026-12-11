@@ -87,3 +87,30 @@ test("exclusive inbox cursors page simultaneous crossings without leaking anothe
   assert.deepEqual(await read(member, second.nextSince), { entries: [], nextSince: second.nextSince });
   assert.deepEqual(await read(late, 0), { entries: [], nextSince: 0 });
 });
+
+test("the invite roster governs alert creation, firing and inbox delivery once a room is shared", async (t) => {
+  const { app, engine, feed } = await setup(t);
+  const room = "01KABCDEF0123456789ABCDEFG";
+  const owner = await deviceSession(app), guest = await deviceSession(app), prior = await deviceSession(app);
+  const add = ({ headers }: typeof owner) => app.inject({ method: "POST", url: "/v1/alerts", headers, payload: { ...aboveJup, room } });
+  const inbox = async ({ headers }: typeof owner) => (await app.inject({ url: "/v1/alerts/inbox", headers })).json();
+
+  assert.equal((await add(prior)).statusCode, 201);
+  await engine.evaluate();
+  const issued = await app.inject({ method: "POST", url: `/v1/rooms/${room}/invites`, headers: owner.headers,
+    payload: { title: "Crew", createdAt: new Date(feed.now()).toISOString() } });
+  assert.equal(issued.statusCode, 201);
+  assert.equal((await add(prior)).statusCode, 403);
+  const accepted = await app.inject({ method: "POST", url: `/v1/invites/${issued.json().token}/accept`,
+    headers: guest.headers, payload: { roomId: room } });
+  assert.equal(accepted.statusCode, 200);
+  assert.equal((await add(guest)).statusCode, 201);
+
+  feed.advance(MINUTE);
+  await engine.evaluate();
+  feed.advance(MINUTE);
+  feed.prices[aboveJup.token] = feed.high;
+  await engine.evaluate();
+  assert.equal((await inbox(guest)).entries.length, 1);
+  assert.deepEqual((await inbox(prior)).entries, []);
+});

@@ -136,6 +136,8 @@ export interface SyncClientOptions {
   /** Hand one untrusted inbound node to the Storage port. The gate there decides its fate. A
    *  throw or rejection here is caught so one bad node never tears the socket down. */
   onRemoteNode: (node: BondNode) => void | Promise<void>;
+  /** A room-scoped member list sent by the relay after admission and on reconnect. */
+  onMembers?: (frame: Record<string, unknown>) => void | Promise<void>;
   /** Highest lamport already stored for the room, so hello only replays what is missing. */
   sinceLamport: () => number | Promise<number>;
   /** Watch edits can be concurrent with the watermark. Ask for retained watch nodes too. */
@@ -303,6 +305,10 @@ export class SyncClient {
     }
     if (!msg || typeof msg !== "object") return;
     const m = msg as Record<string, unknown>;
+    if (m.type === "members" && m.roomId === this.opts.roomId && this.opts.onMembers) {
+      if (!this.overInboundRate()) void Promise.resolve().then(() => this.opts.onMembers?.(m)).catch(() => {});
+      return;
+    }
     if (m.type !== "node") return; // hello replay then live fan-out both arrive as node frames
     if (!looksLikeBondNode(m.node, this.opts.roomId)) return;
     if (this.overInboundRate()) return; // flood: drop past the per-window ceiling
