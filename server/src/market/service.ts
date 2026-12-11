@@ -6,6 +6,7 @@ import { createMarketHistory, getMarketHistory } from "./history.js";
 import { mapSafety, SAFETY_HOLDER_LIMIT } from "./safety-data.js";
 import type { MarketSafety, MarketSafetyResponse } from "./safety.js";
 import { isSolanaMint, mapExactToken, mapPrices, mapSearch, mapToken, marketResponse } from "./shape.js";
+import { createMarketTradesReader } from "./trades.js";
 import { createWalletPnlReader } from "./wallet-pnl.js";
 import type {
   MarketPrice,
@@ -73,6 +74,7 @@ export function createMarketService(options: MarketServiceOptions = {}) {
     ...createDiscoverService({ client, now }),
     prices,
     ohlcv: history.ohlcv,
+    trades: createMarketTradesReader(client, now),
     priceAt: history.priceAt,
     fiat: createFiatReader(client, now),
     walletPnl: createWalletPnlReader(client, now),
