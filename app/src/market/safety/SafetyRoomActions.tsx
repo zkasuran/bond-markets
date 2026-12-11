@@ -4,10 +4,10 @@ import { useRouter } from "expo-router";
 import { Button } from "@/components/ui/Button";
 import { Txt } from "@/components/ui/Text";
 import { safetyCardSnapshot, type SafetyCardPayload } from "@/model/safety-card";
-import { addRoomScout, findRoomScout } from "@/rooms/scout";
 import { useBond } from "@/state/store";
 import { useTokens } from "@/theme";
 import type { MarketSafetyResponse } from "../contracts";
+import { addRoomScout, findRoomScout } from "./scout-draft";
 
 type Picker = { action: "share"; snapshot: SafetyCardPayload } | { action: "scout" };
 

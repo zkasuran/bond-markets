@@ -12,8 +12,8 @@ const verdictCopy = {
 
 const reasonTitles = new Map([
   ["honeypot", "Ability to sell"],
-  ["freeze_authority", "Who can lock accounts"],
-  ["mint_authority", "Who can create more tokens"],
+  ["freeze_authority", "Can accounts be locked?"],
+  ["mint_authority", "Can anyone create more tokens?"],
   ["top_holder", "Largest wallet's share"],
   ["top_ten_holders", "Top 10 wallets' share"],
   ["developer_holding", "Developer's share"],

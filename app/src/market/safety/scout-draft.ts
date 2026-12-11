@@ -1,6 +1,6 @@
-import { isSolanaAddress } from "../market/reference";
-import type { BondState } from "../state/store";
-import type { Membership } from "./roles";
+import type { Membership } from "@/rooms/roles";
+import type { BondState } from "@/state/store";
+import { isSolanaAddress } from "../reference";
 
 const SCOUT_HANDLE = "scout";
 const BOND_BRIDGE = "bond";

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { TextInput, View } from "react-native";
+import { Keyboard, TextInput, View } from "react-native";
 import { Button } from "@/components/ui/Button";
 import { Txt } from "@/components/ui/Text";
 import { isSolanaAddress } from "@/market/reference";
@@ -12,8 +12,12 @@ export function PasteTokenAddress({ onCheck }: { onCheck: (address: string) => v
 
   function check() {
     const address = text.trim();
-    if (isSolanaAddress(address)) onCheck(address);
-    else setInvalid(true);
+    if (!isSolanaAddress(address)) {
+      setInvalid(true);
+      return;
+    }
+    Keyboard.dismiss();
+    onCheck(address);
   }
 
   return (

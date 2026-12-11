@@ -24,7 +24,8 @@ export function SafetyCard({ payload }: { payload: SafetyCardPayload }) {
       <Txt variant="caption" muted>{stale ? "Cached check from" : "Checked at"} {new Date(snapshotAt).toLocaleString()}</Txt>
       <SafetyReasons reasons={expanded ? reasons : reasons.slice(0, 1)} />
       {reasons.length > 1 ? (
-        <Pressable accessibilityRole="button" accessibilityState={{ expanded }} hitSlop={6} onPress={() => setExpanded(!expanded)}>
+        <Pressable testID="safety-card-toggle-reasons" accessibilityRole="button" accessibilityState={{ expanded }}
+          hitSlop={6} onPress={() => setExpanded((open) => !open)}>
           <Txt variant="caption" color={c.brand}>{expanded ? "Show fewer checks" : "Show all checks"}</Txt>
         </Pressable>
       ) : null}

@@ -23,7 +23,7 @@ import { BondMark } from "@/components/motion/BondMark";
 import { PressableScale } from "@/components/motion/PressableScale";
 import { useAndroidKeyboardInset } from "@/hooks/use-keyboard-inset";
 import { RoomWatchlist } from "@/market/RoomWatchlist";
-import { scoutSafetyDraft } from "@/rooms/scout";
+import { scoutSafetyDraft } from "@/market/safety/scout-draft";
 import { useRoomSync } from "@/rooms/use-room-sync";
 
 const EMPTY: never[] = [];
