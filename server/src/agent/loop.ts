@@ -11,6 +11,9 @@ import { MAX_AGENT_STEPS } from "../limits.js";
 import { type AdapterEvent, errText } from "./events.js";
 import { buildTools } from "./tools.js";
 import { skillInstructions, skillTools, verifyClaims, type SkillClaim } from "./skills.js";
+import { getMarketService } from "../market/service.js";
+import { marketTools } from "./market-tools.js";
+import { SCOUT_HANDLE, SCOUT_SYSTEM_PROMPT } from "./scout.js";
 import { Connection } from "@solana/web3.js";
 
 const ANTHROPIC_DEFAULT_MODEL = "claude-3-5-sonnet-latest";
@@ -275,6 +278,19 @@ export async function* runAgentTurn(input: RunAgentTurnInput): AsyncGenerator<Ad
     yield { kind: "error", message: errText(err), retryable: false };
     yield { kind: "turn_end", runId: input.runId };
     yield { kind: "done" };
+    return;
+  }
+
+  if (input.agentHandle === SCOUT_HANDLE) {
+    yield* streamAgent({
+      model,
+      tools: marketTools(getMarketService()),
+      messages: input.messages,
+      system: [BOND_SYSTEM_PROMPT, SCOUT_SYSTEM_PROMPT, ...jobInstruction(input.job)].join(" "),
+      maxSteps: input.maxSteps,
+      signal: input.signal,
+      runId: input.runId,
+    });
     return;
   }
 
