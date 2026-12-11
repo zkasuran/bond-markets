@@ -14,7 +14,7 @@ export default function TokenScreen() {
   const mint = isSolanaAddress(address) ? address : null;
   const quote = useMarketToken(mint);
   const router = useRouter();
-  const { space } = useTokens();
+  const { c, space } = useTokens();
   return (
     <Screen padded>
       <View style={{ gap: space[3] }}>
@@ -22,6 +22,7 @@ export default function TokenScreen() {
         <Txt variant="label" muted>Solana token</Txt>
         <Txt variant="title">{quote.data?.token.name || quote.data?.token.symbol || "Token details"}</Txt>
         <Txt variant="mono" selectable>{mint || "Check the mint and try again."}</Txt>
+        {mint && quote.isPending ? <View accessibilityLabel="Loading token" style={{ width: "60%", height: 24, borderRadius: 4, backgroundColor: c.surfaceSunken }} /> : null}
         {quote.data ? <>
           <Txt variant="heading" style={{ fontVariant: ["tabular-nums"] }}>{formatPriceUsd(quote.data.token.priceUsd)}</Txt>
           <Txt variant="caption" muted>{`Quote at ${quote.data.asOf}`}</Txt>

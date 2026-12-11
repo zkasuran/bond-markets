@@ -107,15 +107,10 @@ export default function RoomScreen() {
     [nodes, walletAddress],
   );
 
-  const send = (body: string, mentions: string[], tokenCard?: TokenCardSnapshot) => {
+  const send = async (body: string, mentions: string[], tokenCard?: TokenCardSnapshot) => {
     const parentId = replyTo?.id ?? null;
-    if (tokenCard) {
-      return useBond.getState().postText(rid, parentId, body, mentions, tokenCard).then(() => {
-        setReplyTo((current) => current?.id === parentId ? null : current);
-      });
-    }
-    setReplyTo(null);
-    void useBond.getState().postText(rid, parentId, body, mentions);
+    await useBond.getState().postText(rid, parentId, body, mentions, { tokenCard, waitForReplies: false });
+    setReplyTo((current) => current?.id === parentId ? null : current);
   };
 
   const sendPayment = async (toAddress: string, uiAmount: string, memo?: string) => {

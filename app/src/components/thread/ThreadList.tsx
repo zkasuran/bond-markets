@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactElement } from "react";
 import { AppState, FlatList, type FlatListInstance, type FlatListProps } from "react-native";
-import Animated from "react-native-reanimated";
+import Animated, { useReducedMotion } from "react-native-reanimated";
 import { useIsFocused } from "expo-router";
 import { normalizePriceAddresses } from "@/market/client";
 import { useVisibleMarketPrices } from "@/market/hooks";
@@ -23,6 +23,7 @@ export function ThreadList({ rows, initialIds, streaming, onReply, onToggleColla
 }) {
   const { space } = useTokens();
   const list = useRef<FlatListInstance>(null);
+  const reducedMotion = useReducedMotion();
   const lastScrolled = useRef<string | undefined>(undefined);
   const [visible, setVisible] = useState<string[]>([]);
   const focused = useIsFocused();
@@ -55,7 +56,7 @@ export function ThreadList({ rows, initialIds, streaming, onReply, onToggleColla
       onContentSizeChange={() => {
         // A quote or chart arriving must not pull someone away from the card they are reading.
         const last = rows.at(-1)?.node.id;
-        if (last && last !== lastScrolled.current) list.current?.scrollToEnd({ animated: true });
+        if (last && (last !== lastScrolled.current || streaming[last])) list.current?.scrollToEnd({ animated: !reducedMotion });
         lastScrolled.current = last;
       }}
       renderItem={({ item: row }) => (

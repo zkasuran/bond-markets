@@ -72,7 +72,7 @@ export function TokenCardOffer({ offer, sending, error }: {
       </View>
       {snapshot ? (
         <>
-          <Txt variant="mono" numberOfLines={2}>
+          <Txt variant="mono" numberOfLines={2} style={{ fontVariant: ["tabular-nums"] }}>
             {`${snapshot.symbol} · ${formatPriceUsd(snapshot.snapshotPriceUsd)} · ${shortMiddle(snapshot.address)}`}
           </Txt>
           <PoweredByCoingecko />

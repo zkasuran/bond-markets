@@ -37,8 +37,8 @@ function marketOptions<T>(session: MarketSession, key: readonly unknown[], stale
   });
 }
 
-function useMarketQuery<T>(key: readonly unknown[], staleTime: number, load: MarketLoad<T>, enabled = true) {
-  return useQuery(marketOptions(useMarketSession(), key, staleTime, load, enabled));
+function useMarketQuery<T>(key: readonly unknown[], staleTime: number, load: MarketLoad<T>, enabled = true, poll = false) {
+  return useQuery({ ...marketOptions(useMarketSession(), key, staleTime, load, enabled), refetchInterval: poll ? staleTime : false });
 }
 
 function priceOptions(session: MarketSession, sorted: string[]) {
@@ -79,9 +79,9 @@ export function useVisibleMarketPrices(addresses: readonly string[]) {
   return quotes;
 }
 
-export function useMarketToken(address?: string | null) {
+export function useMarketToken(address?: string | null, poll = false) {
   const mint = address ?? "";
-  return useMarketQuery(["token", mint], TOKEN_FRESH_MS, (client, signal) => client.token(mint, signal), isSolanaAddress(mint));
+  return useMarketQuery(["token", mint], TOKEN_FRESH_MS, (client, signal) => client.token(mint, signal), isSolanaAddress(mint), poll);
 }
 
 export function useMarketOhlcv(address: string | null, timeframe: MarketChartTimeframe, limit = MARKET_SPARK_POINTS) {
@@ -97,9 +97,9 @@ export function useMarketPriceAt(address: string | null, timestamp: number | str
     (client, signal) => client.priceAt(mint, timestamp, signal), seconds !== null && isSolanaAddress(mint));
 }
 
-export function useMarketSafety(address?: string | null) {
+export function useMarketSafety(address?: string | null, poll = false) {
   const mint = address ?? "";
-  return useMarketQuery(["safety", mint], SAFETY_FRESH_MS, (client, signal) => client.safety(mint, signal), isSolanaAddress(mint));
+  return useMarketQuery(["safety", mint], SAFETY_FRESH_MS, (client, signal) => client.safety(mint, signal), isSolanaAddress(mint), poll);
 }
 
 export function useMarketSearch(query: string) {

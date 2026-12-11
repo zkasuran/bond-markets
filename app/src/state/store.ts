@@ -224,7 +224,7 @@ export interface BondState {
     parentId: string | null,
     body: string,
     mentions?: string[],
-    tokenCard?: TokenCardSnapshot,
+    options?: { tokenCard?: TokenCardSnapshot; waitForReplies?: boolean },
   ) => Promise<BondNode>;
   connectBridge: (
     kind: AdapterKind,
@@ -419,7 +419,7 @@ export const useBond = create<BondState>((set, get) => ({
     return room;
   },
 
-  postText: async (roomId, parentId, body, mentions, tokenCard) => {
+  postText: async (roomId, parentId, body, mentions, { tokenCard, waitForReplies = true } = {}) => {
     const { identity, secretKey, storage } = get();
     if (!identity || !secretKey || !storage) throw new Error("Bond is not ready");
     const roomNodes = get().nodes[roomId] ?? [];
@@ -438,7 +438,11 @@ export const useBond = create<BondState>((set, get) => ({
     set((s) => ({ nodes: { ...s.nodes, [roomId]: [...(s.nodes[roomId] ?? []), node] } }));
     broadcastNode(roomId, node);
     const agents = agentMentions(node, roomMembers);
-    await Promise.all(agents.map((a) => get().runAgentTurn(roomId, node.id, a)));
+    const replies = agents.map((a) => get().runAgentTurn(roomId, node.id, a));
+    // A composer acknowledges a post once it is stored. A later agent failure must
+    // not leave that same message sitting in the draft for a second send.
+    if (waitForReplies) await Promise.all(replies);
+    else void Promise.allSettled(replies);
     return node;
   },
 

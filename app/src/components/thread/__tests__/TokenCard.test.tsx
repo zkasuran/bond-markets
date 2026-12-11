@@ -4,7 +4,7 @@ import { FlatList, StyleSheet, Text, TextInput } from "react-native";
 import { Polyline } from "react-native-svg";
 import RoomScreen from "@/app/room/[roomId]/index";
 import { generateKeypair, publicKeyToSolanaAddress } from "@/identity/keys";
-import { verifyNode } from "@/identity/sign";
+import { signNode, verifyNode } from "@/identity/sign";
 import * as market from "@/market/client";
 import { readMarketPrices, readMarketSafety, readMarketSearch, readMarketToken } from "@/market/contracts";
 import { isType } from "@/model/messages";
@@ -107,19 +107,39 @@ afterEach(async () => {
 it.each(["light", "dark"])("renders the signed baseline and live market data in %s mode", async (scheme) => {
   mockScheme = scheme;
   fakeMarket();
-  await openRoom([card(snapshot.address)]);
+  const device = useBond.getState();
+  const signed = { ...card(snapshot.address), author: device.identity! };
+  signed.sig = signNode(signed, device.secretKey!);
+  await openRoom([signed]);
   await showRows([0]);
   await until(() => tree.root.findAllByType(Polyline).length > 0);
   const out = tree.root.findAllByType(Text).map((n) => n.props.children);
   for (const value of ["$0.00001235", "Posted price $0.00001000", "Since posted +23.45%", "24h -4.67%",
     "Liquidity", "FDV", "24h volume", "$3.11M", "$1.31B", "$2.60M", "Top pool: JUP / SOL · meteora", "Safety: caution",
-    "2026-12-11 12:30:00 UTC", token.attribution.text, "Unsigned", "AGENT"]) expect(out).toContain(value);
+    "2026-12-11 12:30:00 UTC", token.attribution.text, "Verified"]) expect(out).toContain(value);
   const textColor = (s: string) => StyleSheet.flatten(tree.root.findAllByType(Text).find((n) => n.props.children === s)!.props.style).color;
   expect(textColor("Since posted +23.45%")).toBe(scheme === "light" ? "#078A5C" : "#3BF0A6");
   expect(textColor("24h -4.67%")).toBe(scheme === "light" ? "#E0294A" : "#FF5C7A");
   expect(tree.root.findByType(Polyline).props.points.split(" ")).toHaveLength(token.token.spark.length);
   await act(async () => tree.root.findAllByProps({ testID: "open-token-card" })[0].props.onPress());
   expect(mockPush).toHaveBeenCalledWith({ pathname: "/token/[address]", params: { address: snapshot.address } });
+});
+
+it("shows the posted quote offline and computes the move when a live price returns", async () => {
+  const fake = fakeMarket();
+  fake.prices.mockResolvedValueOnce({ ...prices, prices: [] });
+  fake.safety.mockResolvedValue({ ...safety, address: snapshot.address, verdict: "unknown" });
+  fake.token.mockResolvedValue({ ...token, token: { ...token.token, spark: [], topPool: null } });
+  await openRoom([card(snapshot.address)]);
+  await showRows([0]);
+  const labels = () => tree.root.findAllByType(Text).map((n) => n.props.children);
+  await until(() => labels().includes("Price history unavailable"));
+  expect(labels()).toEqual(expect.arrayContaining(["Posted price $0.00001000", "Since posted N/A", "Top pool: N/A", "Refresh market data", "Unsigned", "AGENT"]));
+  expect(labels()).not.toContain("Safety: ok");
+  fake.prices.mockResolvedValueOnce({ ...prices, prices: [{ ...prices.prices[1], priceUsd: "0.00000900" }] });
+  await act(async () => tree.root.findAllByType(Text).find((n) => n.props.children === "Refresh market data")!.props.onPress());
+  await until(() => labels().includes("Since posted -10.00%"));
+  expect(labels()).toContain("Posted price $0.00001000");
 });
 
 it("prices 20 visible cards in one request and changes the batch when the viewport moves", async () => {
@@ -167,4 +187,23 @@ it("keeps a draft when its send-time quote is stale and still lets the user send
   await act(async () => textOnly.props.onPress());
   await act(async () => { await sendButton().props.onPress(); });
   expect(await useBond.getState().storage!.nodesForRoom(mockRoom)).toMatchObject([{ type: "text", payload: { body } }]);
+});
+
+it("keeps the reply parent and agent mention when the message carries a card", async () => {
+  fakeMarket();
+  const parent = await useBond.getState().postText(mockRoom, null, "Which mint?");
+  const scout = { did: "did:bond:scout", kind: "agent", role: "agent", handle: "scout", displayName: "Scout", joinedAt: snapshot.snapshotAt } as const;
+  const runAgentTurn = jest.fn().mockRejectedValue(new Error("Agent offline"));
+  useBond.setState({ members: { [mockRoom]: [scout] }, runAgentTurn });
+  await openRoom([parent]);
+  await act(async () => tree.root.findAllByProps({ accessibilityLabel: "Reply to Mira" })[0].props.onPress());
+  await act(async () => tree.root.findByType(TextInput).props.onChangeText(`@scout check ${snapshot.address}`));
+  await until(() => !sendButton().props.disabled);
+  await act(async () => { await sendButton().props.onPress(); });
+  const log = await useBond.getState().storage!.nodesForRoom(mockRoom);
+  expect(log).toHaveLength(2);
+  expect(log[1]).toMatchObject({ type: "token_card", parentId: parent.id, payload: { mentions: [scout.did] } });
+  expect(verifyNode(log[1])).toBe("verified");
+  expect(runAgentTurn).toHaveBeenCalledWith(mockRoom, log[1].id, scout);
+  expect(tree.root.findByType(TextInput).props.value).toBe("");
 });

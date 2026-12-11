@@ -7,6 +7,7 @@ import { useMarketSafety, useMarketToken, type VisibleMarketQuote } from "@/mark
 import { PoweredByCoingecko } from "@/market/PoweredByCoingecko";
 import type { TokenCardPayload } from "@/model/token-card";
 import { useTokens } from "@/theme";
+import { MAX_BODY_CHARS } from "./markdown";
 import { shortMiddle } from "./receipt";
 
 const figures = { fontVariant: ["tabular-nums" as const] };
@@ -59,8 +60,8 @@ export function TokenCard({ payload, quote }: { payload: TokenCardPayload; quote
   const router = useRouter();
   // Buffered list rows still display their receipt but only visible mints fetch detail.
   const address = quote ? payload.address : null;
-  const details = useMarketToken(address);
-  const safety = useMarketSafety(address);
+  const details = useMarketToken(address, !!quote);
+  const safety = useMarketSafety(address, !!quote);
   const token = details.data?.token;
   const price = quote?.price;
   const pool = token?.topPool;
@@ -75,7 +76,7 @@ export function TokenCard({ payload, quote }: { payload: TokenCardPayload; quote
   ];
   return (
     <View style={{ gap: space[1] }}>
-      {payload.body ? <Txt variant="body">{payload.body}</Txt> : null}
+      {payload.body ? <Txt variant="body">{payload.body.length > MAX_BODY_CHARS ? `${payload.body.slice(0, MAX_BODY_CHARS)}…` : payload.body}</Txt> : null}
       <View style={{ backgroundColor: c.surface, borderWidth: 1, borderColor: c.border, borderRadius: radius.lg, padding: space[3], gap: space[2] }}>
         <Pressable
           accessibilityRole="link"
