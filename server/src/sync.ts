@@ -353,7 +353,8 @@ export function mountSync(server: Server, hooks?: SyncHooks): WebSocketServer {
           const nodes = new Map(roomStore(room));
           for (const node of hooks?.roomNodes(room, since) ?? []) nodes.set(node.id, node);
           const toReplay = [...nodes.values()]
-            .filter((n) => n.lamport > since)
+            // Another device can append a watch edit at the same clock as the returning device.
+            .filter((n) => n.lamport > since || (m.replayWatch === true && n.type === "watch"))
             .sort((a, b) => a.lamport - b.lamport);
           // Backpressure-aware replay. One tiny hello cannot force the server to
           // buffer the whole room: replaySince caps outbound buffering and drops

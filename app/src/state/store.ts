@@ -911,6 +911,7 @@ export const useBond = create<BondState>((set, get) => ({
     });
     syncClients.set(roomId, client);
     client.start();
+    return true;
   },
 
   closeRoomSync: (roomId) => {
