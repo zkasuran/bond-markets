@@ -1,15 +1,16 @@
 import { clusterApiUrl } from '@solana/web3.js'
-import { SolanaCluster } from '@wallet-ui/react-native-web3js'
+import type { SolanaCluster } from '@wallet-ui/react-native-web3js'
 import { APP_IDENTITY } from './app-identity'
+import { DEVNET_RPC, MWA_CHAIN } from '@/solana/config'
 
 export class AppConfig {
   static name = APP_IDENTITY.name
   static uri = APP_IDENTITY.uri
   static networks: SolanaCluster[] = [
     {
-      id: 'solana:devnet',
+      id: MWA_CHAIN,
       label: 'Devnet',
-      url: clusterApiUrl('devnet'),
+      url: DEVNET_RPC,
     },
     {
       id: 'solana:testnet',
