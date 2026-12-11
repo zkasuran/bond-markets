@@ -5,6 +5,7 @@ import { create } from "zustand";
 import { ulid } from "ulidx";
 import type { BondNode, Identity } from "../model/node";
 import type { PayloadMap } from "../model/messages";
+import { isSafetyCardPayload, type SafetyCardPayload } from "../model/safety-card";
 import { isTokenCardPayload, type TokenCardSnapshot } from "../model/token-card";
 import type {
   AdapterKind,
@@ -236,6 +237,7 @@ export interface BondState {
     mentions?: string[],
     options?: { tokenCard?: TokenCardSnapshot; waitForReplies?: boolean; connectRoom?: boolean },
   ) => Promise<BondNode>;
+  postSafetyCard: (roomId: string, snapshot: SafetyCardPayload) => Promise<BondNode<SafetyCardPayload>>;
   connectBridge: (
     kind: AdapterKind,
     config: GatewayConfig,
@@ -490,6 +492,22 @@ export const useBond = create<BondState>((set, get) => ({
     // not leave that same message sitting in the draft for a second send.
     if (waitForReplies) await Promise.all(replies);
     else void Promise.allSettled(replies);
+    return node;
+  },
+
+  postSafetyCard: async (roomId, snapshot) => {
+    const { identity, secretKey, storage, rooms, nodes } = get();
+    if (identity?.kind !== "human" || !secretKey || !storage) throw new Error("Wait for Bond to finish loading and try again.");
+    if (!rooms.some(({ id }) => id === roomId)) throw new Error("That room is no longer on this device. Pick another room.");
+    if (!isSafetyCardPayload(snapshot)) throw new Error("Refresh the safety check and try again.");
+    const node = createSignedNode({
+      roomId, parentId: null, author: identity, type: "safety_card", payload: snapshot,
+      lamport: nextLamport(maxLamport(nodes[roomId] ?? [])),
+    }, secretKey);
+    await storage.append(node);
+    set((s) => ({ nodes: { ...s.nodes, [roomId]: [...(s.nodes[roomId] ?? []), node] } }));
+    await get().openRoomSync(roomId).catch(() => undefined);
+    broadcastNode(roomId, node);
     return node;
   },
 
