@@ -8,9 +8,10 @@ import { useMarketToken } from "@/market/hooks";
 import { PoweredByCoingecko } from "@/market/PoweredByCoingecko";
 import { isSolanaAddress } from "@/market/reference";
 import { useTokens } from "@/theme";
+import { TokenAlertButton } from "@/alerts/AlertSheet";
 
 export default function TokenScreen() {
-  const { address } = useLocalSearchParams<{ address: string }>();
+  const { address, room } = useLocalSearchParams<{ address: string; room?: string }>();
   const mint = isSolanaAddress(address) ? address : null;
   const quote = useMarketToken(mint);
   const router = useRouter();
@@ -29,6 +30,7 @@ export default function TokenScreen() {
           <PoweredByCoingecko />
         </> : null}
         {quote.error ? <Button title="Retry token lookup" onPress={() => void quote.refetch()} /> : null}
+        {mint ? <TokenAlertButton address={mint} roomId={room} name={quote.data?.token.symbol ?? undefined} /> : null}
       </View>
     </Screen>
   );

@@ -25,6 +25,7 @@ import { Txt } from "@/components/ui/Text";
 import { TypingDots } from "@/components/motion/Ambient";
 import { parseMarkdownLite } from "./markdown";
 import { TokenCard } from "./TokenCard";
+import { AlertReceiptCard } from "@/alerts/AlertReceiptCard";
 import {
   paymentView,
   toolCallView,
@@ -126,7 +127,9 @@ export const MessageNode = memo(function MessageNode({
         </View>
 
         {isType(node, "token_card") ? (
-          <TokenCard payload={node.payload} quote={tokenQuote} />
+          <TokenCard payload={node.payload} quote={tokenQuote} roomId={node.roomId} />
+        ) : isAgent && verify === "verified" && isType(node, "alert") ? (
+          <AlertReceiptCard payload={node.payload} roomId={node.roomId} />
         ) : isPayment ? (
           <PaymentReceipt node={node} />
         ) : isTool ? (

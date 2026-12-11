@@ -7,6 +7,8 @@ import { useMarketSafety, useMarketToken, type VisibleMarketQuote } from "@/mark
 import { PoweredByCoingecko } from "@/market/PoweredByCoingecko";
 import type { TokenCardPayload } from "@/model/token-card";
 import { useTokens } from "@/theme";
+import { TokenAlertButton } from "@/alerts/AlertSheet";
+import { alertTokenRoute } from "@/alerts/links";
 import { MAX_BODY_CHARS } from "./markdown";
 import { shortMiddle } from "./receipt";
 
@@ -55,7 +57,7 @@ function quoteTime(iso: string) {
   return iso.slice(0, 19).replace("T", " ") + " UTC";
 }
 
-export function TokenCard({ payload, quote }: { payload: TokenCardPayload; quote?: VisibleMarketQuote }) {
+export function TokenCard({ payload, quote, roomId }: { payload: TokenCardPayload; quote?: VisibleMarketQuote; roomId: string }) {
   const { c, space, radius } = useTokens();
   const router = useRouter();
   // Buffered list rows still display their receipt but only visible mints fetch detail.
@@ -82,7 +84,7 @@ export function TokenCard({ payload, quote }: { payload: TokenCardPayload; quote
           accessibilityRole="link"
           accessibilityHint="Open token details"
           testID="open-token-card"
-          onPress={() => router.push({ pathname: "/token/[address]", params: { address: payload.address } })}
+          onPress={() => router.push(alertTokenRoute(payload.address, roomId))}
           style={({ pressed }) => ({ gap: space[2], opacity: pressed ? 0.8 : 1 })}
         >
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[2], alignItems: "center" }}>
@@ -130,6 +132,7 @@ export function TokenCard({ payload, quote }: { payload: TokenCardPayload; quote
           }}>Refresh market data</Txt>
         ) : null}
         <PoweredByCoingecko />
+        <TokenAlertButton address={payload.address} roomId={roomId} name={payload.symbol} />
       </View>
     </View>
   );

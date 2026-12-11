@@ -71,6 +71,8 @@
       "expo-secure-store",
       "expo-sqlite",
       "expo-background-task",
+      "expo-task-manager",
+      ["expo-notifications", { "enableRemoteNotifications": false }],
       "expo-sharing",
       "expo-localization",
       "./plugins/withSolanaWalletQueries",
