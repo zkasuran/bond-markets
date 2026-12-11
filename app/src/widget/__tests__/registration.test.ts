@@ -42,7 +42,7 @@ it("registers a cold worker and redraws the launcher's own list after a committe
   setFetchImpl(noNetwork);
 
   const previous = useBond.getState();
-  const { observeWatchlistWidgets } = await import("../register.android");
+  const { observeWatchlistWidgets } = jest.requireActual<typeof import("../register.android")>("../register.android");
   expect(launcher.registerWidgetTaskHandler).toHaveBeenCalledTimes(1);
   const [[handler]] = jest.mocked(launcher.registerWidgetTaskHandler).mock.calls;
   const renderWidget = jest.fn<void, [launcher.WidgetRepresentation]>();
