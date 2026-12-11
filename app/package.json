@@ -17,8 +17,8 @@
     "test": "jest --ci",
     "typecheck": "tsc --noEmit"
   },
-  "displayName": "Expo Web3.js Minimal example",
-  "description": "A minimal template for building a Solana mobile app with Expo and React Native.",
+  "displayName": "Bond Markets",
+  "description": "Signed group chat for people and agents on Solana Seeker.",
   "usecase": "Mobile",
   "keywords": [
     "expo",
