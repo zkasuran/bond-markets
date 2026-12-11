@@ -90,6 +90,10 @@ export function useMarketOhlcv(address: string | null, timeframe: MarketChartTim
     (client, signal) => client.ohlcv(mint, timeframe, limit, signal), isSolanaAddress(mint));
 }
 
+export function useMarketTrades(address: string) {
+  return useMarketQuery(["trades", address], PRICE_FRESH_MS, (client, signal) => client.trades(address, signal), isSolanaAddress(address));
+}
+
 export function useMarketPriceAt(address: string | null, timestamp: number | string) {
   const mint = address ?? "";
   const seconds = marketUnixSeconds(timestamp);

@@ -2,6 +2,7 @@ import prices from "../../../../server/test/contracts/market-prices.json";
 import token from "../../../../server/test/contracts/market-token.json";
 import search from "../../../../server/test/contracts/market-search.json";
 import ohlcv from "../../../../server/test/contracts/market-ohlcv.json";
+import trades from "../../../../server/test/contracts/market-trades.json";
 import priceAt from "../../../../server/test/contracts/market-price-at.json";
 import safety from "../../../../server/test/contracts/market-safety.json";
 import trending from "../../../../server/test/contracts/market-trending.json";
@@ -48,6 +49,7 @@ it("requests every market route with a shared device session and preserves every
     [`market/prices?addresses=${priceMints.join(",")}`]: prices,
     [`market/token/${mint}`]: token,
     [`market/token/${mint}/ohlcv?tf=1h&limit=3`]: ohlcv,
+    [`market/token/${mint}/trades`]: trades,
     [`market/price-at?address=${mint}&ts=${quoteTime}`]: priceAt,
     "market/search?q=JUP": search,
     [`market/token/${otherMint}/safety`]: safety,
@@ -64,7 +66,7 @@ it("requests every market route with a shared device session and preserves every
   });
   const received = await Promise.all([
     client.prices([mint, ...[...priceMints].reverse()]), client.token(mint),
-    client.ohlcv(mint, "1h", 3), client.priceAt(mint, new Date(quoteTime * 1_000).toISOString()), client.search(" $JUP "),
+    client.ohlcv(mint, "1h", 3), client.trades(mint), client.priceAt(mint, new Date(quoteTime * 1_000).toISOString()), client.search(" $JUP "),
     client.safety(otherMint), client.trending(), client.newPools(), client.screen("big_volume"), client.stocks(),
   ]);
   expect(received).toStrictEqual(Object.values(responses));
@@ -78,6 +80,13 @@ it("rejects a history response outside the requested candle or chart window", as
   await expect(client.priceAt(mint, quoteTime + 60)).rejects.toMatchObject({ code: "bad_response" });
   await expect(client.ohlcv(mint, "15m", 3)).rejects.toMatchObject({ code: "bad_response" });
   await expect(client.ohlcv(mint, "1h", 2)).rejects.toMatchObject({ code: "bad_response" });
+});
+
+it("rejects another mint's trades and repeated trade IDs", async () => {
+  const wrong = fakeGateway(() => Response.json(trades));
+  await expect(wrong.client.trades(otherMint)).rejects.toMatchObject({ code: "bad_response" });
+  const duplicate = fakeGateway(() => Response.json({ ...trades, trades: [trades.trades[0], trades.trades[0]] }));
+  await expect(duplicate.client.trades(mint)).rejects.toMatchObject({ code: "bad_response" });
 });
 
 it("resolves a pool by its address without accepting an unrelated search result", async () => {

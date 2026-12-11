@@ -18,6 +18,7 @@ import {
   readMarketSearch,
   readMarketStocks,
   readMarketToken,
+  readMarketTrades,
   type MarketChartTimeframe,
   type MarketScreenPreset,
 } from "./contracts";
@@ -211,6 +212,13 @@ export function createMarketClient({ signer, baseUrl = bondGatewayBaseUrl() }: M
       if (result.address !== address || result.tf !== timeframe || result.candles.length > limit) {
         throw new MarketClientError("bad_response");
       }
+      return result;
+    },
+
+    async trades(address: string, signal?: AbortSignal) {
+      const result = await get(`token/${checkedAddress(address)}/trades`, readMarketTrades, signal);
+      const ids = new Set(result.trades.map((trade) => trade.id));
+      if (result.address !== address || ids.size !== result.trades.length) throw new MarketClientError("bad_response");
       return result;
     },
 
