@@ -5,6 +5,7 @@ import { create } from "zustand";
 import { ulid } from "ulidx";
 import type { BondNode, Identity } from "../model/node";
 import type { PayloadMap } from "../model/messages";
+import { isTokenCardPayload, type TokenCardSnapshot } from "../model/token-card";
 import type {
   AdapterKind,
   GatewayAdapter,
@@ -223,6 +224,7 @@ export interface BondState {
     parentId: string | null,
     body: string,
     mentions?: string[],
+    tokenCard?: TokenCardSnapshot,
   ) => Promise<BondNode>;
   connectBridge: (
     kind: AdapterKind,
@@ -417,7 +419,7 @@ export const useBond = create<BondState>((set, get) => ({
     return room;
   },
 
-  postText: async (roomId, parentId, body, mentions) => {
+  postText: async (roomId, parentId, body, mentions, tokenCard) => {
     const { identity, secretKey, storage } = get();
     if (!identity || !secretKey || !storage) throw new Error("Bond is not ready");
     const roomNodes = get().nodes[roomId] ?? [];
@@ -426,17 +428,12 @@ export const useBond = create<BondState>((set, get) => ({
     // device sees who was addressed, and only those agents reply.
     const roomMembers = get().members[roomId] ?? [];
     const merged = [...new Set([...(mentions ?? []), ...typedMentions(body, roomMembers)])];
-    const node = createSignedNode(
-      {
-        roomId,
-        parentId,
-        author: identity,
-        type: "text",
-        payload: { body, mentions: merged.length ? merged : mentions },
-        lamport,
-      },
-      secretKey,
-    );
+    const base = { roomId, parentId, author: identity, lamport };
+    const text = { body, mentions: merged.length ? merged : mentions };
+    if (tokenCard && !isTokenCardPayload(tokenCard)) throw new Error("Refresh the token quote and try again.");
+    const node = tokenCard
+      ? createSignedNode({ ...base, type: "token_card", payload: { ...tokenCard, ...text } }, secretKey)
+      : createSignedNode({ ...base, type: "text", payload: text }, secretKey);
     await storage.append(node);
     set((s) => ({ nodes: { ...s.nodes, [roomId]: [...(s.nodes[roomId] ?? []), node] } }));
     broadcastNode(roomId, node);
