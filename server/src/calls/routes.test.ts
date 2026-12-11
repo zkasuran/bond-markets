@@ -4,9 +4,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { Keypair } from "@solana/web3.js";
+import { randomBytes } from "node:crypto";
 import { callsHarness, captureCallContracts, vector } from "../../test/helpers/call-contracts.js";
 import { signedAnchor } from "../../test/helpers/fake-call-rpc.js";
 import { MarketError } from "../market/client.js";
+import { loadSeekerSigner } from "../seeker/attestation.js";
 import type { CallPayload } from "./spec.js";
 
 function tempDir(t: TestContext) {
@@ -145,4 +147,34 @@ test("reject malformed submissions and missing or repeated room queries without 
   assert.equal((await post({ ...input, call: { ...vector.payload, room: "a".repeat(8192) } })).statusCode, 413);
   assert.equal(rpc.reads.length, 0);
   assert.equal(fake.calls.length, 0);
+});
+
+test("only the server's Seeker attestation for the signed device and wallet can attach a leaderboard identity", async (t) => {
+  const dir = tempDir(t);
+  const secret = randomBytes(32).toString("base64url");
+  const previous = process.env.SERVER_SIGNING_SECRET;
+  process.env.SERVER_SIGNING_SECRET = secret;
+  t.after(() => { if (previous === undefined) delete process.env.SERVER_SIGNING_SECRET; else process.env.SERVER_SIGNING_SECRET = previous; });
+  const { app, rpc, post } = await callsHarness(dir);
+  t.after(() => app.close());
+  const payer = Keypair.generate();
+  const call = { ...vector.payload, caller: payer.publicKey.toBase58() };
+  const anchor = signedAnchor(call, payer);
+  rpc.records.set(anchor.signature, { ...anchor, blockTime });
+  const input = { call, signature: anchor.signature, cluster: "devnet" };
+  const signer = loadSeekerSigner(dir, secret);
+  const sgt = Keypair.generate().publicKey.toBase58();
+  const proof = signer.attest(call.did, call.caller, sgt, call.entryAt);
+  for (const attestation of [
+    { ...proof, sgtMint: call.token }, { ...proof, publicKey: call.caller },
+    signer.attest(call.did, sgt, sgt, call.entryAt), signer.attest(vector.payload.did + "x", call.caller, sgt, call.entryAt),
+    loadSeekerSigner(dir, randomBytes(32).toString("base64url")).attest(call.did, call.caller, sgt, call.entryAt),
+  ]) assert.equal((await post({ ...input, attestation })).json().error, "invalid_attestation");
+  assert.equal(rpc.reads.length, 0);
+  assert.equal((await post(input)).json().sgtMint, null);
+  assert.equal((await post({ ...input, attestation: proof })).json().sgtMint, sgt);
+  assert.equal((await post(input)).json().sgtMint, sgt, "a replay cannot remove the badge");
+  const rows = (await app.inject(`/v1/calls/leaderboard${roomQuery}`)).json().leaderboard;
+  assert.equal(rows.length, 1);
+  assert.deepEqual([rows[0].caller, rows[0].wallet, rows[0].did, rows[0].calls], [sgt, call.caller, call.did, 1]);
 });

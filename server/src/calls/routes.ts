@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { MarketError } from "../market/client.js";
@@ -7,7 +8,8 @@ import { MARKET_ATTRIBUTION } from "../market/types.js";
 import { verifyAnchor } from "./anchor.js";
 import { CallError } from "./errors.js";
 import { callReturn, maturity, percent, rankCallers } from "./score.js";
-import { callHash, callSchema, clusterSchema, roomId, signatureSchema, type CallPayload } from "./spec.js";
+import { seekerVerifier } from "./seeker.js";
+import { callHash, callSchema, clusterSchema, roomId, signatureSchema } from "./spec.js";
 import { CallStore, type StoredCall } from "./store.js";
 
 const MAX_PENDING_ANCHORS = 16;
@@ -22,7 +24,6 @@ interface CallsOptions {
   now?: () => number;
   market?: Pick<MarketService, "priceAt" | "prices">;
   send?: typeof fetch;
-  attestedMint?: (attestation: unknown, call: CallPayload) => string;
 }
 
 function receipt(row: StoredCall) {
@@ -37,7 +38,9 @@ function requestedRoom(query: unknown): string {
 }
 
 export async function callsRoutes(app: FastifyInstance, options: CallsOptions): Promise<void> {
-  const store = new CallStore(options.dataDir ?? (process.env.DATA_DIR || "data"));
+  const dataDir = options.dataDir ?? (process.env.DATA_DIR || fileURLToPath(new URL("../../data/", import.meta.url)));
+  const store = new CallStore(dataDir);
+  const attestedMint = seekerVerifier(dataDir);
   const market = options.market ?? getMarketService();
   const now = options.now ?? Date.now;
   const rpcUrls = {
@@ -100,19 +103,16 @@ export async function callsRoutes(app: FastifyInstance, options: CallsOptions): 
   app.setErrorHandler((err, _request, reply) => {
     if (err instanceof CallError) return reply.code(err.statusCode).send({ error: err.code, message: err.message });
     if (err instanceof MarketError) return reply.code(marketStatus[err.code]).send({ error: err.code, message: err.message });
-    // Keep Fastify's body-limit and malformed-JSON status codes.
-    return reply.send(err);
+    // Preserve Fastify's client errors. Filesystem paths and provider diagnostics stay on the server.
+    if (err instanceof Error && "statusCode" in err && typeof err.statusCode === "number" && err.statusCode < 500) return reply.send(err);
+    return reply.code(503).send({ error: "storage_unavailable", message: "Call history is unavailable. Try again shortly." });
   });
 
   app.post("/v1/calls/verify", { bodyLimit: MAX_VERIFY_BODY }, async (request) => {
     const parsed = submission.safeParse(request.body);
     if (!parsed.success) throw new CallError("bad_request");
     const { attestation, call } = parsed.data;
-    let sgtMint: string | null = null;
-    if (attestation !== undefined) {
-      if (!options.attestedMint) throw new CallError("invalid_attestation");
-      sgtMint = options.attestedMint(attestation, call);
-    }
+    const sgtMint = attestation === undefined ? null : attestedMint(attestation, call);
     const row = await verify(parsed.data, sgtMint);
     return { ...receipt(row), attribution: MARKET_ATTRIBUTION };
   });

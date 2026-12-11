@@ -1,105 +1,124 @@
-import { createHash } from "node:crypto";
-import { mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { MAX_UNIX_SECONDS } from "../market/candles.js";
 import type { PriceAt } from "../market/history.js";
 import { decimal, isSolanaMint } from "../market/shape.js";
+import { publishOnce, readPrivateFile } from "../seeker/storage.js";
 import { CallError } from "./errors.js";
 import { callSchema, canonicalCall, clusterSchema, signatureSchema } from "./spec.js";
 
 export const MAX_CALLS_PER_ROOM = 100;
-const MAX_CALL_ROOMS = 500;
-const MAX_ROOM_BYTES = 1024 * 1024;
+const MAX_TOTAL_CALLS = 2_000;
+const MAX_RECORD_BYTES = 8 * 1024;
 const mint = z.string().refine(isSolanaMint);
 const quote = z.object({
   priceUsd: z.string().refine((s) => decimal(s) !== null && /[1-9]/.test(s)),
   at: z.string().datetime(), tf: z.enum(["1m", "5m", "15m"]), poolAddress: mint,
 });
-const history = z.array(z.object({
+const receiptSchema = z.object({
   call: callSchema, signature: signatureSchema, cluster: clusterSchema,
-  blockTime: z.number().int().min(0).max(MAX_UNIX_SECONDS), entry: quote, exit: quote.nullable(), sgtMint: mint.nullable(),
-})).max(MAX_CALLS_PER_ROOM);
+  blockTime: z.number().int().min(0).max(MAX_UNIX_SECONDS), entry: quote, sgtMint: mint.nullable(),
+});
+const eventSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("verify"), receipt: receiptSchema }),
+  z.object({ type: z.literal("settle"), signature: signatureSchema, close: quote }),
+  z.object({ type: z.literal("attest"), signature: signatureSchema, sgtMint: mint }),
+]);
 
-export type StoredCall = z.infer<typeof history>[number];
+type Event = z.infer<typeof eventSchema>;
+export type StoredCall = z.infer<typeof receiptSchema> & { exit: PriceAt | null };
 type Submission = Pick<StoredCall, "signature" | "cluster" | "call">;
 
-function existingCall(rows: StoredCall[], submitted: Submission) {
-  const found = rows.find((row) => row.signature === submitted.signature);
-  if (found && (found.cluster !== submitted.cluster || canonicalCall(found.call) !== canonicalCall(submitted.call))) {
-    throw new CallError("signature_conflict");
-  }
-  return found;
-}
-
-/** One small, atomically replaced JSON file per room. No request value becomes a path segment. */
+/** Durable JSON receipts. Each call can add one entry, one settlement and one Seeker binding. */
 export class CallStore {
   private readonly dir: string;
+  private readonly rows = new Map<string, StoredCall>();
+  private readonly counts = new Map<string, number>();
+  private cursor = 0;
+
   constructor(dataDir: string) {
     this.dir = join(dataDir, "calls");
   }
 
-  private file(room: string): string {
-    return join(this.dir, createHash("sha256").update(room).digest("hex") + ".json");
+  private hasSpace(room: string): boolean {
+    return this.rows.size < MAX_TOTAL_CALLS && (this.counts.get(room) ?? 0) < MAX_CALLS_PER_ROOM;
+  }
+
+  private apply(event: Event) {
+    if (event.type === "verify") {
+      const { receipt } = event;
+      const { room } = receipt.call;
+      if (this.rows.has(receipt.signature) || !this.hasSpace(room)) throw new Error("Invalid stored call entry");
+      this.rows.set(receipt.signature, { ...receipt, exit: null });
+      this.counts.set(room, (this.counts.get(room) ?? 0) + 1);
+    } else {
+      const row = this.rows.get(event.signature);
+      if (!row || (event.type === "settle" ? row.exit : row.sgtMint)) throw new Error("Invalid stored call update");
+      this.rows.set(row.signature, event.type === "settle" ? { ...row, exit: event.close } : { ...row, sgtMint: event.sgtMint });
+    }
+    this.cursor++;
+  }
+
+  private nextFile() { return join(this.dir, `${this.cursor}.json`); }
+
+  private refresh() {
+    for (;;) {
+      const bytes = readPrivateFile(this.nextFile(), MAX_RECORD_BYTES);
+      if (!bytes) return;
+      this.apply(eventSchema.parse(JSON.parse(bytes.toString("utf8"))));
+    }
+  }
+
+  private update(build: () => Event | undefined) {
+    for (;;) {
+      this.refresh();
+      const event = build();
+      if (!event) return;
+      // Two processes may verify or settle at once. The loser reads the winner's complete record and rechecks.
+      if (publishOnce(this.nextFile(), JSON.stringify(event))) {
+        this.apply(event);
+        return;
+      }
+    }
   }
 
   list(room: string): StoredCall[] {
-    const file = this.file(room);
-    const stat = statSync(file, { throwIfNoEntry: false });
-    if (!stat) return [];
-    if (!stat.isFile() || stat.size > MAX_ROOM_BYTES) throw new Error("Invalid stored call history");
-    const rows = history.safeParse(JSON.parse(readFileSync(file, "utf8")));
-    if (!rows.success || rows.data.some((r) => r.call.room !== room) ||
-        new Set(rows.data.map((r) => r.signature)).size !== rows.data.length) throw new Error("Invalid stored call history");
-    return rows.data;
+    this.refresh();
+    return [...this.rows.values()].filter((row) => row.call.room === room);
   }
 
-  find(submitted: Submission): StoredCall | undefined {
-    return existingCall(this.list(submitted.call.room), submitted);
+  private match(input: Submission) {
+    const found = this.rows.get(input.signature);
+    if (found && (found.cluster !== input.cluster || canonicalCall(found.call) !== canonicalCall(input.call))) throw new CallError("signature_conflict");
+    return found;
   }
 
-  private write(room: string, rows: StoredCall[]): void {
-    const file = this.file(room);
-    const data = JSON.stringify(rows);
-    if (Buffer.byteLength(data) > MAX_ROOM_BYTES) throw new CallError("store_full");
-    mkdirSync(this.dir, { recursive: true, mode: 0o700 });
-    if (!statSync(file, { throwIfNoEntry: false }) && readdirSync(this.dir).filter((name) => name.endsWith(".json")).length >= MAX_CALL_ROOMS) {
-      throw new CallError("store_full");
-    }
-    writeFileSync(file + ".tmp", data, { mode: 0o600, flush: true });
-    renameSync(file + ".tmp", file);
+  find(input: Submission) {
+    this.refresh();
+    return this.match(input);
   }
 
   put(receipt: StoredCall): StoredCall {
-    // Re-read after any RPC/price awaits. This read, merge and rename are synchronous in the server process.
-    const room = receipt.call.room;
-    const rows = this.list(room);
-    const found = existingCall(rows, receipt);
-    if (found) {
-      if (found.sgtMint && receipt.sgtMint && found.sgtMint !== receipt.sgtMint) throw new CallError("invalid_attestation");
-      if (!found.sgtMint && receipt.sgtMint) {
-        found.sgtMint = receipt.sgtMint;
-        this.write(room, rows);
+    this.update(() => {
+      const found = this.match(receipt);
+      if (found) {
+        if (found.sgtMint && receipt.sgtMint && found.sgtMint !== receipt.sgtMint) throw new CallError("invalid_attestation");
+        if (!found.sgtMint && receipt.sgtMint) return { type: "attest", signature: receipt.signature, sgtMint: receipt.sgtMint };
+        return;
       }
-      return found;
-    }
-    if (rows.length >= MAX_CALLS_PER_ROOM) throw new CallError("store_full");
-    rows.push(receipt);
-    this.write(room, rows);
-    return receipt;
+      if (!this.hasSpace(receipt.call.room)) throw new CallError("store_full");
+      return { type: "verify", receipt: receiptSchema.parse(receipt) };
+    });
+    return this.rows.get(receipt.signature)!;
   }
 
   settle(room: string, closes: Map<string, PriceAt>): StoredCall[] {
-    const rows = this.list(room);
-    let changed = false;
-    for (const row of rows) {
-      const close = closes.get(row.signature);
-      if (!row.exit && close) {
-        row.exit = close;
-        changed = true;
-      }
+    for (const [signature, close] of closes) {
+      this.update(() => {
+        const row = this.rows.get(signature);
+        if (row && row.call.room === room && !row.exit) return { type: "settle", signature: row.signature, close };
+      });
     }
-    if (changed) this.write(room, rows);
-    return rows;
+    return this.list(room);
   }
 }
