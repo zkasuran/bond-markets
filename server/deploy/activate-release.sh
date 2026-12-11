@@ -62,8 +62,9 @@ trap 'exit 1' HUP INT TERM
 printf 'Unpack the release on the host.\n'
 tar -xzf - --no-same-owner --no-same-permissions -C "$release"
 commit=$(<"$release/server/dist/git-commit")
-printf 'Install production dependencies with npm ci --omit=dev.\n'
-(cd -- "$release/server" && npm ci --omit=dev --no-audit --no-fund)
+# Match server/.npmrc's install-links setting for the vendored file dependency.
+printf 'Install production dependencies with npm ci --omit=dev --install-links.\n'
+(cd -- "$release/server" && npm ci --omit=dev --install-links --no-audit --no-fund)
 chmod -R a+rX -- "$release"
 
 wait_for_health() {

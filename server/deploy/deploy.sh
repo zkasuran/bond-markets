@@ -45,7 +45,7 @@ if (( ! apply )); then
     'Dry run. No SSH connection or local build.' \
     '1. Build the committed server source with npm run build.' \
     '2. Stream dist/, package.json, package-lock.json and vendor/ to a staged release.' \
-    '3. Run npm ci --omit=dev on the host.' \
+    '3. Run npm ci --omit=dev --install-links on the host.' \
     '4. Switch the current release, restart bond-markets.service and verify its commit.' \
     '5. Keep the previous release as the sole backup after a successful check.' \
     'Pass --yes to apply this plan.'
