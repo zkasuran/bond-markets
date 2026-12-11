@@ -17,7 +17,7 @@ export type TextVariant =
 const SIZES: Record<TextVariant, TextStyle> = {
   hero: { fontSize: 40, lineHeight: 42, fontWeight: "700", letterSpacing: -1.6 },
   display: { fontSize: 30, lineHeight: 34, fontWeight: "700", letterSpacing: -1 },
-  title: { fontSize: 23, lineHeight: 28, fontWeight: "700", letterSpacing: -0.5 },
+  title: { fontSize: 23, lineHeight: 30, fontWeight: "700", letterSpacing: -0.5 },
   heading: { fontSize: 17, lineHeight: 22, fontWeight: "600", letterSpacing: -0.2 },
   body: { fontSize: 16, lineHeight: 23, fontWeight: "400" },
   callout: { fontSize: 15, lineHeight: 20, fontWeight: "600", letterSpacing: -0.1 },
