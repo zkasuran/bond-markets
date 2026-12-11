@@ -170,7 +170,9 @@ function PayForm({ visible, defaultRecipient, request, selfAddress, selfDid, mem
                 <View style={{ height: 12, width: "68%", backgroundColor: c.border, borderRadius: 4 }} />
                 <Txt variant="caption" faint>Getting the {currency} rate…</Txt>
               </View> : null}
-              <Pressable accessibilityRole="button" onPress={() => void query.refetch()}><Txt variant="caption" color={c.brand}>Refresh rate</Txt></Pressable>
+              <Pressable testID="pay-refresh-rate" accessibilityRole="button" onPress={() => void query.refetch()}>
+                <Txt variant="caption" color={c.brand}>Refresh rate</Txt>
+              </Pressable>
             </View> : null}
             {split ? <View style={{ gap: space[2] }}>
               <Txt variant="label" faint>Split between</Txt>

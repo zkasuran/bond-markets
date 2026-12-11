@@ -1,7 +1,7 @@
 import { base58 } from "@scure/base";
 import { notifyManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
-import { Pressable, Text, TextInput } from "react-native";
+import { Text, TextInput } from "react-native";
 import RoomScreen from "../../app/room/[roomId]";
 import { PaySheet } from "../../components/thread/PaySheet";
 import { Button } from "../../components/ui/Button";
@@ -114,8 +114,7 @@ it("keeps the fiat form open with recovery copy after a rate limit or a wallet c
   await input("Amount (INR)", "500");
   expect(renderedText()).toContain("Market data is rate limited");
   expect(button("Send USDC").props.disabled).toBe(true);
-  const refresh = tree.root.findAllByType(Pressable).find((node) =>
-    node.findAllByType(Text).some(({ props }) => props.children === "Refresh rate"));
+  const refresh = tree.root.findAllByProps({ testID: "pay-refresh-rate" }).find(({ props }) => typeof props.onPress === "function");
   expect(refresh).toBeDefined();
   await act(async () => refresh!.props.onPress());
   expect(refetch).toHaveBeenCalledTimes(1);

@@ -9,6 +9,7 @@ import { Button } from "../../components/ui/Button";
 import { MarketClientError } from "../../market/client";
 import { useBond } from "../../state/store";
 import { USDC_DEVNET_MINT } from "../../solana/config";
+import { useWallet } from "../../solana/store";
 import token from "../../../../server/test/contracts/market-token.json";
 import walletPnl from "../../../../server/test/contracts/market-wallet-pnl.json";
 import issued from "../../../../server/test/contracts/room-invite.json";
@@ -45,6 +46,7 @@ const wallet = walletPnl.address;
 const pay = `solana:${wallet}?amount=0.000001&spl-token=${USDC_DEVNET_MINT}&label=Crew&message=Tea`;
 const mockSend = jest.fn();
 const originalBond = useBond.getState();
+const originalWallet = useWallet.getState();
 const originalAppState = AppState.currentState;
 let tree: ReactTestRenderer;
 
@@ -84,6 +86,7 @@ afterEach(() => {
   act(() => tree?.unmount());
   AppState.currentState = originalAppState;
   useBond.setState(originalBond);
+  useWallet.setState(originalWallet);
   jest.restoreAllMocks();
 });
 
@@ -214,7 +217,11 @@ it("prefills the real pay sheet, requires a room and only sends on explicit conf
   expect(tree.root.findByProps({ testID: "pay-amount-input" }).props.value).toBe("0.000001");
   expect(screenText()).toContain("Tea");
   expect(mockSend).not.toHaveBeenCalled();
+  expect(button("Connect wallet")).toBeDefined();
+  expect(button("Send USDC").props.disabled).toBe(true);
+  act(() => useWallet.setState({ connectedAddress: mint, authToken: "scanner-test-wallet" }));
   const send = button("Send USDC");
+  expect(send.props.disabled).toBe(false);
   await act(async () => { send.props.onPress(); send.props.onPress(); });
   expect(mockSend).toHaveBeenCalledTimes(1);
   expect(mockSend).toHaveBeenCalledWith(room.id, null, wallet, "0.000001", undefined);

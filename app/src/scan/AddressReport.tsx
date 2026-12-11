@@ -5,7 +5,6 @@ import { Button } from "../components/ui/Button";
 import { Screen } from "../components/ui/Screen";
 import { Txt } from "../components/ui/Text";
 import { PoweredByCoingecko } from "../market/PoweredByCoingecko";
-import { MarketAsOf } from "../market/MarketAsOf";
 import { useTokens } from "../theme";
 
 interface ReportQuery {
@@ -41,7 +40,7 @@ export function AddressReport({ title, address, query, refreshTitle = "Refresh r
         {address ? children : null}
         {address && query.data ? (
           <View style={{ gap: space[1] }}>
-            <MarketAsOf asOf={query.data.asOf} cached={query.data.stale || !!query.error} />
+            <Txt variant="caption" muted>{query.data.stale || query.error ? "Cached as of" : "As of"} {new Date(query.data.asOf).toLocaleString()}</Txt>
             <PoweredByCoingecko />
           </View>
         ) : null}
