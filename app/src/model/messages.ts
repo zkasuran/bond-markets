@@ -2,6 +2,8 @@
 // Shapes are pinned to real protocols where one exists (MCP, A2A, SSE streaming) so
 // downstream agents can rely on them. See docs/DESIGN.md sec 3.
 import type { BondNode, MessageType } from "./node";
+import { isSettlePayload, type SettlePayload } from "./settle";
+import type { FiatAmount } from "../settle/fiat";
 
 /** Prose from a human or agent. Markdown allowed. */
 export interface TextPayload {
@@ -126,6 +128,10 @@ export interface PaymentPayload {
   status: "proposed" | "pending" | "confirmed" | "failed";
   /** What the payment is for, e.g. a tip note or a skill id. */
   memo?: string;
+  /** The fiat amount and rate approved before the wallet prompt. Older receipts omit it. */
+  fiat?: FiatAmount;
+  /** For bill repayments the signed parent and this id both identify the request. */
+  settleId?: string;
 }
 
 /** MessageType -> payload shape. The one place the mapping lives. */
@@ -139,6 +145,7 @@ export interface PayloadMap {
   handoff: HandoffPayload;
   status: StatusPayload;
   payment: PaymentPayload;
+  settle: SettlePayload;
 }
 
 /** A node narrowed to a single message type, so payload is precisely typed. */
@@ -193,6 +200,8 @@ export function isValidPayload(type: MessageType, payload: unknown): boolean {
         typeof p.from === "string" &&
         typeof p.to === "string"
       );
+    case "settle":
+      return isSettlePayload(payload);
     default:
       return false;
   }
