@@ -16,7 +16,7 @@ import { Button } from "@/components/ui/Button";
 import { Avatar } from "@/components/ui/Avatar";
 import { PresenceDot } from "@/components/ui/PresenceDot";
 import { ThreadList } from "@/components/thread/ThreadList";
-import { Composer } from "@/components/thread/Composer";
+import { RoomComposer } from "@/components/thread/RoomComposer";
 import { PaySheet } from "@/components/thread/PaySheet";
 import type { FiatAmount } from "@/settle/fiat";
 import { billMembers } from "@/settle/ledger";
@@ -82,8 +82,8 @@ export default function RoomScreen() {
 
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [replyTo, setReplyTo] = useState<BondNode | null>(null);
-  const [payOpen, setPayOpen] = useState(false);
-  const people = useMemo(() => payOpen ? billMembers(members, nodes) : [], [payOpen, members, nodes]);
+  const [payDraft, setPayDraft] = useState<{ initialSplit?: { amount: string; currency: string } } | null>(null);
+  const people = useMemo(() => payDraft ? billMembers(members, nodes) : [], [payDraft, members, nodes]);
   // Nodes already in the room when it opened render in place; only new ones animate in,
   // so opening a long thread is instant and a fresh message still lands with life.
   const [initialIds] = useState(() => new Set(nodes.map((n) => n.id)));
@@ -254,24 +254,26 @@ export default function RoomScreen() {
             </View>
         </ThreadList>
 
-        <Composer
+        <RoomComposer
           key={rid}
           roomId={rid}
           agents={agents}
           replyingTo={replyTo}
           onCancelReply={() => setReplyTo(null)}
           onSend={send}
+          onSplit={(initialSplit) => setPayDraft({ initialSplit })}
           onRequestPay={() => {
             // Close the message keyboard first, so it does not come back over the receipt
             // card when the pay sheet closes.
             Keyboard.dismiss();
-            setPayOpen(true);
+            setPayDraft({});
           }}
         />
       </KeyboardAvoidingView>
 
-      {payOpen ? <PaySheet
+      {payDraft ? <PaySheet
         visible
+        initialSplit={payDraft.initialSplit}
         defaultRecipient={defaultRecipient}
         selfAddress={walletAddress}
         members={people}
@@ -281,7 +283,7 @@ export default function RoomScreen() {
           setReplyTo(null);
         }}
         onSubmit={sendPayment}
-        onClose={() => setPayOpen(false)}
+        onClose={() => setPayDraft(null)}
       /> : null}
     </Screen>
   );
