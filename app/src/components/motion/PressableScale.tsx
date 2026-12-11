@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Pressable, type PressableProps, type StyleProp, type ViewStyle } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 import { spring } from "@/theme/motion";
+import { touchTarget } from "@/theme";
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
@@ -41,7 +42,7 @@ export function PressableScale({
         if (typeof style === "function") setPressed(false);
         onPressOut?.(e);
       }}
-      style={[resolved, animated]}
+      style={[touchTarget, resolved, animated]}
       {...rest}
     />
   );

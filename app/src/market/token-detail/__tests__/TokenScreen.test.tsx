@@ -10,6 +10,7 @@ import { generateKeypair } from "@/identity/keys";
 import { verifyNode } from "@/identity/sign";
 import { useBond } from "@/state/store";
 import { MemoryStorage } from "@/store/memory";
+import { paletteForScheme } from "@/theme";
 import ohlcv from "../../../../../server/test/contracts/market-ohlcv.json";
 import safety from "../../../../../server/test/contracts/market-safety-jup.json";
 import token from "../../../../../server/test/contracts/market-token.json";
@@ -138,7 +139,7 @@ it.each(["light", "dark"])("renders all six attributed sections from recorded co
   expect(tree!.root.findAllByType(Polyline)[0].props.points.split(" ")).toHaveLength(ohlcv.candles.length);
   expect(tree!.root.findAllByProps({ testID: "holder-bar-Top 10 holders" })[0].props.style.width).toBe("64.7052%");
   const change = tree!.root.findAllByType(Text).find((item) => item.props.children === "24h -4.67%")!;
-  expect(StyleSheet.flatten(change.props.style).color).toBe(scheme === "light" ? "#E0294A" : "#FF5C7A");
+  expect(StyleSheet.flatten(change.props.style).color).toBe(paletteForScheme(scheme === "light" ? "light" : "dark").tampered);
   await act(async () => control("token-check-safety").props.onPress());
   expect(mockSetParams).toHaveBeenCalledWith({ section: "safety" });
 });

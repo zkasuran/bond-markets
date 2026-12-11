@@ -16,6 +16,7 @@ import type { RenderRow } from "@/model/thread";
 import { tokenCardSnapshot } from "@/model/token-card";
 import { useBond } from "@/state/store";
 import { MemoryStorage } from "@/store/memory";
+import { paletteForScheme } from "@/theme";
 import pricesJson from "../../../../../server/test/contracts/market-prices.json";
 import safetyJson from "../../../../../server/test/contracts/market-safety.json";
 import searchJson from "../../../../../server/test/contracts/market-search.json";
@@ -125,8 +126,9 @@ it.each(["light", "dark"])("renders the signed baseline and live market data in 
     "Liquidity", "FDV", "24h volume", "$3.11M", "$1.31B", "$2.60M", "Top pool: JUP / SOL · meteora", "Safety: caution",
     "2026-12-11 12:30:00 UTC", token.attribution.text, "Verified"]) expect(out).toContain(value);
   const textColor = (s: string) => StyleSheet.flatten(tree.root.findAllByType(Text).find((n) => n.props.children === s)!.props.style).color;
-  expect(textColor("Since posted +23.45%")).toBe(scheme === "light" ? "#078A5C" : "#3BF0A6");
-  expect(textColor("24h -4.67%")).toBe(scheme === "light" ? "#E0294A" : "#FF5C7A");
+  const palette = paletteForScheme(scheme === "light" ? "light" : "dark");
+  expect(textColor("Since posted +23.45%")).toBe(palette.verified);
+  expect(textColor("24h -4.67%")).toBe(palette.tampered);
   expect(tree.root.findByType(Polyline).props.points.split(" ")).toHaveLength(token.token.spark.length);
   expect(tree.root.findByType(Image).props).toMatchObject({ source: { uri: token.token.imageUrl }, cachePolicy: "memory-disk" });
   expect(tree.root.findAllByProps({ testID: "set-price-alert" }).length).toBeGreaterThan(0);

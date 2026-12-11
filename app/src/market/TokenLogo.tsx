@@ -12,13 +12,13 @@ export const TokenLogo = memo(function TokenLogo({ imageUrl, symbol, size = 48 }
   const { c, radius } = useTokens();
   const [failed, setFailed] = useState(false);
   return (
-    <View style={{ width: size, height: size, backgroundColor: c.surfaceAlt, borderRadius: radius.md,
+    <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ width: size, height: size, backgroundColor: c.surfaceAlt, borderRadius: radius.md,
       alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
       {!failed && imageUrl?.startsWith("https://") ? (
         <Image source={{ uri: imageUrl }} style={{ width: size, height: size }} contentFit="contain"
           cachePolicy="memory-disk" onError={() => setFailed(true)} />
       ) : (
-        <Txt variant="heading" color={c.verified} style={{ fontSize: size / 2, lineHeight: size }}>
+        <Txt allowFontScaling={false} variant="heading" color={c.verified} style={{ fontSize: size / 2, lineHeight: size }}>
           {symbol?.slice(0, 1).toUpperCase() || "?"}
         </Txt>
       )}

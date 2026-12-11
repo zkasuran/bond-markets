@@ -16,6 +16,8 @@ export function Button({
   style,
   left,
   testID,
+  accessibilityLabel = title,
+  selected,
 }: {
   title: string;
   onPress?: () => void;
@@ -25,19 +27,19 @@ export function Button({
   style?: ViewStyle;
   left?: ReactNode;
   testID?: string;
+  accessibilityLabel?: string;
+  selected?: boolean;
 }) {
   const { c, radius, space } = useTokens();
   const bg = { primary: c.brand, danger: c.tampered, secondary: c.surfaceAlt, ghost: "transparent" }[
     variant
   ];
   const fg =
-    variant === "primary"
+    variant === "primary" || variant === "danger"
       ? c.onBrand
-      : variant === "danger"
-        ? "#FFFFFF"
-        : variant === "ghost"
-          ? c.brand
-          : c.text;
+      : variant === "ghost"
+        ? c.brand
+        : c.text;
   const glow =
     variant === "primary" && !disabled
       ? { boxShadow: `0px 10px 26px -8px ${c.glowBrand}` }
@@ -55,7 +57,8 @@ export function Button({
       onPress={handle}
       disabled={disabled || loading}
       accessibilityRole="button"
-      accessibilityState={{ disabled: !!(disabled || loading), busy: !!loading }}
+      accessibilityLabel={accessibilityLabel}
+      accessibilityState={{ selected, disabled: !!(disabled || loading), busy: !!loading }}
       style={({ pressed }) => [
         {
           backgroundColor: bg,
@@ -63,6 +66,7 @@ export function Button({
           borderWidth: variant === "secondary" ? 1 : 0,
           borderRadius: radius.lg,
           minHeight: 50,
+          maxWidth: "100%",
           paddingVertical: space[3],
           paddingHorizontal: space[5],
           flexDirection: "row",
@@ -76,7 +80,7 @@ export function Button({
       ]}
     >
       {loading ? <ActivityIndicator color={fg} /> : left}
-      <Txt variant="callout" color={fg}>
+      <Txt variant="callout" color={fg} style={{ flexShrink: 1, textAlign: "center" }}>
         {title}
       </Txt>
     </PressableScale>

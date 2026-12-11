@@ -1,5 +1,5 @@
 import { Platform, StyleSheet, Text as RNText, type TextProps, type TextStyle } from "react-native";
-import { familyForWeight, useTokens } from "@/theme";
+import { familyForWeight, touchTarget, useTokens } from "@/theme";
 
 export type TextVariant =
   | "hero"
@@ -51,5 +51,7 @@ export function Txt({
     Platform.OS === "web"
       ? { fontFamily: `${family}, ${variant === "mono" ? "ui-monospace, monospace" : "system-ui, sans-serif"}` }
       : { fontFamily: family, fontWeight: "normal" };
-  return <RNText {...rest} style={[SIZES[variant], { color: resolved }, style, resolvedFont]} />;
+  return <RNText {...rest} style={[SIZES[variant], { color: resolved }, rest.onPress && actionable, style, resolvedFont]} />;
 }
+
+const actionable: TextStyle = { ...touchTarget, verticalAlign: "middle" };
