@@ -17,6 +17,12 @@ export interface BillShare extends BillMember {
   receipts: TypedNode<"payment">[];
 }
 
+/** The request signature commits to the recipient, quote, shares, room and node id. */
+export function billMemo(request: BondNode, payerDid: string): string {
+  if (!request.sig) throw new Error("A bill must be signed before it can be paid.");
+  return `bond:settle:v1:${request.sig.sig}:${payerDid}`;
+}
+
 export function billMembers(members: readonly Identity[], nodes: readonly BondNode[]): BillMember[] {
   const byDid = new Map<string, BillMember>();
   function add(author: Identity) {

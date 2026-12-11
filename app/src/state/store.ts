@@ -40,6 +40,8 @@ import { bondGatewayBaseUrl } from "../bridge/net";
 import { invalidateSession, sessionToken } from "../bridge/session";
 import { useWallet } from "../solana/store";
 import type { WalletBinding } from "../solana/binding";
+import type { SettlePayload } from "../model/settle";
+import type { FiatPayment } from "../settle/payments";
 
 const SYSTEM_PROMPT =
   "You are an agent inside Bond, a messaging app where humans and agents share a room. " +
@@ -160,6 +162,21 @@ function broadcastNode(roomId: string, node: BondNode): void {
   syncClients.get(roomId)?.broadcast(node);
 }
 
+async function appendPaymentNode(storage: Storage, node: BondNode) {
+  await storage.append(node);
+  useBond.setState((s) => {
+    const nodes = s.nodes[node.roomId] ?? [];
+    return nodes.some((n) => n.id === node.id) ? s : { nodes: { ...s.nodes, [node.roomId]: [...nodes, node] } };
+  });
+  broadcastNode(node.roomId, node);
+}
+
+// Load the SPL transaction builder only when the user opens a payment action.
+function payments(): typeof import("../settle/payments") {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  return require("../settle/payments");
+}
+
 export interface Room {
   id: string;
   title: string;
@@ -244,12 +261,14 @@ export interface BondState {
   /** Set or clear an agent member's standing job in one room. */
   updateAgentJob: (roomId: string, did: string, job: string) => Promise<void>;
   runAgentTurn: (roomId: string, mentionNodeId: string, agent: Membership) => Promise<void>;
+  postSettle: (roomId: string, parentId: string | null, bill: SettlePayload) => Promise<BondNode>;
   sendPayment: (
     roomId: string,
     parentId: string | null,
     toAddress: string,
     uiAmount: string,
     memo?: string,
+    details?: FiatPayment,
   ) => Promise<BondNode>;
   /** Read the connected wallet's SKR balance and a live SKR price from mainnet. Read-only:
    *  no SKR moves and nothing is signed. Pass null to refresh the price with no balance. */
@@ -699,97 +718,8 @@ export const useBond = create<BondState>((set, get) => ({
     set((s) => ({ streaming: { ...s.streaming, [reply.id]: false } }));
   },
 
-  // A human-signed USDC payment posted into a room: the connected wallet signs through MWA
-  // and the settled transfer becomes a signed `payment` node. The spend gate runs first, so
-  // a transfer over the user's threshold needs biometric or PIN before the wallet is asked.
-  // Heavy Solana modules load lazily so this store stays cheap to import under jest and web.
-  sendPayment: async (roomId, parentId, toAddress, uiAmount, memo) => {
-    const { identity, secretKey, storage } = get();
-    if (!identity || !secretKey || !storage) throw new Error("Bond is not ready");
-
-    const { USDC_DEVNET_MINT, USDC_DECIMALS, SOLANA_CLUSTER, getConnection } = await import(
-      "../solana/config"
-    );
-    const { toBaseUnits, fromBaseUnits, buildUsdcTransfer } = await import("../solana/usdc");
-
-    // Parse with the exact decimal parser the transfer uses, so a malformed amount is
-    // rejected here and the spend gate sees the real value rather than NaN slipping past the
-    // >= threshold check as "below threshold".
-    let amountBase: bigint;
-    try {
-      amountBase = toBaseUnits(uiAmount, USDC_DECIMALS);
-    } catch {
-      throw new Error(`Invalid payment amount: ${uiAmount}`);
-    }
-    if (amountBase <= 0n) throw new Error("Payment amount must be greater than zero");
-    const amountUsdc = Number(fromBaseUnits(amountBase, USDC_DECIMALS));
-
-    const { requireAuth } = await import("../protection/gate");
-    const gate = await requireAuth("spend", { amountUsdc });
-    if (!gate.ok) {
-      throw new Error(
-        gate.outcome === "no_pin"
-          ? "Set a PIN in Protection to approve payments"
-          : gate.outcome === "locked_out"
-            ? "Too many attempts. Try again shortly."
-            : "Payment was not authorized",
-      );
-    }
-
-    const { useWallet } = await import("../solana/store");
-    const w = useWallet.getState();
-    if (!w.connectedAddress || !w.authToken) {
-      throw new Error("Connect a wallet before sending USDC");
-    }
-
-    const { signAndSendTransaction } = await import("../solana/wallet");
-    const { confirmSignature } = await import("../solana/confirm");
-    const { PublicKey } = await import("@solana/web3.js");
-
-    const connection = getConnection();
-    const built = await buildUsdcTransfer(
-      connection,
-      new PublicKey(w.connectedAddress),
-      new PublicKey(toAddress),
-      uiAmount,
-    );
-    // A returned signature means the transfer was submitted, not that it landed. Wait for
-    // on-chain confirmation before the receipt is ever recorded as "confirmed".
-    const signature = await signAndSendTransaction(built.transaction, { authToken: w.authToken });
-    await confirmSignature(connection, signature, {
-      blockhash: built.transaction.recentBlockhash as string,
-      lastValidBlockHeight: built.lastValidBlockHeight,
-    });
-
-    const roomNodes = get().nodes[roomId] ?? [];
-    const lamport = nextLamport(maxLamport(roomNodes));
-    const node = createSignedNode(
-      {
-        roomId,
-        parentId,
-        author: identity,
-        type: "payment",
-        payload: {
-          cluster: SOLANA_CLUSTER,
-          mint: USDC_DEVNET_MINT,
-          asset: "USDC",
-          amount: built.amountBaseUnits.toString(),
-          decimals: USDC_DECIMALS,
-          from: w.connectedAddress,
-          to: toAddress,
-          signature,
-          status: "confirmed",
-          memo,
-        },
-        lamport,
-      },
-      secretKey,
-    );
-    await storage.append(node);
-    set((s) => ({ nodes: { ...s.nodes, [roomId]: [...(s.nodes[roomId] ?? []), node] } }));
-    broadcastNode(roomId, node);
-    return node;
-  },
+  postSettle: (...args) => payments().postBill(get, appendPaymentNode, ...args),
+  sendPayment: (...args) => payments().sendRoomPayment(get, appendPaymentNode, ...args),
 
   // A read-only mainnet read: the connected wallet's SKR balance and the price of one SKR in
   // USDC. SKR is Seeker's mainnet SPL token and nothing here moves it or signs anything, the

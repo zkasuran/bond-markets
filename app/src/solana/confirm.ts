@@ -50,7 +50,11 @@ export interface ExpectedTransfer {
   from: string;
   /** Owner wallet of the recipient. */
   to: string;
+  /** A bill transfer also commits to its request and member on-chain. */
+  memo?: string;
 }
+
+export const MEMO_PROGRAM = "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr";
 
 /** Positively assert the web3.js RpcResponseAndContext<SignatureResult> success shape rather
  *  than trusting a falsy `err`. A malformed or proxied body ({}, { value: null }, a result
@@ -208,12 +212,12 @@ export async function confirmSignature(
  *  mismatch is a hard PaymentMismatchError (never retried). A transaction that cannot be
  *  fetched yet throws a plain error so the caller's bounded retry can try again, and if the
  *  deadline passes without a match the transfer is rejected: verification fails closed. */
-async function assertExpectedTransfer(
+export async function assertExpectedTransfer(
   connection: Connection,
   signature: string,
   commitment: Commitment,
   expected: ExpectedTransfer,
-  deadline: number,
+  deadline = Date.now() + CONFIRM_TIMEOUT_MS,
 ): Promise<void> {
   const parsed = await withDeadline(
     connection.getParsedTransaction(signature, {
@@ -225,6 +229,16 @@ async function assertExpectedTransfer(
   );
   if (!parsed) {
     throw new Error("Confirmed transaction is not available yet to verify the transfer");
+  }
+  if (expected.memo) {
+    const message = parsed.transaction.message;
+    const sender = message.accountKeys[0];
+    const memos = message.instructions.filter((ix) => ix.programId.toBase58() === MEMO_PROGRAM);
+    if (parsed.meta?.err !== null || parsed.transaction.signatures[0] !== signature || !sender?.signer ||
+        sender.pubkey.toBase58() !== expected.from || memos.length !== 1 || !("parsed" in memos[0]) ||
+        memos[0].parsed !== expected.memo) {
+      throw new PaymentMismatchError("The transaction does not carry this member's bill payment.");
+    }
   }
   if (!transferMatches(parsed, expected)) {
     throw new PaymentMismatchError(
