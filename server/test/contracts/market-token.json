@@ -11,6 +11,7 @@
     "liquidityUsd": "3110454.47837893374986231204693639095070925825576922695509953548586869496581946915279866691065",
     "fdvUsd": "1314077875.86362",
     "marketCapUsd": "635709241.579567",
+    "holderCount": 824519,
     "topPool": {
       "address": "C8Gr6AUuq9hEdSYJzoEpNcdjpojPZwqG5MtQbeouNNwg",
       "name": "JUP / SOL",

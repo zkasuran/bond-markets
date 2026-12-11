@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { ScrollView, TextInput, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { ScrollView, Switch, TextInput, View } from "react-native";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import Animated, {
@@ -77,12 +77,28 @@ export default function RoomsScreen() {
   const router = useRouter();
   const [creating, setCreating] = useState(false);
   const [title, setTitle] = useState("");
+  const [skrOnly, setSkrOnly] = useState(false);
+  const [createError, setCreateError] = useState("");
+  const [savingRoom, setSavingRoom] = useState(false);
+  const saving = useRef(false);
 
   const create = async () => {
-    const room = await useBond.getState().createRoom(title);
-    setTitle("");
-    setCreating(false);
-    router.push({ pathname: "/room/[roomId]", params: { roomId: room.id } });
+    if (saving.current) return;
+    saving.current = true;
+    setSavingRoom(true);
+    setCreateError("");
+    try {
+      const room = await useBond.getState().createRoom(title, { skrOnly });
+      setTitle("");
+      setSkrOnly(false);
+      setCreating(false);
+      router.push({ pathname: "/room/[roomId]", params: { roomId: room.id } });
+    } catch (error) {
+      setCreateError(error instanceof Error ? error.message : "Could not create the room. Try again.");
+    } finally {
+      saving.current = false;
+      setSavingRoom(false);
+    }
   };
 
   const latest = (roomId: string): { text: string; at?: string; payment: boolean } => {
@@ -150,7 +166,16 @@ export default function RoomsScreen() {
                 outlineWidth: 0,
               }}
             />
-            <Button title="Create room" onPress={create} />
+            <View style={{ flexDirection: "row", alignItems: "center", gap: space[3] }}>
+              <View style={{ flex: 1 }}>
+                <Txt variant="callout">SKR holders only</Txt>
+                <Txt variant="caption" muted>Invitees must hold SKR in their bound wallet to join.</Txt>
+              </View>
+              <Switch accessibilityLabel="SKR holders only" disabled={savingRoom} value={skrOnly} onValueChange={setSkrOnly}
+                trackColor={{ false: c.border, true: c.brand }} />
+            </View>
+            {createError ? <Txt variant="caption" color={c.tampered} accessibilityRole="alert">{createError}</Txt> : null}
+            <Button title="Create room" loading={savingRoom} onPress={create} />
           </Card>
         </Animated.View>
       ) : null}

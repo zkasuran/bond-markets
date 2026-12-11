@@ -141,6 +141,7 @@ export function mapToken(raw: unknown, info: unknown, address: string, now: numb
   const isBase = pool && solanaResourceAddress(object(relationship(pool, "base_token")), "token") === address;
   const poolAttrs = mappedPool && isBase ? object(pool.attributes) : undefined;
   const score = meta?.gt_score;
+  const holders = object(meta?.holders)?.count;
   return {
     address,
     name: label(attrs.name) ?? label(meta?.name),
@@ -153,6 +154,7 @@ export function mapToken(raw: unknown, info: unknown, address: string, now: numb
     liquidityUsd: decimal(attrs.total_reserve_in_usd),
     fdvUsd: decimal(attrs.fdv_usd),
     marketCapUsd: decimal(attrs.market_cap_usd),
+    holderCount: typeof holders === "number" && Number.isSafeInteger(holders) && holders >= 0 ? holders : null,
     topPool: mappedPool,
     gtScore: typeof score === "number" && score >= 0 && score <= 100 ? score : null,
   };
