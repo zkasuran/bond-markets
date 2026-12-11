@@ -3,6 +3,7 @@
 // (parentId) forming a collapsible spanning tree, plus optional typed cross-edges
 // (refs) for fan-in, merge and handoff. Nodes are immutable once written, so the
 // local log is a grow-only set and sync is conflict-free. See docs/DESIGN.md sec 2.
+import type { SeekerAttestation } from "../seeker/attestation";
 
 /** Discriminant for the payload a node carries. See messages.ts for the shapes. */
 export type MessageType =
@@ -26,6 +27,8 @@ export interface Identity {
   did: string;
   displayName: string;
   kind: "human" | "agent";
+  /** Bond signs this independently for the author's DID. Older jcs-v1 readers keep verifying the node. */
+  seekerAttestation?: SeekerAttestation;
 }
 
 /** Ed25519 signature over the canonical bytes of a node. See identity/sign.ts. */

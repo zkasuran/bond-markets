@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactElement } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import { AppState, FlatList, type FlatListInstance, type FlatListProps } from "react-native";
 import Animated, { useReducedMotion } from "react-native-reanimated";
 import { useIsFocused } from "expo-router";
@@ -7,6 +7,9 @@ import { useVisibleMarketPrices } from "@/market/hooks";
 import { isType } from "@/model/messages";
 import type { BondNode } from "@/model/node";
 import type { RenderRow } from "@/model/thread";
+import { attestedRoomMembers } from "@/seeker/attestation";
+import { useSeekerKey } from "@/seeker/use-seeker-key";
+import { useBond } from "@/state/store";
 import { useTokens } from "@/theme";
 import { enter } from "@/theme/motion";
 import { MessageNode } from "./MessageNode";
@@ -33,6 +36,14 @@ export function ThreadList({ rows, initialIds, streaming, onReply, onToggleColla
     return () => sub.remove();
   }, []);
   const quotes = useVisibleMarketPrices(focused && (!appState || appState === "active") ? visible : []);
+  const self = useBond((s) => s.identity);
+  const profiles = useMemo(() => {
+    const authors = rows.map(({ node }) => node.author).filter((author) => author?.seekerAttestation);
+    if (self?.seekerAttestation) authors.push(self);
+    return authors;
+  }, [rows, self]);
+  const issuer = useSeekerKey(profiles.length > 0);
+  const seekers = useMemo(() => attestedRoomMembers(profiles, issuer), [profiles, issuer]);
   const onViewable = useCallback<NonNullable<FlatListProps<RenderRow>["onViewableItemsChanged"]>>(({ viewableItems }) => {
     const mints: string[] = [];
     for (const { item, isViewable } of viewableItems) {
@@ -62,6 +73,7 @@ export function ThreadList({ rows, initialIds, streaming, onReply, onToggleColla
       renderItem={({ item: row }) => (
         <Animated.View entering={initialIds.has(row.node.id) ? undefined : enter.message()}>
           <MessageNode row={row} streaming={!!streaming[row.node.id]} onReply={onReply} onToggleCollapse={onToggleCollapse}
+            seekerMember={seekers.has(row.node.author?.did)}
             tokenQuote={isType(row.node, "token_card") ? quotes.get(row.node.payload.address) : undefined} />
         </Animated.View>
       )}

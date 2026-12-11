@@ -27,6 +27,7 @@ interface StoredSession {
   addressBase64: string;
   authToken: string;
   label: string | null;
+  walletUriBase?: string;
 }
 
 async function saveSession(session: StoredSession | null): Promise<void> {
@@ -48,7 +49,8 @@ export async function loadSession(): Promise<StoredSession | null> {
     if (typeof v.address !== "string" || typeof v.addressBase64 !== "string" || typeof v.authToken !== "string") {
       return null;
     }
-    return { address: v.address, addressBase64: v.addressBase64, authToken: v.authToken, label: v.label ?? null };
+    return { address: v.address, addressBase64: v.addressBase64, authToken: v.authToken, label: v.label ?? null,
+      walletUriBase: typeof v.walletUriBase === "string" ? v.walletUriBase : undefined };
   } catch {
     return null;
   }
@@ -65,11 +67,12 @@ export interface WalletStoreState {
   connectedAddress: string | null;
   addressBase64: string | null;
   authToken: string | null;
+  walletUriBase?: string;
   label: string | null;
   binding: WalletBinding | null;
   error: string | null;
 
-  connect: () => Promise<WalletConnection | null>;
+  connect: (method?: "mwa" | "seeker") => Promise<WalletConnection | null>;
   disconnect: () => Promise<void>;
   reconnect: () => Promise<void>;
   bindIdentity: (did: string) => Promise<WalletBinding | null>;
@@ -89,14 +92,15 @@ export const useWallet = create<WalletStoreState>((set, get) => ({
   binding: null,
   error: null,
 
-  connect: async () => {
+  connect: async (method) => {
+    if (get().connecting) return null;
     if (!isWalletAvailable()) {
       set({ error: "Wallet is Android-only. Connect a Seeker wallet on an Android device." });
       return null;
     }
     set({ connecting: true, error: null });
     try {
-      const conn = await connectWallet();
+      const conn = await connectWallet(method);
       // If this identity is already bound to a wallet, a connect that returns a different
       // account must not be seated as "you". Reject it rather than silently adopt it.
       const bound = get().binding;
@@ -111,10 +115,11 @@ export const useWallet = create<WalletStoreState>((set, get) => ({
         connectedAddress: conn.address,
         addressBase64: conn.addressBase64,
         authToken: conn.authToken,
+        walletUriBase: conn.walletUriBase,
         label: conn.label ?? null,
         connecting: false,
       });
-      await saveSession({ address: conn.address, addressBase64: conn.addressBase64, authToken: conn.authToken, label: conn.label ?? null });
+      await saveSession({ ...conn, label: conn.label ?? null });
       return conn;
     } catch (e) {
       set({ connecting: false, error: errorMessage(e) });
@@ -135,6 +140,7 @@ export const useWallet = create<WalletStoreState>((set, get) => ({
       connectedAddress: null,
       addressBase64: null,
       authToken: null,
+      walletUriBase: undefined,
       label: null,
       binding: null,
     });
@@ -147,11 +153,12 @@ export const useWallet = create<WalletStoreState>((set, get) => ({
     set({ connecting: true, error: null });
     try {
       const conn = await reauthorize(token);
-      await saveSession({ address: conn.address, addressBase64: conn.addressBase64, authToken: conn.authToken, label: conn.label ?? null });
+      await saveSession({ ...conn, label: conn.label ?? null });
       set({
         connectedAddress: conn.address,
         addressBase64: conn.addressBase64,
         authToken: conn.authToken,
+        walletUriBase: conn.walletUriBase,
         label: conn.label ?? null,
         connecting: false,
       });
@@ -161,7 +168,7 @@ export const useWallet = create<WalletStoreState>((set, get) => ({
   },
 
   bindIdentity: async (did) => {
-    const { connectedAddress, addressBase64, authToken, label } = get();
+    const { connectedAddress, addressBase64, authToken, label, walletUriBase } = get();
     try {
       // Only this device can bind its own did. Load the device identity and refuse a did
       // that is not its own, so a bind always counter-signs with a key we actually hold.
@@ -172,7 +179,7 @@ export const useWallet = create<WalletStoreState>((set, get) => ({
       }
       const connection: WalletConnection | undefined =
         connectedAddress && addressBase64 && authToken
-          ? { address: connectedAddress, addressBase64, authToken, label: label ?? undefined }
+          ? { address: connectedAddress, addressBase64, authToken, label: label ?? undefined, walletUriBase }
           : undefined;
       const { binding, connection: bound } = await bindWalletToIdentity(did, self.secretKey, connection);
       // Persist the full session the bind signed with, not just the address, so the UI does
@@ -182,9 +189,10 @@ export const useWallet = create<WalletStoreState>((set, get) => ({
         connectedAddress: bound.address,
         addressBase64: bound.addressBase64,
         authToken: bound.authToken,
+        walletUriBase: bound.walletUriBase,
         label: bound.label ?? null,
       });
-      await saveSession({ address: bound.address, addressBase64: bound.addressBase64, authToken: bound.authToken, label: bound.label ?? null });
+      await saveSession({ ...bound, label: bound.label ?? null });
       return binding;
     } catch (e) {
       set({ error: errorMessage(e) });
@@ -214,6 +222,7 @@ export const useWallet = create<WalletStoreState>((set, get) => ({
         connectedAddress: session.address,
         addressBase64: session.addressBase64,
         authToken: session.authToken,
+        walletUriBase: session.walletUriBase,
         label: session.label,
       });
     }
@@ -229,7 +238,8 @@ setSessionRenewedListener((conn) => {
     connectedAddress: conn.address,
     addressBase64: conn.addressBase64,
     authToken: conn.authToken,
+    walletUriBase: conn.walletUriBase,
     label: conn.label ?? null,
   });
-  void saveSession({ address: conn.address, addressBase64: conn.addressBase64, authToken: conn.authToken, label: conn.label ?? null });
+  void saveSession({ ...conn, label: conn.label ?? null });
 });

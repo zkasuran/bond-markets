@@ -17,6 +17,7 @@ import { PressableScale } from "@/components/motion/PressableScale";
 import { didToSolanaAddress } from "@/identity/keys";
 import { useTokens } from "@/theme";
 import { useBond } from "@/state/store";
+import { ProfileSeekerBadge } from "@/seeker/SeekerBadge";
 
 type IoniconName = ComponentProps<typeof Ionicons>["name"];
 
@@ -88,6 +89,7 @@ export default function YouScreen() {
                 <View style={{ flexDirection: "row", alignItems: "center", gap: space[2] }}>
                   <VerifiedBadge state="verified" />
                   <Pill label="You" tone="brand" />
+                  {identity.seekerAttestation && <ProfileSeekerBadge identity={identity} />}
                 </View>
               </View>
             </View>

@@ -21,6 +21,7 @@ import { useTokens } from "@/theme";
 import { spring } from "@/theme/motion";
 import { Avatar } from "@/components/ui/Avatar";
 import { VerifiedBadge } from "@/components/ui/Badge";
+import { SeekerBadge } from "@/seeker/SeekerBadge";
 import { Txt } from "@/components/ui/Text";
 import { TypingDots } from "@/components/motion/Ambient";
 import { ellipsify } from "@/utils/ellipsify";
@@ -67,12 +68,14 @@ export const MessageNode = memo(function MessageNode({
   row,
   streaming,
   tokenQuote,
+  seekerMember,
   onReply,
   onToggleCollapse,
 }: {
   row: RenderRow;
   streaming: boolean;
   tokenQuote?: VisibleMarketQuote;
+  seekerMember?: boolean;
   onReply: (node: BondNode) => void;
   onToggleCollapse: (nodeId: string) => void;
 }) {
@@ -124,6 +127,7 @@ export const MessageNode = memo(function MessageNode({
             </View>
           ) : null}
           <VerifiedBadge state={verify} />
+          {seekerMember && verify === "verified" && author.kind === "human" ? <SeekerBadge /> : null}
           <Txt variant="caption" faint style={{ fontSize: 12 }}>{timeOf(node?.createdAt)}</Txt>
         </View>
 

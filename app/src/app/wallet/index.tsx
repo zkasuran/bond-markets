@@ -4,7 +4,7 @@
 // view; executing a swap is mainnet and moves real funds, so this screen shows the quote
 // and leaves execution gated. Built on Bond's tokens and ui components.
 import { useCallback, useEffect, useState } from "react";
-import { Linking, Pressable, ScrollView, TextInput, View } from "react-native";
+import { Linking, Platform, Pressable, ScrollView, TextInput, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { PublicKey } from "@solana/web3.js";
 import { Screen } from "@/components/ui/Screen";
@@ -29,6 +29,7 @@ import { getQuote, summarizeQuote, type QuoteSummary } from "@/solana/swap";
 import { signAndSendTransaction } from "@/solana/wallet";
 import { explorerTxUrl } from "@/solana/explorer";
 import { requireAuth } from "@/protection/gate";
+import { VerifySeeker } from "@/seeker/VerifySeeker";
 
 function SectionLabel({ children }: { children: string }) {
   const { space } = useTokens();
@@ -295,6 +296,9 @@ export default function WalletScreen() {
               ) : (
                 <Button title="Bind wallet to identity" variant="secondary" onPress={() => void onBind()} />
               )}
+              {Platform.OS === "android" && authToken && binding?.did === identity.did && binding.walletAddress === address ? (
+                <VerifySeeker key={`${identity.did}:${address}`} identity={identity} address={address} />
+              ) : null}
             </Card>
           </View>
         ) : null}

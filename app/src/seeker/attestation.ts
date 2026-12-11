@@ -1,6 +1,7 @@
 import { base64urlnopad } from "@scure/base";
 import { didToPublicKey, solanaAddressToPublicKey, verifyBytes } from "../identity/keys";
 import { isSolanaAddress } from "../market/reference";
+import type { Identity } from "../model/node";
 
 export interface SeekerAttestation {
   did: string;
@@ -33,4 +34,15 @@ export function verifySeekerAttestation(
   } catch {
     return false;
   }
+}
+
+/** A verified profile also identifies earlier signed messages by that member in this room. */
+export function attestedRoomMembers(profiles: readonly Identity[], publicKey: string | null): Set<string> {
+  const members = new Set<string>();
+  if (!publicKey) return members;
+  for (const member of profiles) {
+    if (member?.kind === "human" && member.seekerAttestation && !members.has(member.did) &&
+        verifySeekerAttestation(member.seekerAttestation, publicKey, member.did)) members.add(member.did);
+  }
+  return members;
 }
