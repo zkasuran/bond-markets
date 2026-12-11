@@ -21,6 +21,7 @@ jest.mock("expo-router", () => ({
   useRouter: () => mockRouter, useLocalSearchParams: () => mockParams, useIsFocused: () => mockFocused,
 }));
 jest.mock("../../market/hooks", () => ({
+  useMarketSearch: () => ({}),
   useMarketToken: (addr: string | null) => mockToken(addr),
   useMarketPoolToken: (addr: string | null) => mockPool(addr),
 }));
@@ -137,7 +138,7 @@ it("pauses on unreadable codes, recovers from camera failure and consumes one ra
     read(qr);
   });
   expect(mockRouter.replace).toHaveBeenCalledTimes(1);
-  expect(mockRouter.replace).toHaveBeenCalledWith({ pathname: "/token/[address]/safety", params: { address: mint } });
+  expect(mockRouter.replace).toHaveBeenCalledWith({ pathname: "/token/[address]", params: { address: mint, section: "safety" } });
 });
 
 it("opens join with the exact room and opaque invitation", () => {
@@ -151,7 +152,7 @@ it("opens the base token of a matched pool instead of treating the pool as a min
   render();
   scan(`https://dexscreener.com/solana/${token.token.topPool.address}`);
   expect(mockPool).toHaveBeenCalledWith(token.token.topPool.address);
-  expect(mockRouter.replace).toHaveBeenCalledWith({ pathname: "/token/[address]/safety", params: { address: mint } });
+  expect(mockRouter.replace).toHaveBeenCalledWith({ pathname: "/token/[address]", params: { address: mint, section: "safety" } });
 });
 
 it("offers retry when the pool has no matching base token", () => {
@@ -169,7 +170,7 @@ it("routes a listed bare mint to safety", () => {
   render();
   scan(mint);
   expect(mockToken).toHaveBeenCalledWith(mint);
-  expect(mockRouter.replace).toHaveBeenCalledWith({ pathname: "/token/[address]/safety", params: { address: mint } });
+  expect(mockRouter.replace).toHaveBeenCalledWith({ pathname: "/token/[address]", params: { address: mint, section: "safety" } });
 });
 
 it("opens PnL on a token miss but keeps both choices on a network error", () => {

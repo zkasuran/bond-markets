@@ -7,11 +7,16 @@ import { formatPriceUsd } from "@/market/format";
 import { useMarketToken } from "@/market/hooks";
 import { PoweredByCoingecko } from "@/market/PoweredByCoingecko";
 import { isSolanaAddress } from "@/market/reference";
+import { TokenSafety } from "@/scan/TokenSafety";
 import { useTokens } from "@/theme";
 
 export default function TokenScreen() {
-  const { address } = useLocalSearchParams<{ address: string }>();
+  const { address, section } = useLocalSearchParams<{ address: string; section?: string }>();
   const mint = isSolanaAddress(address) ? address : null;
+  return section === "safety" ? <TokenSafety address={mint} /> : <TokenDetails mint={mint} />;
+}
+
+function TokenDetails({ mint }: { mint: string | null }) {
   const quote = useMarketToken(mint);
   const router = useRouter();
   const { c, space } = useTokens();
@@ -29,6 +34,7 @@ export default function TokenScreen() {
           <PoweredByCoingecko />
         </> : null}
         {quote.error ? <Button title="Retry token lookup" onPress={() => void quote.refetch()} /> : null}
+        {mint ? <Button title="Check token safety" variant="secondary" onPress={() => router.setParams({ section: "safety" })} /> : null}
       </View>
     </Screen>
   );

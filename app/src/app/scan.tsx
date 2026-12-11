@@ -6,9 +6,10 @@ import { Screen } from "@/components/ui/Screen";
 import { Txt } from "@/components/ui/Text";
 import { joinRoute } from "@/rooms/invite-links";
 import { parseScan, type ScanResult } from "@/scan/parse";
-import { ScanAddress, tokenSafetyRoute } from "@/scan/ScanAddress";
+import { ScanAddress } from "@/scan/ScanAddress";
 import { ScanCamera } from "@/scan/ScanCamera";
 import { ScanPayment } from "@/scan/ScanPayment";
+import { tokenSafetyRoute } from "@/scan/TokenSafety";
 import { useTokens } from "@/theme";
 
 function watchAppState(notify: () => void) {

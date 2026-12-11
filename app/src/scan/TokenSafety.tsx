@@ -1,14 +1,17 @@
-import { useLocalSearchParams } from "expo-router";
+import { useRouter } from "expo-router";
+import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Txt } from "@/components/ui/Text";
 import { useMarketSafety } from "@/market/hooks";
-import { isSolanaAddress } from "@/market/reference";
 import { AddressReport } from "@/scan/AddressReport";
 import { useTokens } from "@/theme";
 
-export default function TokenSafety() {
-  const params = useLocalSearchParams<{ address: string }>();
-  const address = isSolanaAddress(params.address) ? params.address : null;
+export function tokenSafetyRoute(address: string) {
+  return { pathname: "/token/[address]", params: { address, section: "safety" } } as const;
+}
+
+export function TokenSafety({ address }: { address: string | null }) {
+  const router = useRouter();
   const query = useMarketSafety(address);
   const { c, space } = useTokens();
   const report = query.data;
@@ -22,6 +25,7 @@ export default function TokenSafety() {
           {report.reasons.map((reason) => <Txt key={reason.code}>{reason.text}</Txt>)}
         </Card>
       ) : null}
+      {address ? <Button title="View token details" variant="secondary" onPress={() => router.setParams({ section: "details" })} /> : null}
     </AddressReport>
   );
 }

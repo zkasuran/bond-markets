@@ -6,10 +6,7 @@ import { Txt } from "../components/ui/Text";
 import { MarketClientError } from "../market/client";
 import { useMarketPoolToken, useMarketToken } from "../market/hooks";
 import { useTokens } from "../theme";
-
-export function tokenSafetyRoute(address: string) {
-  return { pathname: "/token/[address]/safety", params: { address } } as const;
-}
+import { tokenSafetyRoute } from "./TokenSafety";
 
 function walletRoute(address: string) {
   return { pathname: "/pnl/[address]", params: { address } } as const;
