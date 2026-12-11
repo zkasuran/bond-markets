@@ -1,5 +1,6 @@
 import { allowBearer, bondGatewayBaseUrl, getStreamingFetch, joinUrl } from "../bridge/net";
 import { invalidateSession, sessionToken, type SessionSigner } from "../bridge/session";
+import { parseSSE, streamBytes } from "../bridge/sse";
 import {
   InvalidMarketResponse,
   MARKET_CHART_TIMEFRAMES,
@@ -12,6 +13,7 @@ import {
   readMarketOhlcv,
   readMarketPools,
   readMarketPriceAt,
+  readMarketPriceEvent,
   readMarketPrices,
   readMarketSafety,
   readMarketScreen,
@@ -20,11 +22,14 @@ import {
   readMarketToken,
   readMarketWalletPnl,
   type MarketChartTimeframe,
+  type MarketPriceEvent,
   type MarketScreenPreset,
 } from "./contracts";
 import { isSolanaAddress } from "./reference";
 
 const REQUEST_TIMEOUT_MS = 25_000;
+const STREAM_INACTIVITY_MS = 45_000;
+const STREAM_EVENT_LIMITS = { maxBufferLen: 8_192, maxEventLen: 1_024, maxDataLines: 4 };
 const MAX_RESPONSE_BYTES = 2 << 20;
 const MAX_SEARCH_LENGTH = 100;
 const ERROR_MESSAGES = {
@@ -119,6 +124,13 @@ function checkedAddress(address: string): string {
   return address;
 }
 
+function checkedPriceAddresses(addresses: readonly string[]): string[] {
+  const sorted = normalizePriceAddresses(addresses);
+  if (!sorted.length || sorted.length > MAX_PRICE_ADDRESSES) throw new MarketClientError("bad_request");
+  sorted.forEach(checkedAddress);
+  return sorted;
+}
+
 interface MarketClientOptions {
   signer: SessionSigner | null;
   /** Bond's /v1 API root. Defaults to the same gateway used by the built-in bridge. */
@@ -128,39 +140,45 @@ interface MarketClientOptions {
 export function createMarketClient({ signer, baseUrl = bondGatewayBaseUrl() }: MarketClientOptions) {
   const gateway = baseUrl.trim().replace(/\/+$/, "");
 
-  async function get<T>(path: string, read: (value: unknown) => T, signal?: AbortSignal): Promise<T> {
+  async function request(path: string, accept: string, signal: AbortSignal): Promise<Response> {
     if (!/^https?:\/\/[^/\\@?#\s]+(?:\/[^\\@?#\s]*)?\/v1$/i.test(gateway) || !allowBearer(gateway)) {
       throw new MarketClientError("configuration");
     }
+    const send = async (token?: string) => {
+      if (signal.aborted) throw new MarketClientError("cancelled");
+      if (!token) throw new MarketClientError("session");
+      return getStreamingFetch()(joinUrl(gateway, `market/${path}`), {
+        method: "GET",
+        headers: { accept, authorization: `Bearer ${token}` },
+        signal,
+      });
+    };
+
+    let token = await sessionToken(gateway, signer);
+    let response = await send(token);
+    if (response.status === 401) {
+      cancelBody(response.body);
+      invalidateSession(token);
+      token = await sessionToken(gateway, signer);
+      response = await send(token);
+    }
+    if (!response.ok || signal.aborted) {
+      cancelBody(response.body);
+      if (signal.aborted) throw new MarketClientError("cancelled");
+      if (response.status === 401) invalidateSession(token);
+      throw new MarketClientError(STATUS_ERRORS[response.status] ?? "upstream");
+    }
+    return response;
+  }
+
+  async function get<T>(path: string, read: (value: unknown) => T, signal?: AbortSignal): Promise<T> {
     if (signal?.aborted) throw new MarketClientError("cancelled");
     const controller = new AbortController();
     const abort = () => controller.abort();
     signal?.addEventListener("abort", abort, { once: true });
     const timer = setTimeout(abort, REQUEST_TIMEOUT_MS);
-    const send = async (token?: string) => {
-      if (controller.signal.aborted) throw new MarketClientError("cancelled");
-      if (!token) throw new MarketClientError("session");
-      return getStreamingFetch()(joinUrl(gateway, `market/${path}`), {
-        method: "GET",
-        headers: { accept: "application/json", authorization: `Bearer ${token}` },
-        signal: controller.signal,
-      });
-    };
-
     try {
-      let token = await sessionToken(gateway, signer);
-      let response = await send(token);
-      if (response.status === 401) {
-        cancelBody(response.body);
-        invalidateSession(token);
-        token = await sessionToken(gateway, signer);
-        response = await send(token);
-      }
-      if (!response.ok) {
-        cancelBody(response.body);
-        if (response.status === 401) invalidateSession(token);
-        throw new MarketClientError(STATUS_ERRORS[response.status] ?? "upstream");
-      }
+      const response = await request(path, "application/json", controller.signal);
       return read(await readJson(response, controller.signal));
     } catch (error) {
       if (signal?.aborted) throw new MarketClientError("cancelled");
@@ -170,6 +188,44 @@ export function createMarketClient({ signer, baseUrl = bondGatewayBaseUrl() }: M
     } finally {
       clearTimeout(timer);
       signal?.removeEventListener("abort", abort);
+    }
+  }
+
+  async function streamPrices(
+    addresses: readonly string[], signal: AbortSignal, onPrice: (event: MarketPriceEvent) => void,
+  ): Promise<void> {
+    const sorted = checkedPriceAddresses(addresses);
+    if (signal.aborted) return;
+    const requested = new Set(sorted);
+    const controller = new AbortController();
+    const abort = () => controller.abort();
+    signal.addEventListener("abort", abort, { once: true });
+    const timer = setTimeout(abort, REQUEST_TIMEOUT_MS);
+    try {
+      const response = await request(`stream?addresses=${sorted.join(",")}`, "text/event-stream", controller.signal);
+      clearTimeout(timer);
+      const type = response.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase();
+      if (!response.body || type !== "text/event-stream") {
+        cancelBody(response.body);
+        throw new MarketClientError("bad_response");
+      }
+      const chunks = streamBytes(response.body, { inactivityMs: STREAM_INACTIVITY_MS, signal: controller.signal });
+      for await (const frame of parseSSE(chunks, STREAM_EVENT_LIMITS)) {
+        if (signal.aborted) break;
+        if (frame.event !== "price") continue;
+        let event: MarketPriceEvent;
+        try {
+          event = readMarketPriceEvent(JSON.parse(frame.data));
+        } catch {
+          continue;
+        }
+        if (requested.has(event.address) && !event.priceUsd.startsWith("-") && new Date(event.at).toISOString() === event.at) {
+          onPrice(event);
+        }
+      }
+    } finally {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", abort);
     }
   }
 
@@ -187,9 +243,7 @@ export function createMarketClient({ signer, baseUrl = bondGatewayBaseUrl() }: M
 
   return {
     async prices(addresses: readonly string[], signal?: AbortSignal) {
-      const sorted = normalizePriceAddresses(addresses);
-      if (!sorted.length || sorted.length > MAX_PRICE_ADDRESSES) throw new MarketClientError("bad_request");
-      sorted.forEach(checkedAddress);
+      const sorted = checkedPriceAddresses(addresses);
       const result = await get(`prices?addresses=${sorted.join(",")}`, readMarketPrices, signal);
       const seen = new Set(result.prices.map(({ address }) => address));
       if (seen.size !== result.prices.length || [...seen].some((address) => !sorted.includes(address))) {
@@ -197,6 +251,8 @@ export function createMarketClient({ signer, baseUrl = bondGatewayBaseUrl() }: M
       }
       return result;
     },
+
+    streamPrices,
 
     async token(address: string, signal?: AbortSignal) {
       const result = await get(`token/${checkedAddress(address)}`, readMarketToken, signal);
