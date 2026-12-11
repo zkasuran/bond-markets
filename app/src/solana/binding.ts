@@ -144,7 +144,7 @@ export async function bindWalletToIdentity(
   did: string,
   deviceSecretKey: Uint8Array,
   connection?: WalletConnection,
-  opts: { allowRebind?: boolean } = {},
+  opts: { allowRebind?: boolean; onAuthorized?: (connection: WalletConnection) => Promise<void> } = {},
 ): Promise<BindResult> {
   if (keypairFromSecret(deviceSecretKey).did !== did) {
     throw new Error("The device key does not control the did being bound");
@@ -159,8 +159,8 @@ export async function bindWalletToIdentity(
   }
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const wallet: typeof import("./wallet") = require("./wallet");
-  const conn = connection ?? (await wallet.connectWallet());
-
+  // A rebind confirms the selected replacement account again in the signing session.
+  const signingConnection = opts.allowRebind && !connection ? await wallet.connectWallet() : connection;
   const prevRaw = await SecureStore.getItemAsync(bindingKey(did));
   let prevVersion = 0;
   if (prevRaw) {
@@ -176,21 +176,22 @@ export async function bindWalletToIdentity(
   const nextVersion = Math.max(prevVersion, floor) + 1;
 
   const now = Date.now();
-  const challenge: BindingChallenge = {
+  const nonce = randomNonce();
+  const challengeFor = (walletAddress: string): BindingChallenge => ({
     did,
-    walletAddress: conn.address,
-    nonce: randomNonce(),
+    walletAddress,
+    nonce,
     context: BINDING_CONTEXT,
     version: nextVersion,
     issuedAt: new Date(now).toISOString(),
     expiresAt: new Date(now + BINDING_TTL_MS).toISOString(),
-  };
-  const message = bindingMessageBytes(challenge);
-  const { signedPayload, connection: signingSession } = await wallet.signMessageWithSession(message, {
-    authToken: conn.authToken,
-    addressBase64: conn.addressBase64,
-    walletUriBase: conn.walletUriBase,
   });
+  const { signedPayload, connection: signingSession } = await wallet.signMessageWithSession(async (account) => {
+    await opts.onAuthorized?.(account);
+    return bindingMessageBytes(challengeFor(account.address));
+  }, signingConnection);
+  const challenge = challengeFor(signingSession.address);
+  const message = bindingMessageBytes(challenge);
   const walletSignature = extractSignature(signedPayload);
   const didSignature = signBytes(message, deviceSecretKey);
 

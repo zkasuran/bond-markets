@@ -194,25 +194,28 @@ export async function signMessage(
   return signedPayload;
 }
 
-/** Binding also needs the session that actually signed, including any token rotation. */
+/** Build an account-specific message after authorization so both approvals can use one wallet activity. */
 export async function signMessageWithSession(
-  message: Uint8Array,
-  ctx: { authToken: string; addressBase64: string; walletUriBase?: string },
+  message: Uint8Array | ((connection: WalletConnection) => Promise<Uint8Array>),
+  ctx?: { authToken: string; addressBase64: string; walletUriBase?: string },
   publishSession = false,
 ): Promise<{ signedPayload: Uint8Array; connection: WalletConnection }> {
   assertAndroid();
-  const expected = publicKeyToSolanaAddress(Uint8Array.from(Buffer.from(ctx.addressBase64, "base64")));
+  const expected = ctx && publicKeyToSolanaAddress(Uint8Array.from(Buffer.from(ctx.addressBase64, "base64")));
   const transact = loadTransact();
   return transact(async (wallet) => {
-    // Binding adopts this session only after both signatures verify and the proof is saved.
-    const conn = await reauthorizeOrAuthorize(wallet, ctx.authToken, expected, MWA_CHAIN, publishSession);
+    // A renewed binding session replaces its predecessor only after the proof is saved.
+    const conn = ctx
+      ? await reauthorizeOrAuthorize(wallet, ctx.authToken, expected, MWA_CHAIN, publishSession)
+      : toConnection(await wallet.authorize({ chain: MWA_CHAIN, identity: APP_IDENTITY }));
+    const payload = typeof message === "function" ? await message(conn) : message;
     const signed = await wallet.signMessages({
       addresses: [conn.addressBase64],
-      payloads: [message],
+      payloads: [payload],
     });
     if (!signed[0]) throw new Error("Wallet did not return a signed message");
     return { signedPayload: signed[0], connection: conn };
-  }, association(ctx.walletUriBase));
+  }, association(ctx?.walletUriBase));
 }
 
 /** Sign and submit a transaction through the wallet. The wallet holds the key and relays

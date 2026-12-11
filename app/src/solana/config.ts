@@ -8,7 +8,7 @@ import { Connection, type Cluster } from "@solana/web3.js";
 /** The default transaction cluster and the fixed cluster for skill purchases. */
 export const SOLANA_CLUSTER: Cluster = "devnet";
 
-export const DEVNET_RPC = "https://api.devnet.solana.com";
+export const DEVNET_RPC = process.env.EXPO_PUBLIC_SOLANA_DEVNET_RPC || "https://api.devnet.solana.com";
 export const MAINNET_RPC = "https://api.mainnet-beta.solana.com";
 
 export { USDC_DEVNET_MINT, USDC_MAINNET_MINT, USDC_DECIMALS } from "./usdc-amount";

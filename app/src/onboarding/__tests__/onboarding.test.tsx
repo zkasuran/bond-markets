@@ -1,10 +1,11 @@
 import { QueryClient, QueryClientProvider, environmentManager } from "@tanstack/react-query";
-import { authenticateAsync } from "expo-local-authentication";
+import { authenticateAsync, isEnrolledAsync } from "expo-local-authentication";
 import { Buffer } from "buffer";
 import { Platform, Text, TextInput } from "react-native";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import invite from "../../../../server/test/contracts/room-invite.json";
 import search from "../../../../server/test/contracts/market-search.json";
+import { activate } from "../../../test/accessibility";
 import RoomsScreen from "../../app/(tabs)/index";
 import Onboarding from "../../app/onboarding";
 import RoomScreen from "../../app/room/[roomId]/index";
@@ -17,7 +18,7 @@ import { didToSolanaAddress, generateKeypair, signBytes } from "../../identity/k
 import { verifyNode } from "../../identity/sign";
 import { loadOrCreateIdentity } from "../../identity/storage";
 import { readPersonalWatchlist } from "../../market/personal-watchlist";
-import { clearAuthCache, hasPin } from "../../protection/gate";
+import { clearAuthCache, hasPin, setPinPrompter } from "../../protection/gate";
 import { useProtection } from "../../protection/LockGate";
 import { PinPad } from "../../protection/PinPad";
 import { DEFAULT_POLICY, loadProtectionPolicy } from "../../protection/policy";
@@ -33,6 +34,7 @@ const mockSecure = new Map<string, string>();
 let mockStorage: MemoryStorage;
 const mockAuthorize = jest.fn();
 const mockSign = jest.fn();
+const mockTransact = jest.fn((action: (wallet: unknown) => unknown) => action({ authorize: mockAuthorize, signMessages: mockSign }));
 
 jest.mock("expo-router", () => ({ useRouter: () => mockRouter, useLocalSearchParams: () => mockParams, useIsFocused: () => true }));
 jest.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
@@ -47,7 +49,7 @@ jest.mock("expo-secure-store", () => ({
 jest.mock("expo-crypto", () => ({ getRandomBytesAsync: async (size: number) => crypto.getRandomValues(new Uint8Array(size)) }));
 jest.mock("expo-local-authentication", () => ({
   hasHardwareAsync: async () => true,
-  isEnrolledAsync: async () => true,
+  isEnrolledAsync: jest.fn(),
   supportedAuthenticationTypesAsync: async () => [1],
   getEnrolledLevelAsync: async () => 3,
   SecurityLevel: { BIOMETRIC_STRONG: 3 },
@@ -55,7 +57,7 @@ jest.mock("expo-local-authentication", () => ({
   authenticateAsync: jest.fn(),
 }));
 jest.mock("@solana-mobile/mobile-wallet-adapter-protocol-web3js", () => ({
-  transact: (action: (wallet: unknown) => unknown) => action({ authorize: mockAuthorize, signMessages: mockSign }),
+  transact: (action: (wallet: unknown) => unknown) => mockTransact(action),
 }));
 jest.mock("../../skills/registry", () => ({ useSkills: { getState: () => ({ load: async () => {}, entitlements: {} }) } }));
 
@@ -86,6 +88,7 @@ beforeEach(async () => {
     auth_token: "mock-mwa-session",
   });
   mockSign.mockImplementation(async ({ payloads }: { payloads: Uint8Array[] }) => [signBytes(payloads[0], wallet.secretKey)]);
+  jest.mocked(isEnrolledAsync).mockResolvedValue(true);
   jest.mocked(authenticateAsync).mockResolvedValue({ success: true });
   const device = await loadOrCreateIdentity();
   useWallet.setState({ ...initialWallet, available: true });
@@ -187,9 +190,9 @@ it("shows the same device key two ways, binds via MWA and saves popular and sear
   await press("Continue");
   expect(text()).toContain("Mobile Wallet Adapter");
   await press("Connect wallet");
-  expect(mockAuthorize).toHaveBeenCalledTimes(2);
+  expect(mockTransact).toHaveBeenCalledTimes(1);
+  expect(mockAuthorize).toHaveBeenCalledTimes(1);
   expect(mockAuthorize.mock.calls[0][0]).toMatchObject({ chain: "solana:devnet", identity: { name: "Bond Markets" } });
-  expect(mockAuthorize.mock.calls[1][0].auth_token).toBe("mock-mwa-session");
   expect(mockSign).toHaveBeenCalledTimes(1);
   expect(await loadBinding(did)).toMatchObject({ did, walletAddress: address });
   expect(text()).toContain("Wallet bound to your identity");
@@ -254,13 +257,36 @@ it("keeps a cancelled signature on the wallet step and retries with the connecte
   expect(await loadBinding(useBond.getState().identity!.did)).toBeNull();
   await press("Sign wallet binding");
   expect(text()).toContain("Wallet bound to your identity");
+  expect(mockAuthorize.mock.calls[1][0].auth_token).toBe("mock-mwa-session");
   expect(mockAuthorize.mock.calls.filter(([request]) => !request.auth_token)).toHaveLength(1);
   await press("Continue");
   expect(text()).toContain("Protect the app");
 });
 
-it("requires a matching PIN confirmation and arms the existing app lock", async () => {
-  await skipToProtection();
+it("refuses a different wallet before signing or caching a replacement during setup", async () => {
+  const { did } = useBond.getState().identity!;
+  await render();
+  await press("Continue");
+  await press("Connect wallet");
+  const bound = await loadBinding(did);
+  await act(async () => { useWallet.setState({ connectedAddress: null, addressBase64: null, authToken: null }); });
+  mockAuthorize.mockResolvedValueOnce({
+    accounts: [{ address: Buffer.from(generateKeypair().publicKey).toString("base64") }], auth_token: "other",
+  });
+  await press("Connect wallet");
+  expect(mockSign).toHaveBeenCalledTimes(1);
+  expect(useWallet.getState().connectedAddress).toBeNull();
+  expect(await loadBinding(did)).toEqual(bound);
+});
+
+it("requires a matching PIN, arms the app lock and lets a device without biometrics return to bind", async () => {
+  jest.mocked(isEnrolledAsync).mockResolvedValue(false);
+  await render();
+  await press("Continue");
+  await press("Connect wallet");
+  expect(text()).toContain("skip to Protection to set a PIN");
+  expect(mockTransact).not.toHaveBeenCalled();
+  await press("Skip wallet");
   await tap("PIN");
   await press("Continue");
   expect(text()).toContain("Choose a PIN");
@@ -281,6 +307,21 @@ it("requires a matching PIN confirmation and arms the existing app lock", async 
   expect(text()).toContain("Pick tokens to watch");
   expect(await hasPin()).toBe(true);
   expect((await loadProtectionPolicy()).methods.openApp).toBe("pin");
+
+  for (const destination of ["Protect the app", "Connect a wallet"]) {
+    await activate(tree!.root, "button", "Back");
+    expect(text()).toContain(destination);
+  }
+  const approve = jest.fn(async () => "1835");
+  setPinPrompter(approve);
+  try {
+    await press("Connect wallet");
+    expect(approve).toHaveBeenCalledTimes(1);
+    expect(mockTransact).toHaveBeenCalledTimes(1);
+    expect(text()).toContain("Wallet bound to your identity");
+  } finally {
+    setPinPrompter(null);
+  }
 });
 
 it("saves biometric protection only after approval", async () => {

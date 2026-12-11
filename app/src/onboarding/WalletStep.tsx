@@ -31,11 +31,11 @@ export function WalletStep({ did, onNext, busy, error, run }: StepActionProps & 
     if (!available || !did || restoring) return;
     return run(async () => {
       const wallet = useWallet.getState();
-      if ((!wallet.connectedAddress || !wallet.authToken) && !(await wallet.connect())) {
-        return "Could not connect. Open your Android wallet and try again or skip this step.";
-      }
       if (!(await wallet.bindIdentity(did))) {
-        return "Wallet binding did not finish. Try again or skip to Protection to set a PIN. You can bind from Wallet later.";
+        const retry = useWallet.getState().connectedAddress
+          ? "Wallet binding did not finish. Sign the message to retry"
+          : "Could not connect. Open your Android wallet and try again";
+        return `${retry} or skip to Protection to set a PIN. You can bind from Wallet later.`;
       }
     }, "Could not set up your wallet. Try again or skip this step.");
   }
