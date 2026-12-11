@@ -116,12 +116,16 @@ export interface Tokens {
   font: { sans: string; rounded: string; mono: string };
 }
 
+export function paletteForScheme(scheme: Tokens["scheme"]): Palette {
+  return scheme === "dark" ? (dark as Palette) : light;
+}
+
 export function useTokens(): Tokens {
   const scheme = useColorScheme();
   const resolved = scheme === "dark" ? "dark" : "light";
   return {
     scheme: resolved,
-    c: resolved === "dark" ? (dark as Palette) : light,
+    c: paletteForScheme(resolved),
     space,
     radius,
     font,

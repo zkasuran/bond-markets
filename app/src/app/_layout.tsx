@@ -18,8 +18,10 @@ import { Txt } from "@/components/ui/Text";
 import { Button } from "@/components/ui/Button";
 import { useWallet } from "@/solana/store";
 import { AppProviders } from "@/components/app-providers";
+import { useQueryClient } from "@tanstack/react-query";
 import { inviteParams } from "@/rooms/invite-links";
 import { AlertDeliveryHost } from "@/alerts/AlertDeliveryHost";
+import { observeWatchlistWidgets } from "@/widget/register";
 
 void SplashScreen.preventAutoHideAsync();
 
@@ -69,6 +71,7 @@ function BondNavigator() {
   const onboarded = useBond((s) => s.onboarded);
   const init = useBond((s) => s.init);
   const router = useRouter();
+  const queries = useQueryClient();
   const [section] = useSegments();
   const { room, t } = useGlobalSearchParams();
   // Geist, one family per weight (see theme). A font error never blocks the app: text
@@ -83,6 +86,8 @@ function BondNavigator() {
     [families.monoMedium]: require("../../assets/fonts/GeistMono-Medium.ttf"),
   });
   const fontsSettled = fontsLoaded || !!fontError;
+
+  useEffect(() => observeWatchlistWidgets(useBond, queries), [queries]);
 
   useEffect(() => {
     void init();

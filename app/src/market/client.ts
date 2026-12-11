@@ -1,5 +1,5 @@
 import { allowBearer, bondGatewayBaseUrl, getStreamingFetch, joinUrl } from "../bridge/net";
-import { invalidateSession, sessionToken, type SessionSigner } from "../bridge/session";
+import { deviceSessions, type SessionSigner } from "../bridge/session";
 import { parseSSE, streamBytes } from "../bridge/sse";
 import {
   InvalidMarketResponse,
@@ -135,11 +135,12 @@ function checkedPriceAddresses(addresses: readonly string[]): string[] {
 
 interface MarketClientOptions {
   signer: SessionSigner | null;
+  sessions?: typeof deviceSessions;
   /** Bond's /v1 API root. Defaults to the same gateway used by the built-in bridge. */
   baseUrl?: string;
 }
 
-export function createMarketClient({ signer, baseUrl = bondGatewayBaseUrl() }: MarketClientOptions) {
+export function createMarketClient({ signer, baseUrl = bondGatewayBaseUrl(), sessions = deviceSessions }: MarketClientOptions) {
   const gateway = baseUrl.trim().replace(/\/+$/, "");
 
   async function request(path: string, accept: string, signal: AbortSignal): Promise<Response> {
@@ -156,18 +157,18 @@ export function createMarketClient({ signer, baseUrl = bondGatewayBaseUrl() }: M
       });
     };
 
-    let token = await sessionToken(gateway, signer);
+    let token = await sessions.sessionToken(gateway, signer);
     let response = await send(token);
     if (response.status === 401) {
       cancelBody(response.body);
-      invalidateSession(token);
-      token = await sessionToken(gateway, signer);
+      await sessions.invalidateSession(token);
+      token = await sessions.sessionToken(gateway, signer);
       response = await send(token);
     }
     if (!response.ok || signal.aborted) {
       cancelBody(response.body);
       if (signal.aborted) throw new MarketClientError("cancelled");
-      if (response.status === 401) invalidateSession(token);
+      if (response.status === 401) await sessions.invalidateSession(token);
       throw new MarketClientError(STATUS_ERRORS[response.status] ?? "upstream");
     }
     return response;
