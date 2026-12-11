@@ -33,6 +33,7 @@ import {
 } from "@/rooms/agents";
 import { useAndroidKeyboardInset } from "@/hooks/use-keyboard-inset";
 import { InvitePeople } from "@/rooms/InviteSheet";
+import { RoomDigestSetting } from "@/digest/RoomDigestSetting";
 import { useSkrHolders } from "@/rooms/use-skr-holders";
 
 function roleTone(role: Role): "neutral" | "brand" | "agent" {
@@ -292,6 +293,7 @@ export default function RoomSettingsScreen() {
           </Txt>
         </View>
         <InvitePeople room={room} />
+        <RoomDigestSetting room={room} />
         {/* Permission model, one line */}
         <Card sunken style={{ flexDirection: "row", gap: space[3], alignItems: "center" }}>
           <View

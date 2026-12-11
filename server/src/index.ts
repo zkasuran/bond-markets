@@ -13,6 +13,8 @@ import type { MarketRoutesOptions } from "./market/routes.js";
 import { httpLogger, logFault } from "./logging.js";
 import { AlertEngine } from "./alerts/engine.js";
 import { attachAlertDelivery } from "./alerts/routes.js";
+import { RoomDigests, type DigestOptions } from "./digest/engine.js";
+import { digestRoutes } from "./digest/routes.js";
 import { refreshRoomMembers } from "./sync.js";
 import { RoomInvites } from "./rooms/invites.js";
 import { inviteLinkRoute, inviteRoutes } from "./rooms/routes.js";
@@ -82,12 +84,19 @@ const webDist = path.resolve(here, "../../app/dist");
 // Build the configured Fastify app without listening, so a test can drive it with
 // inject and the process entry can listen on it.
 export async function buildApp(
-  options: { market?: MarketRoutesOptions; alerts?: AlertEngine; invites?: RoomInvites; logStream?: FastifyLoggerOptions["stream"] } = {},
+  options: {
+    market?: MarketRoutesOptions;
+    alerts?: AlertEngine;
+    invites?: RoomInvites;
+    digests?: DigestOptions;
+    logStream?: FastifyLoggerOptions["stream"];
+  } = {},
 ): Promise<FastifyInstance> {
   const httpLimiter = new KeyedRateLimiter(HTTP_RATE_BURST, HTTP_RATE_PER_SEC, MAX_RATE_LIMIT_KEYS);
   const deviceLimiter = new KeyedRateLimiter(DEVICE_RATE_BURST, DEVICE_RATE_PER_SEC, MAX_RATE_LIMIT_KEYS);
   const alerts = options.alerts ?? new AlertEngine();
   const invites = options.invites ?? new RoomInvites();
+  const digests = new RoomDigests(invites, alerts, options.digests);
   const app = Fastify({
     logger: httpLogger(options.logStream),
     // Router errors precede onSend. Keep the same headers without reflecting the raw URL.
@@ -161,8 +170,9 @@ export async function buildApp(
     await secured.register(agentRoutes, { alerts });
     await secured.register(marketApiRoutes, { market: options.market, alerts, invites });
     await secured.register(inviteRoutes, { invites, refreshMembers: (id) => refreshRoomMembers(id, invites) });
+    await secured.register(digestRoutes, { invites, digests });
   });
-  attachAlertDelivery(app, alerts, invites);
+  attachAlertDelivery(app, alerts, invites, digests);
 
   await app.register(inviteLinkRoute);
   app.get("/health", async () => ({ ok: true }));
@@ -224,7 +234,10 @@ async function main(): Promise<void> {
 
   const stateDir = process.env.DATA_DIR || process.env.STATE_DIRECTORY || path.resolve(here, "../.bond-state");
   mkdirSync(stateDir, { recursive: true, mode: 0o700 });
-  const app = await buildApp({ invites: new RoomInvites(path.join(stateDir, "room-invites.sqlite")) });
+  const app = await buildApp({
+    invites: new RoomInvites(path.join(stateDir, "room-invites.sqlite")),
+    digests: { filename: path.join(stateDir, "room-digests.sqlite") },
+  });
 
   // HOST defaults to 127.0.0.1, which keeps the plaintext port private behind a
   // TLS reverse proxy. An operator opens it on every interface deliberately with

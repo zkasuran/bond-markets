@@ -52,6 +52,7 @@ import type { RoomInviteLink } from "../rooms/invite-links";
 import { mergeInviteRoster } from "../rooms/invite-roster";
 import { scoutMembership, type MarketRoomPreset } from "../rooms/market-room";
 import { isWatchPayload, type WatchedToken, type WatchPayload } from "../model/watch";
+import { digestWatchEdits } from "../market/room-watchlist";
 import { PERSONAL_WATCHLIST_KEY, readPersonalWatchlist, updatePersonalWatchlist } from "../market/personal-watchlist";
 import type { SettlePayload } from "../model/settle";
 import type { FiatPayment } from "../settle/payments";
@@ -992,8 +993,14 @@ export const useBond = create<BondState>((set, get) => ({
       getToken: cfg.getToken,
       roomId,
       replayWatch: true,
+      digestWatchEdits: () => digestWatchEdits(roomId, get().nodes[roomId] ?? []),
       sinceLamport: async () => {
-        const storage = get().storage;
+        const { storage, nodes } = get();
+        const local = nodes[roomId];
+        // Digests replay separately. Their timestamp-sized clock cannot acknowledge chat the phone never saw.
+        if (local?.some((node) => node.type === "room_digest")) {
+          return maxLamport(local.filter((node) => node.type !== "room_digest"));
+        }
         return storage ? storage.maxLamport(roomId) : 0;
       },
       onMembers: async (frame) => {

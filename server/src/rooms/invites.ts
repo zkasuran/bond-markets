@@ -65,6 +65,8 @@ export class RoomInvites {
     return gated ? { ...room, skrOnly: true } : room;
   }
 
+  ownerDid(roomId: string): string | undefined { return this.room(roomId)?.ownerDid; }
+
   private hasMember(roomId: string, did: string): boolean {
     return !!this.db.prepare("SELECT 1 FROM members WHERE roomId = ? AND did = ?").get(roomId, did);
   }
@@ -134,6 +136,11 @@ export class RoomInvites {
     if (Number(count.n) >= MAX_SHARED_ROOMS) reject(503, "Room directory is full.");
     this.db.prepare("INSERT INTO rooms (id, title, createdAt, ownerDid) VALUES (?, ?, ?, ?)").run(id, title.trim(), createdAt, did);
     if (skrOnly) this.db.prepare("INSERT INTO skr_rooms (roomId) VALUES (?)").run(id);
+  }
+
+  /** An offline-created room also needs a pinned owner before a server agent can post there. */
+  registerOwner(id: string, did: string, title: string, createdAt: string): void {
+    this.transaction(() => this.registerRoom(id, did, { title, createdAt }, false));
   }
 
   createSkrRoom(id: string, did: string, input: unknown) {

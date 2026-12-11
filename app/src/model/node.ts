@@ -18,6 +18,7 @@ export type MessageType =
   | "stock_card"
   | "call"
   | "alert"
+  | "room_digest"
   | "handoff"
   | "status"
   | "payment"

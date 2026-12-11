@@ -14,6 +14,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { AlertReceiptCard } from "@/alerts/AlertReceiptCard";
 import { CallReceipt } from "@/calls/CallReceipt";
+import { RoomDigestCard } from "@/digest/RoomDigestCard";
 import type { BondNode, Identity } from "@/model/node";
 import { isType } from "@/model/messages";
 import { StockCard } from "@/market/StockCard";
@@ -164,6 +165,10 @@ export const MessageNode = memo(function MessageNode({
           <SettleCard request={node} />
         ) : isAgent && verify === "verified" && isType(node, "alert") ? (
           <AlertReceiptCard payload={node.payload} roomId={node.roomId} />
+        ) : node?.type === "room_digest" ? (
+          isAgent && verify === "verified" && isType(node, "room_digest")
+            ? <RoomDigestCard payload={node.payload} roomId={node.roomId} />
+            : <Txt variant="caption" color={c.tampered}>Digest receipt is invalid.</Txt>
         ) : isPayment ? (
           <PaymentReceipt node={node} />
         ) : isTool ? (
